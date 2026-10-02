@@ -94,13 +94,13 @@ class DailyLedgerView {
         if (rateEl) rateEl.textContent = `${savingsRate}%`;
         if (countEl) countEl.textContent = `${monthRecordCount} 筆`;
 
-        // 3. 渲染待執行週期排程提示橫幅
-        this.renderRecurringBanner(monthPrefix);
+        // 3. 方案 A：整合月度預算至支出膠囊
+        this.renderBudgetMiniStats(totalExpense);
 
-        // 4. 渲染月度支出預算警戒卡片
-        this.renderBudgetCard(monthPrefix, totalExpense);
+        // 4. 方案 A：更新待執行排程紅點徽章 (不佔用版面高度)
+        this.renderRecurringBadge(monthPrefix);
 
-        // 5. 渲染月曆網格
+        // 5. 渲染月曆網格 (直接位於頂部核心主視覺)
         this.renderCalendarGrid(records, monthPrefix);
 
         // 6. 渲染右側當日時間軸流水
@@ -528,80 +528,26 @@ class DailyLedgerView {
     }
 
     // ==========================================
-    // 月度支出預算警戒線模組 (Budget Management)
+    // 方案 A：月度預算微型看板整合 (Budget Mini Stats)
     // ==========================================
-    renderBudgetCard(monthPrefix, totalExpense) {
-        const container = document.getElementById('dailyBudgetCard');
-        if (!container) return;
-
+    renderBudgetMiniStats(totalExpense) {
         const budget = (this.data.meta && this.data.meta.monthlyBudget != null) ? parseFloat(this.data.meta.monthlyBudget) : 30000;
         const percent = budget > 0 ? (totalExpense / budget) * 100 : 0;
         const remaining = budget - totalExpense;
 
-        // 計算當月剩餘天數 (依據目前系統日期與檢視月份)
-        const [yStr, mStr] = this.currentMonth.split('-');
-        const y = parseInt(yStr, 10);
-        const m = parseInt(mStr, 10);
-        const totalDays = new Date(y, m, 0).getDate();
+        const infoEl = document.getElementById('calBudgetSummaryText');
+        const barFill = document.getElementById('calBudgetMiniBarFill');
 
-        const now = new Date();
-        const curY = now.getFullYear();
-        const curM = now.getMonth() + 1;
-        const curD = now.getDate();
-
-        let remainingDays = 0;
-        if (y === curY && m === curM) {
-            remainingDays = Math.max(1, totalDays - curD + 1);
-        } else if (y > curY || (y === curY && m > curM)) {
-            remainingDays = totalDays;
-        } else {
-            remainingDays = 0; // 過去月份已結算
+        if (infoEl) {
+            const statusColor = percent >= 100 ? 'var(--danger)' : (percent >= 80 ? 'var(--warning)' : 'var(--text-muted)');
+            const remainingSign = remaining >= 0 ? '剩餘' : '超支';
+            infoEl.innerHTML = ` / 預算 $${Math.round(budget).toLocaleString()} (<span style="color:${statusColor}; font-weight:600;">${percent.toFixed(1)}%</span> ｜ ${remainingSign} $${Math.abs(Math.round(remaining)).toLocaleString()})`;
         }
 
-        const dailyAvailable = remainingDays > 0 ? Math.round(remaining / remainingDays) : 0;
-
-        let statusClass = 'safe';
-        let statusBadge = '<span class="wb-tag success" style="font-size:0.7rem; padding:0.1rem 0.4rem;">🟢 預算充裕</span>';
-        if (percent >= 100) {
-            statusClass = 'danger';
-            statusBadge = '<span class="wb-tag danger" style="font-size:0.7rem; padding:0.1rem 0.4rem;">🔴 預算已超支</span>';
-        } else if (percent >= 85) {
-            statusClass = 'danger';
-            statusBadge = '<span class="wb-tag danger" style="font-size:0.7rem; padding:0.1rem 0.4rem;">🔴 預算吃緊</span>';
-        } else if (percent >= 65) {
-            statusClass = 'warn';
-            statusBadge = '<span class="wb-tag warning" style="font-size:0.7rem; padding:0.1rem 0.4rem;">🟡 注意開銷</span>';
+        if (barFill) {
+            barFill.style.width = `${Math.min(100, Math.max(0, percent))}%`;
+            barFill.style.backgroundColor = percent >= 100 ? '#ef4444' : (percent >= 80 ? '#f59e0b' : '#10b981');
         }
-
-        const remainingText = remaining >= 0
-            ? `$${Math.round(remaining).toLocaleString()}`
-            : `超支 -$${Math.abs(Math.round(remaining)).toLocaleString()}`;
-
-        const dailyText = remainingDays > 0
-            ? (remaining >= 0 ? `日均尚可花費: <strong>$${dailyAvailable.toLocaleString()} / 天</strong> (剩 ${remainingDays} 天)` : `<span style="color:var(--danger)">已無可用預算 (剩 ${remainingDays} 天)</span>`)
-            : `期末結算完成`;
-
-        container.innerHTML = `
-        <div class="wb-budget-card">
-            <div class="wb-budget-header">
-                <div class="wb-budget-title">
-                    <span>🎯 本月支出預算監控</span>
-                    ${statusBadge}
-                    <button type="button" class="wb-btn sm" onclick="app.promptEditMonthlyBudget()" style="padding:0.1rem 0.4rem; font-size:0.72rem; margin-left:0.3rem;" title="修改本月預算上限">
-                        ✏️ 修改上限
-                    </button>
-                </div>
-                <div class="wb-budget-metrics">
-                    <span class="wb-budget-metric-item">月預算上限: <strong>$${Math.round(budget).toLocaleString()}</strong></span>
-                    <span class="wb-budget-metric-item">已支出: <strong style="color:var(--danger)">-$${Math.round(totalExpense).toLocaleString()}</strong> (${percent.toFixed(1)}%)</span>
-                    <span class="wb-budget-metric-item">剩餘可用: <strong style="color:${remaining >= 0 ? '#38bdf8' : 'var(--danger)'};">${remainingText}</strong></span>
-                    <span class="wb-budget-metric-item" style="font-size:0.75rem;">${dailyText}</span>
-                </div>
-            </div>
-            <div class="wb-budget-bar-container">
-                <div class="wb-budget-bar-fill ${statusClass}" style="width: ${Math.min(100, Math.max(0, percent))}%;"></div>
-            </div>
-        </div>`;
     }
 
     promptEditMonthlyBudget() {
@@ -629,11 +575,9 @@ class DailyLedgerView {
         return rules.filter(r => r.enabled !== false && !(r.executedMonths || []).includes(monthPrefix));
     }
 
-    renderRecurringBanner(monthPrefix) {
-        const bannerEl = document.getElementById('recurringAlertBanner');
+    renderRecurringBadge(monthPrefix) {
         const badgeEl = document.getElementById('calPendingRecBadge');
         const pending = this.getPendingRecurringRules(monthPrefix);
-
         if (badgeEl) {
             if (pending.length > 0) {
                 badgeEl.textContent = pending.length;
@@ -642,43 +586,6 @@ class DailyLedgerView {
                 badgeEl.style.display = 'none';
             }
         }
-
-        if (!bannerEl) return;
-        if (pending.length === 0) {
-            bannerEl.innerHTML = '';
-            return;
-        }
-
-        const itemTags = pending.map(r => {
-            const amt = parseFloat(r.amount) || 0;
-            if (r.type === 'income') {
-                return `<span class="wb-tag success" style="font-size:0.75rem;">${r.name} (+$${Math.round(amt).toLocaleString()})</span>`;
-            } else if (r.type === 'expense') {
-                return `<span class="wb-tag danger" style="font-size:0.75rem;">${r.name} (-$${Math.round(amt).toLocaleString()})</span>`;
-            } else {
-                return `<span class="wb-tag primary" style="font-size:0.75rem;">${r.name} ($${Math.round(amt).toLocaleString()})</span>`;
-            }
-        }).join(' ');
-
-        bannerEl.innerHTML = `
-        <div class="wb-recurring-banner">
-            <div class="wb-recurring-banner-left">
-                <span style="font-weight:700; font-size:0.85rem; color:#38bdf8; display:flex; align-items:center; gap:0.3rem;">
-                    💡 本月有 <strong>${pending.length}</strong> 筆固定收支待執行：
-                </span>
-                <div style="display:flex; gap:0.35rem; align-items:center; flex-wrap:wrap;">
-                    ${itemTags}
-                </div>
-            </div>
-            <div class="wb-recurring-banner-right">
-                <button type="button" class="wb-btn sm primary" onclick="app.executeAllPendingRecurring()" style="font-weight:700; box-shadow:0 2px 8px rgba(14,165,233,0.3);">
-                    ⚡ 一鍵全部入帳 (${pending.length})
-                </button>
-                <button type="button" class="wb-btn sm" onclick="app.openRecurringModal()">
-                    ⚙️ 管理排程
-                </button>
-            </div>
-        </div>`;
     }
 
     executeAllPendingRecurring() {
@@ -748,6 +655,17 @@ class DailyLedgerView {
         }
     }
 
+    getCategoriesForType(type) {
+        const defaultCats = {
+            expense: ['🍜 飲食', '🚗 交通', '🛍️ 購物', '☕ 飲品點心', '🏠 居住水電', '🎬 休閒娛樂', '💊 醫療保健', '📚 學習教育', '📱 通信網路', '📦 其他支出'],
+            income: ['💼 薪資', '🎁 年終獎金', '📈 投資收益', '🤝 兼職外快', '🧧 禮金紅包', '💵 其他收入'],
+            transfer: ['🔄 帳戶互轉', '💳 繳信用卡費', '📉 證券交割存入', '💰 提領現金']
+        };
+        const app = this.app || (typeof window !== 'undefined' ? window.app : this);
+        const view = app.dailyLedgerView || this;
+        return (view && view.categories && view.categories[type]) || (this.categories && this.categories[type]) || defaultCats[type] || [];
+    }
+
     openRecurringModal() {
         const backdrop = document.getElementById('recurringScheduleBackdrop');
         const modal = document.getElementById('recurringScheduleModal');
@@ -772,7 +690,9 @@ class DailyLedgerView {
             toAccSelect.innerHTML = accounts.map(a => `<option value="${a}">${a}</option>`).join('');
         }
 
-        this.onRecurringTypeChange('expense');
+        const typeSelect = document.getElementById('newRecType');
+        const currentType = typeSelect ? typeSelect.value : 'expense';
+        this.onRecurringTypeChange(currentType);
         this.renderRecurringModalList();
     }
 
@@ -785,30 +705,56 @@ class DailyLedgerView {
 
     onRecurringTypeChange(type) {
         const catSelect = document.getElementById('newRecCategory');
-        const toAccRow = document.getElementById('newRecToAccountRow');
-        const cats = this.categories[type] || [];
+        const toAccGroup = document.getElementById('group_rec_to_account');
+        const fromLabel = document.getElementById('label_rec_from_account');
+        const cats = this.getCategoriesForType(type);
+
         if (catSelect) {
             catSelect.innerHTML = cats.map(c => `<option value="${c}">${c}</option>`).join('');
         }
-        if (toAccRow) {
-            toAccRow.style.display = type === 'transfer' ? 'flex' : 'none';
+        if (toAccGroup) {
+            toAccGroup.style.display = type === 'transfer' ? 'flex' : 'none';
+        }
+        if (fromLabel) {
+            fromLabel.textContent = type === 'transfer' ? '來源轉出帳戶' : (type === 'income' ? '入帳帳戶' : '扣款帳戶');
         }
     }
 
     renderRecurringModalList() {
         const tbody = document.getElementById('recurringRulesTableBody');
         const countEl = document.getElementById('recurringRuleCount');
+        const modalAlert = document.getElementById('modalPendingRecurringAlert');
         if (!tbody) return;
 
         const rules = this.data.recurringRules || [];
         if (countEl) countEl.textContent = rules.length;
+
+        const monthPrefix = this.currentMonth.replace('-', '/');
+        const pending = this.getPendingRecurringRules(monthPrefix);
+
+        // 彈窗頂部待入帳快捷處理通知
+        if (modalAlert) {
+            if (pending.length > 0) {
+                const itemSummary = pending.map(p => `${p.name} ($${Math.round(p.amount).toLocaleString()})`).join('、');
+                modalAlert.innerHTML = `
+                <div style="background:linear-gradient(90deg, rgba(14,165,233,0.15) 0%, rgba(99,102,241,0.1) 100%); border:1px solid rgba(56,189,248,0.3); border-radius:6px; padding:0.65rem 0.85rem; display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+                    <span style="font-size:0.82rem; color:#38bdf8;">
+                        💡 <strong>本月有 ${pending.length} 筆固定收支待執行：</strong> ${itemSummary}
+                    </span>
+                    <button type="button" class="wb-btn sm primary" onclick="app.executeAllPendingRecurring()" style="font-weight:700; padding:0.25rem 0.75rem; white-space:nowrap;">
+                        ⚡ 一鍵全部入帳 (${pending.length})
+                    </button>
+                </div>`;
+            } else {
+                modalAlert.innerHTML = '';
+            }
+        }
 
         if (rules.length === 0) {
             tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:2rem; color:var(--text-muted);">尚未建立週期性收支規則，請從上方新增</td></tr>`;
             return;
         }
 
-        const monthPrefix = this.currentMonth.replace('-', '/');
         let html = '';
         rules.forEach(rule => {
             const isExecuted = (rule.executedMonths || []).includes(monthPrefix);
@@ -821,30 +767,32 @@ class DailyLedgerView {
             };
             const typeBadge = typeBadges[rule.type] || rule.type;
             const statusHtml = isExecuted
-                ? '<span class="wb-tag success" style="font-size:0.7rem; padding:0.1rem 0.35rem;">✅ 本月已入帳</span>'
-                : (isEnabled ? '<span class="wb-tag warning" style="font-size:0.7rem; padding:0.1rem 0.35rem;">⏳ 本月待執行</span>' : '<span class="wb-tag" style="font-size:0.7rem; color:var(--text-muted);">⏸️ 已停用</span>');
+                ? '<span class="wb-tag success" style="font-size:0.7rem; padding:0.1rem 0.35rem; white-space:nowrap;">✅ 本月已入帳</span>'
+                : (isEnabled ? '<span class="wb-tag warning" style="font-size:0.7rem; padding:0.1rem 0.35rem; white-space:nowrap;">⏳ 本月待執行</span>' : '<span class="wb-tag" style="font-size:0.7rem; color:var(--text-muted); white-space:nowrap;">⏸️ 已停用</span>');
 
             const amtColor = rule.type === 'expense' ? 'var(--danger)' : (rule.type === 'income' ? 'var(--success)' : 'var(--primary)');
             const accountDisplay = rule.type === 'transfer' ? `${rule.account} ➔ ${rule.toAccount || '?'}` : rule.account;
 
             html += `
             <tr style="${!isEnabled ? 'opacity:0.55;' : ''}">
-                <td style="text-align:center;">
+                <td style="text-align:center; white-space:nowrap;">
                     <label class="wb-switch">
                         <input type="checkbox" ${isEnabled ? 'checked' : ''} onchange="app.toggleRecurringRule('${rule.id}', this.checked)">
                         <span class="wb-switch-slider"></span>
                     </label>
                 </td>
-                <td><strong>${rule.name}</strong></td>
-                <td>${typeBadge}</td>
-                <td>${rule.category}</td>
-                <td style="font-size:0.82rem;">${accountDisplay}</td>
-                <td class="text-right mono" style="font-weight:700; color:${amtColor};">$${Math.round(amt).toLocaleString()}</td>
-                <td style="text-align:center;" class="mono">${rule.dayOfMonth} 號</td>
-                <td style="text-align:center;">${statusHtml}</td>
-                <td style="text-align:center;">
-                    ${!isExecuted && isEnabled ? `<button class="wb-btn sm primary" onclick="app.executeSingleRecurringRuleById('${rule.id}')" style="font-size:0.72rem; padding:0.15rem 0.45rem;">⚡ 入帳</button>` : ''}
-                    <button class="wb-btn sm danger" onclick="app.deleteRecurringRule('${rule.id}')" style="font-size:0.72rem; padding:0.15rem 0.45rem;">🗑️</button>
+                <td style="white-space:nowrap;"><strong>${rule.name}</strong></td>
+                <td style="text-align:center; white-space:nowrap;">${typeBadge}</td>
+                <td style="white-space:nowrap;">${rule.category}</td>
+                <td style="font-size:0.82rem; white-space:nowrap;">${accountDisplay}</td>
+                <td class="text-right mono" style="font-weight:700; color:${amtColor}; white-space:nowrap;">$${Math.round(amt).toLocaleString()}</td>
+                <td style="text-align:center; white-space:nowrap;" class="mono">${rule.dayOfMonth} 號</td>
+                <td style="text-align:center; white-space:nowrap;">${statusHtml}</td>
+                <td style="text-align:center; white-space:nowrap;">
+                    <div style="display:inline-flex; align-items:center; gap:0.35rem;">
+                        ${!isExecuted && isEnabled ? `<button class="wb-btn sm primary" onclick="app.executeSingleRecurringRuleById('${rule.id}')" style="font-size:0.72rem; padding:0.2rem 0.5rem; white-space:nowrap;">⚡ 入帳</button>` : ''}
+                        <button class="wb-btn sm danger" onclick="app.deleteRecurringRule('${rule.id}')" style="font-size:0.72rem; padding:0.2rem 0.5rem;" title="刪除排程">🗑️</button>
+                    </div>
                 </td>
             </tr>`;
         });
