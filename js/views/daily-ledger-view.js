@@ -15,6 +15,7 @@ class DailyLedgerView {
             income: ['💼 薪資', '🎁 年終獎金', '📈 投資收益', '🤝 兼職外快', '🧧 禮金紅包', '💵 其他收入'],
             transfer: ['🔄 帳戶互轉', '💳 繳信用卡費', '📉 證券交割存入', '💰 提領現金']
         };
+        this.categoryChart = null;
     }
 
     get data() {
@@ -93,11 +94,20 @@ class DailyLedgerView {
         if (rateEl) rateEl.textContent = `${savingsRate}%`;
         if (countEl) countEl.textContent = `${monthRecordCount} 筆`;
 
-        // 3. 渲染月曆網格
+        // 3. 渲染待執行週期排程提示橫幅
+        this.renderRecurringBanner(monthPrefix);
+
+        // 4. 渲染月度支出預算警戒卡片
+        this.renderBudgetCard(monthPrefix, totalExpense);
+
+        // 5. 渲染月曆網格
         this.renderCalendarGrid(records, monthPrefix);
 
-        // 4. 渲染右側當日時間軸流水
+        // 6. 渲染右側當日時間軸流水
         this.renderTimelineFeed(records);
+
+        // 7. 渲染當月支出分類結構分析圖與排行榜
+        this.renderCategoryAnalytics(records, monthPrefix);
     }
 
     // ==========================================
@@ -494,7 +504,17 @@ class DailyLedgerView {
         // 1. 自動反向還原銀行帳戶金額
         this.applyRecordToBank(deleted, true);
 
-        // 2. 移除紀錄
+        // 2. 若為固定排程生成的項目，自動清除該規則在當月的執行標記以允許重新執行
+        if (deleted.note && deleted.note.startsWith('(固定排程) ')) {
+            const ruleName = deleted.note.replace('(固定排程) ', '').trim();
+            const recMonth = (deleted.date || '').slice(0, 7).replace('-', '/');
+            const matchedRule = (this.data.recurringRules || []).find(r => r.name === ruleName);
+            if (matchedRule && Array.isArray(matchedRule.executedMonths)) {
+                matchedRule.executedMonths = matchedRule.executedMonths.filter(m => m !== recMonth);
+            }
+        }
+
+        // 3. 移除紀錄
         this.data.dailyRecords.splice(idx, 1);
 
         // 3. 儲存並刷新畫面
@@ -505,6 +525,594 @@ class DailyLedgerView {
         if (typeof app.renderTacticalCards === 'function') app.renderTacticalCards();
         if (typeof app.renderMetrics === 'function') app.renderMetrics();
         if (typeof app.showToast === 'function') app.showToast('🗑️ 記帳已刪除，帳戶餘額已自動還原！', 'info');
+    }
+
+    // ==========================================
+    // 月度支出預算警戒線模組 (Budget Management)
+    // ==========================================
+    renderBudgetCard(monthPrefix, totalExpense) {
+        const container = document.getElementById('dailyBudgetCard');
+        if (!container) return;
+
+        const budget = (this.data.meta && this.data.meta.monthlyBudget != null) ? parseFloat(this.data.meta.monthlyBudget) : 30000;
+        const percent = budget > 0 ? (totalExpense / budget) * 100 : 0;
+        const remaining = budget - totalExpense;
+
+        // 計算當月剩餘天數 (依據目前系統日期與檢視月份)
+        const [yStr, mStr] = this.currentMonth.split('-');
+        const y = parseInt(yStr, 10);
+        const m = parseInt(mStr, 10);
+        const totalDays = new Date(y, m, 0).getDate();
+
+        const now = new Date();
+        const curY = now.getFullYear();
+        const curM = now.getMonth() + 1;
+        const curD = now.getDate();
+
+        let remainingDays = 0;
+        if (y === curY && m === curM) {
+            remainingDays = Math.max(1, totalDays - curD + 1);
+        } else if (y > curY || (y === curY && m > curM)) {
+            remainingDays = totalDays;
+        } else {
+            remainingDays = 0; // 過去月份已結算
+        }
+
+        const dailyAvailable = remainingDays > 0 ? Math.round(remaining / remainingDays) : 0;
+
+        let statusClass = 'safe';
+        let statusBadge = '<span class="wb-tag success" style="font-size:0.7rem; padding:0.1rem 0.4rem;">🟢 預算充裕</span>';
+        if (percent >= 100) {
+            statusClass = 'danger';
+            statusBadge = '<span class="wb-tag danger" style="font-size:0.7rem; padding:0.1rem 0.4rem;">🔴 預算已超支</span>';
+        } else if (percent >= 85) {
+            statusClass = 'danger';
+            statusBadge = '<span class="wb-tag danger" style="font-size:0.7rem; padding:0.1rem 0.4rem;">🔴 預算吃緊</span>';
+        } else if (percent >= 65) {
+            statusClass = 'warn';
+            statusBadge = '<span class="wb-tag warning" style="font-size:0.7rem; padding:0.1rem 0.4rem;">🟡 注意開銷</span>';
+        }
+
+        const remainingText = remaining >= 0
+            ? `$${Math.round(remaining).toLocaleString()}`
+            : `超支 -$${Math.abs(Math.round(remaining)).toLocaleString()}`;
+
+        const dailyText = remainingDays > 0
+            ? (remaining >= 0 ? `日均尚可花費: <strong>$${dailyAvailable.toLocaleString()} / 天</strong> (剩 ${remainingDays} 天)` : `<span style="color:var(--danger)">已無可用預算 (剩 ${remainingDays} 天)</span>`)
+            : `期末結算完成`;
+
+        container.innerHTML = `
+        <div class="wb-budget-card">
+            <div class="wb-budget-header">
+                <div class="wb-budget-title">
+                    <span>🎯 本月支出預算監控</span>
+                    ${statusBadge}
+                    <button type="button" class="wb-btn sm" onclick="app.promptEditMonthlyBudget()" style="padding:0.1rem 0.4rem; font-size:0.72rem; margin-left:0.3rem;" title="修改本月預算上限">
+                        ✏️ 修改上限
+                    </button>
+                </div>
+                <div class="wb-budget-metrics">
+                    <span class="wb-budget-metric-item">月預算上限: <strong>$${Math.round(budget).toLocaleString()}</strong></span>
+                    <span class="wb-budget-metric-item">已支出: <strong style="color:var(--danger)">-$${Math.round(totalExpense).toLocaleString()}</strong> (${percent.toFixed(1)}%)</span>
+                    <span class="wb-budget-metric-item">剩餘可用: <strong style="color:${remaining >= 0 ? '#38bdf8' : 'var(--danger)'};">${remainingText}</strong></span>
+                    <span class="wb-budget-metric-item" style="font-size:0.75rem;">${dailyText}</span>
+                </div>
+            </div>
+            <div class="wb-budget-bar-container">
+                <div class="wb-budget-bar-fill ${statusClass}" style="width: ${Math.min(100, Math.max(0, percent))}%;"></div>
+            </div>
+        </div>`;
+    }
+
+    promptEditMonthlyBudget() {
+        const curBudget = (this.data.meta && this.data.meta.monthlyBudget != null) ? this.data.meta.monthlyBudget : 30000;
+        const input = prompt('請輸入每月份支出預算上限 (TWD)：', curBudget);
+        if (input === null) return;
+        const num = parseFloat(input);
+        if (isNaN(num) || num <= 0) {
+            alert('請輸入大於 0 的有效預算金額');
+            return;
+        }
+        if (!this.data.meta) this.data.meta = {};
+        this.data.meta.monthlyBudget = Math.round(num);
+        const app = this.app || (typeof window !== 'undefined' ? window.app : this);
+        if (typeof app.saveData === 'function') app.saveData();
+        this.renderDailyLedger();
+        if (typeof app.showToast === 'function') app.showToast(`🎯 月度支出預算已更新為 $${Math.round(num).toLocaleString()}`, 'success');
+    }
+
+    // ==========================================
+    // 週期性收支排程自動化模組 (Recurring Schedule)
+    // ==========================================
+    getPendingRecurringRules(monthPrefix) {
+        const rules = this.data.recurringRules || [];
+        return rules.filter(r => r.enabled !== false && !(r.executedMonths || []).includes(monthPrefix));
+    }
+
+    renderRecurringBanner(monthPrefix) {
+        const bannerEl = document.getElementById('recurringAlertBanner');
+        const badgeEl = document.getElementById('calPendingRecBadge');
+        const pending = this.getPendingRecurringRules(monthPrefix);
+
+        if (badgeEl) {
+            if (pending.length > 0) {
+                badgeEl.textContent = pending.length;
+                badgeEl.style.display = 'inline-block';
+            } else {
+                badgeEl.style.display = 'none';
+            }
+        }
+
+        if (!bannerEl) return;
+        if (pending.length === 0) {
+            bannerEl.innerHTML = '';
+            return;
+        }
+
+        const itemTags = pending.map(r => {
+            const amt = parseFloat(r.amount) || 0;
+            if (r.type === 'income') {
+                return `<span class="wb-tag success" style="font-size:0.75rem;">${r.name} (+$${Math.round(amt).toLocaleString()})</span>`;
+            } else if (r.type === 'expense') {
+                return `<span class="wb-tag danger" style="font-size:0.75rem;">${r.name} (-$${Math.round(amt).toLocaleString()})</span>`;
+            } else {
+                return `<span class="wb-tag primary" style="font-size:0.75rem;">${r.name} ($${Math.round(amt).toLocaleString()})</span>`;
+            }
+        }).join(' ');
+
+        bannerEl.innerHTML = `
+        <div class="wb-recurring-banner">
+            <div class="wb-recurring-banner-left">
+                <span style="font-weight:700; font-size:0.85rem; color:#38bdf8; display:flex; align-items:center; gap:0.3rem;">
+                    💡 本月有 <strong>${pending.length}</strong> 筆固定收支待執行：
+                </span>
+                <div style="display:flex; gap:0.35rem; align-items:center; flex-wrap:wrap;">
+                    ${itemTags}
+                </div>
+            </div>
+            <div class="wb-recurring-banner-right">
+                <button type="button" class="wb-btn sm primary" onclick="app.executeAllPendingRecurring()" style="font-weight:700; box-shadow:0 2px 8px rgba(14,165,233,0.3);">
+                    ⚡ 一鍵全部入帳 (${pending.length})
+                </button>
+                <button type="button" class="wb-btn sm" onclick="app.openRecurringModal()">
+                    ⚙️ 管理排程
+                </button>
+            </div>
+        </div>`;
+    }
+
+    executeAllPendingRecurring() {
+        const monthPrefix = this.currentMonth.replace('-', '/');
+        const pending = this.getPendingRecurringRules(monthPrefix);
+        if (pending.length === 0) return;
+
+        pending.forEach(rule => {
+            this.executeSingleRecurringRule(rule, monthPrefix, false);
+        });
+
+        const app = this.app || (typeof window !== 'undefined' ? window.app : this);
+        if (typeof app.saveData === 'function') app.saveData();
+
+        this.renderDailyLedger();
+        if (typeof app.renderBankTable === 'function') app.renderBankTable();
+        if (typeof app.renderMetrics === 'function') app.renderMetrics();
+        if (typeof app.renderTacticalCards === 'function') app.renderTacticalCards();
+        if (typeof app.showToast === 'function') {
+            app.showToast(`⚡ 已成功批次執行 ${pending.length} 筆固定收支，並已自動連動銀行餘額！`, 'success');
+        }
+    }
+
+    executeSingleRecurringRule(rule, monthPrefix, autoSave = true) {
+        if (!rule) return;
+        if (!rule.executedMonths) rule.executedMonths = [];
+        if (rule.executedMonths.includes(monthPrefix)) return;
+
+        // 推算當月扣款日
+        const [yStr, mStr] = monthPrefix.split('/');
+        const daysInMonth = new Date(parseInt(yStr, 10), parseInt(mStr, 10), 0).getDate();
+        const day = Math.min(rule.dayOfMonth || 1, daysInMonth);
+        const dayFormatted = day < 10 ? `0${day}` : `${day}`;
+        const recordDate = `${monthPrefix}/${dayFormatted}`;
+
+        const newRec = {
+            id: `rec_${Date.now()}_${Math.floor(Math.random() * 900) + 100}`,
+            date: recordDate,
+            type: rule.type || 'expense',
+            category: rule.category || '📦 其他支出',
+            amount: parseFloat(rule.amount) || 0,
+            account: rule.account || '富邦',
+            toAccount: rule.toAccount || '',
+            note: `(固定排程) ${rule.name}`
+        };
+
+        if (!this.data.dailyRecords) this.data.dailyRecords = [];
+        this.data.dailyRecords.unshift(newRec);
+
+        // 連動銀行餘額
+        this.applyRecordToBank(newRec, false);
+
+        // 標記本月已執行
+        rule.executedMonths.push(monthPrefix);
+
+        if (autoSave) {
+            const app = this.app || (typeof window !== 'undefined' ? window.app : this);
+            if (typeof app.saveData === 'function') app.saveData();
+            this.renderDailyLedger();
+            this.renderRecurringModalList();
+            if (typeof app.renderBankTable === 'function') app.renderBankTable();
+            if (typeof app.renderMetrics === 'function') app.renderMetrics();
+            if (typeof app.renderTacticalCards === 'function') app.renderTacticalCards();
+            if (typeof app.showToast === 'function') {
+                app.showToast(`⚡ 已成功執行「${rule.name}」入帳！`, 'success');
+            }
+        }
+    }
+
+    openRecurringModal() {
+        const backdrop = document.getElementById('recurringScheduleBackdrop');
+        const modal = document.getElementById('recurringScheduleModal');
+        if (backdrop) backdrop.classList.add('active');
+        if (modal) modal.classList.add('active');
+
+        // 初始化帳戶下拉選單
+        let accounts = [];
+        if (this.data && this.data.meta && Array.isArray(this.data.meta.accountList) && this.data.meta.accountList.length > 0) {
+            accounts = this.data.meta.accountList;
+        } else if (this.data && Array.isArray(this.data.bankAssets)) {
+            accounts = Array.from(new Set(this.data.bankAssets.map(b => b.bankName).filter(Boolean)));
+        }
+        if (accounts.length === 0) accounts = ['富邦', '台新Richart', '國泰證券交割戶'];
+
+        const accSelect = document.getElementById('newRecAccount');
+        const toAccSelect = document.getElementById('newRecToAccount');
+        if (accSelect) {
+            accSelect.innerHTML = accounts.map(a => `<option value="${a}">${a}</option>`).join('');
+        }
+        if (toAccSelect) {
+            toAccSelect.innerHTML = accounts.map(a => `<option value="${a}">${a}</option>`).join('');
+        }
+
+        this.onRecurringTypeChange('expense');
+        this.renderRecurringModalList();
+    }
+
+    closeRecurringModal() {
+        const backdrop = document.getElementById('recurringScheduleBackdrop');
+        const modal = document.getElementById('recurringScheduleModal');
+        if (backdrop) backdrop.classList.remove('active');
+        if (modal) modal.classList.remove('active');
+    }
+
+    onRecurringTypeChange(type) {
+        const catSelect = document.getElementById('newRecCategory');
+        const toAccRow = document.getElementById('newRecToAccountRow');
+        const cats = this.categories[type] || [];
+        if (catSelect) {
+            catSelect.innerHTML = cats.map(c => `<option value="${c}">${c}</option>`).join('');
+        }
+        if (toAccRow) {
+            toAccRow.style.display = type === 'transfer' ? 'flex' : 'none';
+        }
+    }
+
+    renderRecurringModalList() {
+        const tbody = document.getElementById('recurringRulesTableBody');
+        const countEl = document.getElementById('recurringRuleCount');
+        if (!tbody) return;
+
+        const rules = this.data.recurringRules || [];
+        if (countEl) countEl.textContent = rules.length;
+
+        if (rules.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:2rem; color:var(--text-muted);">尚未建立週期性收支規則，請從上方新增</td></tr>`;
+            return;
+        }
+
+        const monthPrefix = this.currentMonth.replace('-', '/');
+        let html = '';
+        rules.forEach(rule => {
+            const isExecuted = (rule.executedMonths || []).includes(monthPrefix);
+            const isEnabled = rule.enabled !== false;
+            const amt = parseFloat(rule.amount) || 0;
+            const typeBadges = {
+                expense: '<span class="wb-tag danger" style="font-size:0.7rem; padding:0.1rem 0.35rem;">💸 支出</span>',
+                income: '<span class="wb-tag success" style="font-size:0.7rem; padding:0.1rem 0.35rem;">💰 收入</span>',
+                transfer: '<span class="wb-tag primary" style="font-size:0.7rem; padding:0.1rem 0.35rem;">🔄 轉帳</span>'
+            };
+            const typeBadge = typeBadges[rule.type] || rule.type;
+            const statusHtml = isExecuted
+                ? '<span class="wb-tag success" style="font-size:0.7rem; padding:0.1rem 0.35rem;">✅ 本月已入帳</span>'
+                : (isEnabled ? '<span class="wb-tag warning" style="font-size:0.7rem; padding:0.1rem 0.35rem;">⏳ 本月待執行</span>' : '<span class="wb-tag" style="font-size:0.7rem; color:var(--text-muted);">⏸️ 已停用</span>');
+
+            const amtColor = rule.type === 'expense' ? 'var(--danger)' : (rule.type === 'income' ? 'var(--success)' : 'var(--primary)');
+            const accountDisplay = rule.type === 'transfer' ? `${rule.account} ➔ ${rule.toAccount || '?'}` : rule.account;
+
+            html += `
+            <tr style="${!isEnabled ? 'opacity:0.55;' : ''}">
+                <td style="text-align:center;">
+                    <label class="wb-switch">
+                        <input type="checkbox" ${isEnabled ? 'checked' : ''} onchange="app.toggleRecurringRule('${rule.id}', this.checked)">
+                        <span class="wb-switch-slider"></span>
+                    </label>
+                </td>
+                <td><strong>${rule.name}</strong></td>
+                <td>${typeBadge}</td>
+                <td>${rule.category}</td>
+                <td style="font-size:0.82rem;">${accountDisplay}</td>
+                <td class="text-right mono" style="font-weight:700; color:${amtColor};">$${Math.round(amt).toLocaleString()}</td>
+                <td style="text-align:center;" class="mono">${rule.dayOfMonth} 號</td>
+                <td style="text-align:center;">${statusHtml}</td>
+                <td style="text-align:center;">
+                    ${!isExecuted && isEnabled ? `<button class="wb-btn sm primary" onclick="app.executeSingleRecurringRuleById('${rule.id}')" style="font-size:0.72rem; padding:0.15rem 0.45rem;">⚡ 入帳</button>` : ''}
+                    <button class="wb-btn sm danger" onclick="app.deleteRecurringRule('${rule.id}')" style="font-size:0.72rem; padding:0.15rem 0.45rem;">🗑️</button>
+                </td>
+            </tr>`;
+        });
+        tbody.innerHTML = html;
+    }
+
+    addRecurringRule() {
+        const nameInput = document.getElementById('newRecName');
+        const typeSelect = document.getElementById('newRecType');
+        const catSelect = document.getElementById('newRecCategory');
+        const amtInput = document.getElementById('newRecAmount');
+        const accSelect = document.getElementById('newRecAccount');
+        const toAccSelect = document.getElementById('newRecToAccount');
+        const dayInput = document.getElementById('newRecDay');
+
+        const name = (nameInput?.value || '').trim();
+        const type = typeSelect?.value || 'expense';
+        const category = catSelect?.value || '📦 其他支出';
+        const amount = parseFloat(amtInput?.value) || 0;
+        const account = accSelect?.value || '富邦';
+        const toAccount = toAccSelect?.value || '';
+        const day = parseInt(dayInput?.value, 10) || 1;
+
+        if (!name) {
+            alert('請輸入排程規則名稱（例如：每月薪資、房租、電話費）');
+            return;
+        }
+        if (amount <= 0) {
+            alert('請輸入大於 0 的金額');
+            return;
+        }
+
+        if (!this.data.recurringRules) this.data.recurringRules = [];
+        const newRule = {
+            id: `rec_rule_${Date.now()}_${Math.floor(Math.random() * 900) + 100}`,
+            name,
+            type,
+            category,
+            amount,
+            account,
+            toAccount: type === 'transfer' ? toAccount : '',
+            dayOfMonth: Math.min(31, Math.max(1, day)),
+            enabled: true,
+            executedMonths: []
+        };
+
+        this.data.recurringRules.push(newRule);
+
+        // 清空輸入框
+        if (nameInput) nameInput.value = '';
+        if (amtInput) amtInput.value = '';
+
+        const app = this.app || (typeof window !== 'undefined' ? window.app : this);
+        if (typeof app.saveData === 'function') app.saveData();
+
+        this.renderRecurringModalList();
+        this.renderDailyLedger();
+        if (typeof app.showToast === 'function') app.showToast(`✅ 已新增固定排程: ${name}`, 'success');
+    }
+
+    toggleRecurringRule(ruleId, enabled) {
+        const rule = (this.data.recurringRules || []).find(r => r.id === ruleId);
+        if (!rule) return;
+        rule.enabled = enabled;
+        const app = this.app || (typeof window !== 'undefined' ? window.app : this);
+        if (typeof app.saveData === 'function') app.saveData();
+        this.renderRecurringModalList();
+        this.renderDailyLedger();
+    }
+
+    executeSingleRecurringRuleById(ruleId) {
+        const rule = (this.data.recurringRules || []).find(r => r.id === ruleId);
+        if (!rule) return;
+        const monthPrefix = this.currentMonth.replace('-', '/');
+        this.executeSingleRecurringRule(rule, monthPrefix, true);
+    }
+
+    deleteRecurringRule(ruleId) {
+        if (!confirm('確定要刪除這條排程規則嗎？')) return;
+        const idx = (this.data.recurringRules || []).findIndex(r => r.id === ruleId);
+        if (idx === -1) return;
+        this.data.recurringRules.splice(idx, 1);
+        const app = this.app || (typeof window !== 'undefined' ? window.app : this);
+        if (typeof app.saveData === 'function') app.saveData();
+        this.renderRecurringModalList();
+        this.renderDailyLedger();
+        if (typeof app.showToast === 'function') app.showToast('🗑️ 已刪除排程規則', 'info');
+    }
+
+    // ==========================================
+    // 支出分類結構分析圖表模組 (Expense Category Breakdown)
+    // ==========================================
+    renderCategoryAnalytics(records, monthPrefix) {
+        const container = document.getElementById('dailyCategoryAnalytics');
+        if (!container) return;
+
+        // 統計當月支出依分類彙總
+        const catMap = {};
+        let totalExpense = 0;
+
+        records.forEach(r => {
+            if ((r.date || '').startsWith(monthPrefix) && r.type === 'expense') {
+                const cat = r.category || '📦 其他支出';
+                const amt = parseFloat(r.amount) || 0;
+                totalExpense += amt;
+                if (!catMap[cat]) catMap[cat] = { total: 0, count: 0 };
+                catMap[cat].total += amt;
+                catMap[cat].count++;
+            }
+        });
+
+        // 依金額降冪排序
+        const sortedCats = Object.entries(catMap)
+            .map(([cat, data]) => ({ cat, total: data.total, count: data.count }))
+            .sort((a, b) => b.total - a.total);
+
+        const palette = [
+            '#f43f5e', '#ec4899', '#d946ef', '#a855f7', '#8b5cf6',
+            '#6366f1', '#3b82f6', '#0ea5e9', '#06b6d4', '#14b8a6',
+            '#10b981', '#f59e0b', '#f97316'
+        ];
+
+        // 構建右側排行列表 HTML
+        let rankListHtml = '';
+        if (sortedCats.length === 0) {
+            rankListHtml = `<div style="text-align:center; padding:2rem; color:var(--text-muted); font-size:0.85rem;">本月尚無支出紀錄</div>`;
+        } else {
+            sortedCats.forEach((item, idx) => {
+                const pct = totalExpense > 0 ? ((item.total / totalExpense) * 100).toFixed(1) : '0.0';
+                const color = palette[idx % palette.length];
+                rankListHtml += `
+                <div class="wb-category-rank-item">
+                    <div class="wb-category-rank-item-header">
+                        <div style="display:flex; align-items:center; gap:0.45rem;">
+                            <span class="mono" style="font-size:0.75rem; font-weight:700; color:var(--text-muted); width:18px;">#${idx + 1}</span>
+                            <span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:${color};"></span>
+                            <strong style="font-size:0.85rem;">${item.cat}</strong>
+                            <span style="font-size:0.72rem; color:var(--text-muted); margin-left:0.2rem;">${item.count} 筆</span>
+                        </div>
+                        <div style="text-align:right;">
+                            <strong class="mono" style="font-size:0.88rem; color:var(--danger);">-$${Math.round(item.total).toLocaleString()}</strong>
+                            <span style="font-size:0.75rem; color:var(--text-muted); margin-left:0.35rem;">(${pct}%)</span>
+                        </div>
+                    </div>
+                    <div class="wb-category-rank-item-bar">
+                        <div style="width:${pct}%; height:100%; background:${color}; border-radius:2px;"></div>
+                    </div>
+                </div>`;
+            });
+        }
+
+        container.innerHTML = `
+        <div class="wb-category-analytics-card">
+            <div class="wb-section-title" style="margin-bottom:1rem;">
+                <div style="display:flex; align-items:center; gap:0.5rem;">
+                    <span>📊 當月支出結構與分類佔比分析</span>
+                    <span class="wb-tag" style="background:rgba(239,68,68,0.12); color:var(--danger);">當月總支出 -$${Math.round(totalExpense).toLocaleString()}</span>
+                </div>
+                <div style="font-size:0.75rem; color:var(--text-muted);">
+                    掌握資金流向，精準控制各類別開銷
+                </div>
+            </div>
+            <div class="wb-category-analytics-grid">
+                <!-- 左側：甜甜圈圓餅圖 -->
+                <div style="height:260px; position:relative; display:flex; justify-content:center; align-items:center;">
+                    <canvas id="dailyExpensePieChart"></canvas>
+                </div>
+                <!-- 右側：分類金額排行清單 -->
+                <div class="wb-category-rank-list">
+                    ${rankListHtml}
+                </div>
+            </div>
+        </div>`;
+
+        // 繪製 Chart.js 甜甜圈圖
+        if (sortedCats.length > 0) {
+            const canvas = document.getElementById('dailyExpensePieChart');
+            if (canvas && typeof Chart !== 'undefined') {
+                if (this.categoryChart) {
+                    this.categoryChart.destroy();
+                    this.categoryChart = null;
+                }
+
+                const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+                const textColor = isDark ? '#94a3b8' : '#64748b';
+
+                const centerPlugin = {
+                    id: 'expenseCenterText',
+                    beforeDraw: (chart) => {
+                        const { width, height, ctx } = chart;
+                        ctx.save();
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+                        const centerX = width / 2;
+                        const chartArea = chart.chartArea;
+                        const centerY = chartArea ? (chartArea.top + chartArea.bottom) / 2 : height / 2;
+
+                        ctx.font = '500 11px "Noto Sans TC", sans-serif';
+                        ctx.fillStyle = textColor;
+                        ctx.fillText('當月總支出', centerX, centerY - 11);
+
+                        ctx.font = '700 16px "Roboto Mono", monospace';
+                        ctx.fillStyle = '#ef4444';
+                        ctx.fillText(`-$${Math.round(totalExpense).toLocaleString()}`, centerX, centerY + 12);
+                        ctx.restore();
+                    }
+                };
+
+                const plugins = [centerPlugin];
+                if (typeof ChartDataLabels !== 'undefined') plugins.push(ChartDataLabels);
+
+                const ctx = canvas.getContext('2d');
+                this.categoryChart = new Chart(ctx, {
+                    type: 'doughnut',
+                    plugins: plugins,
+                    data: {
+                        labels: sortedCats.map(c => c.cat),
+                        datasets: [{
+                            data: sortedCats.map(c => Math.round(c.total)),
+                            backgroundColor: sortedCats.map((_, i) => palette[i % palette.length]),
+                            borderWidth: 2,
+                            borderColor: isDark ? '#1e293b' : '#ffffff'
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        cutout: '65%',
+                        plugins: {
+                            legend: {
+                                display: true,
+                                position: 'bottom',
+                                labels: {
+                                    color: textColor,
+                                    font: { family: "'Noto Sans TC', sans-serif", size: 10 },
+                                    boxWidth: 8,
+                                    padding: 6
+                                }
+                            },
+                            tooltip: {
+                                callbacks: {
+                                    label: (context) => {
+                                        const val = context.raw || 0;
+                                        const pct = totalExpense > 0 ? ((val / totalExpense) * 100).toFixed(1) : 0;
+                                        return ` ${context.label}: $${val.toLocaleString()} (${pct}%)`;
+                                    }
+                                }
+                            },
+                            datalabels: {
+                                display: (context) => {
+                                    const val = context.dataset.data[context.dataIndex] || 0;
+                                    const pct = totalExpense > 0 ? (val / totalExpense) * 100 : 0;
+                                    return pct >= 8;
+                                },
+                                color: '#ffffff',
+                                font: { weight: 'bold', size: 10, family: "'Roboto Mono', sans-serif" },
+                                formatter: (val) => {
+                                    const pct = totalExpense > 0 ? ((val / totalExpense) * 100).toFixed(0) : 0;
+                                    return `${pct}%`;
+                                },
+                                textShadowBlur: 3,
+                                textShadowColor: 'rgba(0,0,0,0.7)'
+                            }
+                        }
+                    }
+                });
+            }
+        }
     }
 }
 

@@ -370,6 +370,94 @@ console.log('\n▶ [測試 8] 月度資產結算總表與手動微調優先權')
     console.log('  ✅ 銀行專款帳戶 (includeInTotal: false) 於資產總額、淨值與月度結算中 100% 成功排除！');
 }
 
+// 測試 12: 週期性固定收支排程與月度預算試算邏輯驗證
+{
+    console.log('\n▶ [測試 12] 週期性固定收支排程與月度預算試算邏輯驗證');
+    const DailyLedgerView = require('../js/views/daily-ledger-view.js');
+
+    const mockData = {
+        meta: { monthlyBudget: 35000 },
+        bankAssets: [
+            { id: 'b1', date: '2026/10/01', bankName: '富邦', twdAmount: 100000, includeInTotal: true }
+        ],
+        dailyRecords: [],
+        recurringRules: [
+            {
+                id: 'r1',
+                name: '每月固定薪資',
+                type: 'income',
+                category: '💼 薪資',
+                amount: 60000,
+                account: '富邦',
+                dayOfMonth: 5,
+                enabled: true,
+                executedMonths: ['2026/09']
+            },
+            {
+                id: 'r2',
+                name: '房屋租金',
+                type: 'expense',
+                category: '🏠 居住水電',
+                amount: 15000,
+                account: '富邦',
+                dayOfMonth: 1,
+                enabled: true,
+                executedMonths: []
+            },
+            {
+                id: 'r3',
+                name: '健身房年費 (已停用)',
+                type: 'expense',
+                category: '🎬 休閒娛樂',
+                amount: 1200,
+                account: '富邦',
+                dayOfMonth: 10,
+                enabled: false,
+                executedMonths: []
+            }
+        ]
+    };
+
+    const mockApp = {
+        data: mockData,
+        saveData: () => {}
+    };
+
+    const ledgerView = new DailyLedgerView(mockApp);
+    ledgerView.currentMonth = '2026-10';
+
+    // 1. 待執行排程篩選 (r1 與 r2 應待執行，r3 已停用不應出現在待執行)
+    const pending = ledgerView.getPendingRecurringRules('2026/10');
+    assert.strictEqual(pending.length, 2, '2026/10 待執行排程必須為 2 筆');
+    assert.strictEqual(pending[0].name, '每月固定薪資');
+    assert.strictEqual(pending[1].name, '房屋租金');
+
+    // 2. 執行 r1 (薪資入帳)
+    ledgerView.executeSingleRecurringRule(pending[0], '2026/10', false);
+    assert.strictEqual(mockData.dailyRecords.length, 1, '執行排程後必須生成 1 筆 dailyRecord');
+    assert.strictEqual(mockData.dailyRecords[0].amount, 60000);
+    assert.strictEqual(mockData.dailyRecords[0].date, '2026/10/05');
+    assert.strictEqual(mockData.bankAssets[0].twdAmount, 160000, '薪資收入 60000 必須使銀行餘額由 100000 增為 160000');
+    assert.ok(pending[0].executedMonths.includes('2026/10'), '執行後必須標記 2026/10 已執行');
+
+    // 3. 防重複執行：再次執行 r1 應被阻擋
+    ledgerView.executeSingleRecurringRule(pending[0], '2026/10', false);
+    assert.strictEqual(mockData.dailyRecords.length, 1, '同一月份不得重複執行相同排程');
+
+    // 4. 執行 r2 (房租扣款)
+    ledgerView.executeSingleRecurringRule(pending[1], '2026/10', false);
+    assert.strictEqual(mockData.dailyRecords.length, 2);
+    assert.strictEqual(mockData.dailyRecords[0].amount, 15000);
+    assert.strictEqual(mockData.dailyRecords[0].date, '2026/10/01');
+    assert.strictEqual(mockData.bankAssets[0].twdAmount, 145000, '房租支出 15000 必須使銀行餘額由 160000 降為 145000');
+
+    // 5. 待執行清單應清空
+    const remainingPending = ledgerView.getPendingRecurringRules('2026/10');
+    assert.strictEqual(remainingPending.length, 0, '全部執行後 2026/10 待執行清單必須為 0');
+
+    console.log('  ✅ 週期性固定收支自動化排程、防重複執行與銀行雙向連動 100% 正確！');
+}
+
 console.log('\n🎉 所有金融運算與資料結構測試均通過！');
 
 

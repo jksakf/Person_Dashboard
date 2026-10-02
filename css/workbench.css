@@ -1331,4 +1331,207 @@ header.wb-header {
     font-size: 0.88rem;
 }
 
+/* ===================================================
+   v2.1: 📅 固定收支排程、預算警戒線與支出分類分析
+   =================================================== */
+
+/* 1. 固定收支提醒橫幅 */
+.wb-recurring-banner {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: linear-gradient(90deg, rgba(14, 165, 233, 0.12) 0%, rgba(99, 102, 241, 0.08) 100%);
+    border: 1px solid rgba(56, 189, 248, 0.3);
+    border-radius: var(--radius-md);
+    padding: 0.65rem 1rem;
+    margin-bottom: 0.85rem;
+    box-shadow: 0 4px 16px rgba(14, 165, 233, 0.08);
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    animation: wbFadeIn 0.25s ease-out;
+}
+
+.wb-recurring-banner-left {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+}
+
+.wb-recurring-banner-right {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+/* 2. 月度支出預算卡片 */
+.wb-budget-card {
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    border-radius: var(--radius-md);
+    padding: 0.85rem 1.15rem;
+    margin-bottom: 1rem;
+}
+
+.wb-budget-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 0.5rem;
+}
+
+.wb-budget-title {
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--text-color);
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.wb-budget-metrics {
+    display: flex;
+    gap: 1.25rem;
+    align-items: baseline;
+    flex-wrap: wrap;
+}
+
+.wb-budget-metric-item {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+}
+
+.wb-budget-metric-item strong {
+    font-family: var(--font-mono, monospace);
+    font-size: 0.95rem;
+    color: var(--text-color);
+    margin-left: 0.25rem;
+}
+
+.wb-budget-bar-container {
+    height: 7px;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 4px;
+    overflow: hidden;
+    margin-top: 0.45rem;
+    position: relative;
+}
+
+.wb-budget-bar-fill {
+    height: 100%;
+    border-radius: 4px;
+    transition: width 0.3s ease, background-color 0.3s ease;
+}
+
+.wb-budget-bar-fill.safe {
+    background: #10b981;
+    box-shadow: 0 0 8px rgba(16, 185, 129, 0.3);
+}
+
+.wb-budget-bar-fill.warn {
+    background: #f59e0b;
+    box-shadow: 0 0 8px rgba(245, 158, 11, 0.3);
+}
+
+.wb-budget-bar-fill.danger {
+    background: #ef4444;
+    box-shadow: 0 0 8px rgba(239, 68, 68, 0.4);
+}
+
+/* 3. 支出分類佔比與排行榜 */
+.wb-category-analytics-card {
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    border-radius: var(--radius-md);
+    padding: 1.25rem;
+    margin-top: 1.25rem;
+}
+
+.wb-category-analytics-grid {
+    display: grid;
+    grid-template-columns: minmax(320px, 380px) 1fr;
+    gap: 1.5rem;
+    align-items: center;
+}
+
+@media (max-width: 900px) {
+    .wb-category-analytics-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.wb-category-rank-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    max-height: 280px;
+    overflow-y: auto;
+    padding-right: 0.4rem;
+}
+
+.wb-category-rank-item {
+    background: rgba(255, 255, 255, 0.02);
+    border: 1px solid rgba(255, 255, 255, 0.05);
+    border-radius: 6px;
+    padding: 0.5rem 0.75rem;
+}
+
+.wb-category-rank-item-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 0.3rem;
+}
+
+.wb-category-rank-item-bar {
+    height: 4px;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 2px;
+    overflow: hidden;
+}
+
+/* 4. 排程開關 Switch Toggle */
+.wb-switch {
+    position: relative;
+    display: inline-block;
+    width: 32px;
+    height: 18px;
+}
+
+.wb-switch input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+}
+
+.wb-switch-slider {
+    position: absolute;
+    cursor: pointer;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background-color: rgba(255, 255, 255, 0.2);
+    transition: .2s;
+    border-radius: 18px;
+}
+
+.wb-switch-slider:before {
+    position: absolute;
+    content: "";
+    height: 12px;
+    width: 12px;
+    left: 3px;
+    bottom: 3px;
+    background-color: white;
+    transition: .2s;
+    border-radius: 50%;
+}
+
+.wb-switch input:checked + .wb-switch-slider {
+    background-color: var(--primary);
+}
+
+.wb-switch input:checked + .wb-switch-slider:before {
+    transform: translateX(14px);
+}
+
+
 

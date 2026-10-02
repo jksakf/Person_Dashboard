@@ -1,6 +1,30 @@
 ﻿{
   "bankAssets": [
     {
+      "id": "bank_1790955766164_382",
+      "date": "2026/10/01",
+      "bankName": "現金",
+      "accountType": "活存",
+      "currency": "TWD",
+      "originalAmount": 0,
+      "exchangeRate": 1,
+      "twdAmount": 0,
+      "includeInTotal": false,
+      "note": ""
+    },
+    {
+      "id": "bank_1790955685168_187",
+      "date": "2026/10/01",
+      "bankName": "國泰保險金",
+      "accountType": "活存",
+      "currency": "TWD",
+      "originalAmount": 39068,
+      "exchangeRate": 1,
+      "twdAmount": 39068,
+      "includeInTotal": false,
+      "note": ""
+    },
+    {
       "id": "bank_1790914840997_294",
       "date": "2026/10/01",
       "bankName": "台新信用卡(負債)",
@@ -3613,7 +3637,7 @@
       "stockFeeRate": 0.001425,
       "stockTaxRate": 0.003
     },
-    "lastUpdated": "2026-10-02T15:02:58.697Z",
+    "lastUpdated": "2026-10-02T15:44:00.401Z",
     "version": "1.2.1",
     "accountList": [
       "富邦",
@@ -3627,7 +3651,9 @@
       "LINEPAY",
       "休閒金",
       "富邦信用卡(負債)",
-      "台新信用卡(負債)"
+      "台新信用卡(負債)",
+      "國泰保險金",
+      "現金"
     ],
     "stockDict": [
       {
