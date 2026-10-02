@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 工作台金融運算引擎與資料轉換測試套件
  * 執行指令: node tests/test_workbench_engine.js
  */
@@ -337,6 +337,37 @@ console.log('\n▶ [測試 8] 月度資產結算總表與手動微調優先權')
     // 兩筆總損益守恆
     assert.strictEqual(pnl33.netProfit + pnl34.netProfit, 2978, '兩筆平倉損益加總必須等於真實銀行交割實收減交割成本 2978 元');
     console.log('  ✅ 訊芯-KY 零股分攤、尾數結轉與證券 APP 對帳單 ($280 / $2698) 100% 精準對齊！');
+}
+
+// 測試 11: 銀行專款與不計入總額帳戶排除驗證 (includeInTotal: false 全域聯動排除)
+{
+    console.log('\n▶ [測試 11] 銀行專款與不計入總額帳戶排除驗證 (includeInTotal: false 全域聯動排除)');
+    const engine = new WorkbenchEngine();
+    const mockBankAssets = [
+        { id: 'b1', date: '2026/09/30', bankName: '富邦活存', twdAmount: 100000, includeInTotal: true },
+        { id: 'b2', date: '2026/09/30', bankName: '國泰活存', twdAmount: 50000 }, // 預設視為 true (向前相容)
+        { id: 'b3', date: '2026/09/30', bankName: '公司代墊專款', twdAmount: 200000, includeInTotal: false }, // 排除
+        { id: 'b4', date: '2026/09/30', bankName: '玉山信用卡', twdAmount: -10000, includeInTotal: true }
+    ];
+
+    // 1. 驗證 computeAssetMetrics 排除專款
+    const metrics = engine.computeAssetMetrics({
+        bankAssets: mockBankAssets,
+        transactions: [],
+        latestPrices: {}
+    });
+
+    // 總銀行存款應為 100000 + 50000 - 10000 = 140000 (排除 200000 的專款)
+    assert.strictEqual(metrics.bankTotalTwd, 140000, 'computeAssetMetrics 必須正確排除 includeInTotal: false 之專款帳戶');
+    assert.strictEqual(metrics.netWorth, 140000, '淨值計算必須同步排除專款帳戶');
+
+    // 2. 驗證 generateMonthlySettlementLedger 排除專款
+    const ledgerRes = engine.generateMonthlySettlementLedger(mockBankAssets, [], {}, {});
+    assert.strictEqual(ledgerRes.ledger.length, 1);
+    assert.strictEqual(ledgerRes.ledger[0].bankTotal, 140000, 'generateMonthlySettlementLedger 純存款月度結算必須排除 includeInTotal: false 之專款帳戶');
+    assert.strictEqual(ledgerRes.ledger[0].totalNetWorth, 140000, '月度結算總淨值必須排除專款');
+
+    console.log('  ✅ 銀行專款帳戶 (includeInTotal: false) 於資產總額、淨值與月度結算中 100% 成功排除！');
 }
 
 console.log('\n🎉 所有金融運算與資料結構測試均通過！');

@@ -57,6 +57,7 @@ class DrawerView {
             originalAmount: 100000,
             exchangeRate: 1.0,
             twdAmount: 100000,
+            includeInTotal: true,
             note: ''
         };
         this.renderDrawerForm();
@@ -598,6 +599,16 @@ class DrawerView {
                 </div>
 
                 <div class="wb-form-group col-full">
+                    <label class="wb-label" style="display:flex; align-items:center; gap:0.5rem; cursor:pointer;">
+                        <input type="checkbox" id="drawer_bank_include_in_total" ${item.includeInTotal !== false ? 'checked' : ''} style="width:16px; height:16px; cursor:pointer;">
+                        <span>列入總存款與淨值計算（個人自由支配資金）</span>
+                    </label>
+                    <div style="font-size:0.75rem; color:var(--text-muted); margin-top:0.25rem;">
+                        若為公司代墊專款、限制使用保證金、受託信託帳戶或他人資金，請取消勾選以避免虛增個人實質流動資金。
+                    </div>
+                </div>
+
+                <div class="wb-form-group col-full">
                     <label class="wb-label">備註說明</label>
                     <input type="text" class="wb-input" id="drawer_bank_note" value="${item.note || ''}" placeholder="例如: 薪轉戶、緊急預備金...">
                 </div>
@@ -886,6 +897,9 @@ class DrawerView {
                 finalTwd = Math.abs(twd);
             }
 
+            const includeCheckbox = document.getElementById('drawer_bank_include_in_total');
+            const includeInTotal = includeCheckbox ? includeCheckbox.checked : true;
+
             this.editingItem.date = date;
             this.editingItem.bankName = bankName;
             this.editingItem.accountType = isDebtType ? '負債' : accountType;
@@ -893,6 +907,7 @@ class DrawerView {
             this.editingItem.originalAmount = finalOrig;
             this.editingItem.exchangeRate = fx;
             this.editingItem.twdAmount = finalTwd;
+            this.editingItem.includeInTotal = includeInTotal;
             this.editingItem.note = note;
 
             const idx = this.data.bankAssets.findIndex(b => b.id === this.editingItem.id);

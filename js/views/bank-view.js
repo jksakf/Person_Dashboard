@@ -172,13 +172,16 @@ class BankView {
         let liabilityTotal = 0, liabilityCount = 0;
 
         items.forEach(b => {
+            const isIncluded = b.includeInTotal !== false;
             const twdAmt = parseFloat(b.twdAmount) || parseFloat(b.originalAmount) || 0;
-            if (twdAmt >= 0) {
-                depositTotal += twdAmt;
-                depositCount++;
-            } else {
-                liabilityTotal += twdAmt;
-                liabilityCount++;
+            if (isIncluded) {
+                if (twdAmt >= 0) {
+                    depositTotal += twdAmt;
+                    depositCount++;
+                } else {
+                    liabilityTotal += twdAmt;
+                    liabilityCount++;
+                }
             }
         });
 
@@ -205,7 +208,9 @@ class BankView {
         });
 
         if (summaryStats) {
-            summaryStats.textContent = `當期總計 ${items.length} 帳戶 ｜ 純存款: $${Math.round(depositTotal).toLocaleString()} ｜ 負債: $${Math.round(liabilityTotal).toLocaleString()} ｜ 淨流動資金: $${Math.round(netLiquidCash).toLocaleString()}`;
+            const excludedCount = items.filter(b => b.includeInTotal === false).length;
+            const excludedText = excludedCount > 0 ? ` ｜ 專款不計入: ${excludedCount} 帳戶` : '';
+            summaryStats.textContent = `當期總計 ${items.length} 帳戶${excludedText} ｜ 純存款: $${Math.round(depositTotal).toLocaleString()} ｜ 負債: $${Math.round(liabilityTotal).toLocaleString()} ｜ 淨流動資金: $${Math.round(netLiquidCash).toLocaleString()}`;
         }
 
         // 渲染各大銀行存款佔比甜甜圈圖與排行清單
@@ -221,12 +226,16 @@ class BankView {
             const originalAmt = parseFloat(item.originalAmount) || 0;
             const twdAmt = parseFloat(item.twdAmount) || 0;
             const isNegative = twdAmt < 0;
-            const amtColor = isNegative ? 'var(--danger)' : '#38bdf8';
+            const isExcluded = item.includeInTotal === false;
+            const amtColor = isExcluded ? 'var(--text-muted)' : (isNegative ? 'var(--danger)' : '#38bdf8');
             const meta = this.getAccountTypeMeta(item.accountType, isNegative);
-            const tagHtml = `<span class="wb-tag" style="${meta.style}">${meta.icon} ${meta.text}</span>`;
+            const tagHtml = `<span class="wb-tag" style="${meta.style}">${meta.icon} ${meta.text}</span>` +
+                (isExcluded ? ` <span class="wb-tag" style="background:rgba(255,255,255,0.06); color:var(--text-muted); border:1px solid rgba(255,255,255,0.12);" title="此帳戶為專款或受限資金，不計入存款總額與淨值計算">專款/不計入</span>` : '');
+
+            const rowStyle = isExcluded ? 'style="opacity: 0.72;"' : '';
 
             html += `
-            <tr class="wb-inventory-row" onclick="app.openBankDrawerForEdit('${item.id}')">
+            <tr class="wb-inventory-row" ${rowStyle} onclick="app.openBankDrawerForEdit('${item.id}')">
                 <td class="mono">${item.date || ''}</td>
                 <td><strong>${item.bankName || ''}</strong></td>
                 <td>${tagHtml}</td>
@@ -258,12 +267,14 @@ class BankView {
             badgeCount.textContent = `共 ${sortedItems.length} 個帳戶`;
         }
 
-        // 正數純存款 (用於圓餅圖切片分析與主力排行)
-        const positiveItems = sortedItems.filter(item => (parseFloat(item.twdAmount) || 0) > 0);
+        // 正數純存款 (僅計入勾選「列入總存款」之項目，用於圓餅圖切片分析與主力排行)
+        const positiveItems = sortedItems.filter(item => item.includeInTotal !== false && (parseFloat(item.twdAmount) || 0) > 0);
         // 負債帳戶 (信用卡)
-        const debtItems = sortedItems.filter(item => (parseFloat(item.twdAmount) || 0) < 0);
+        const debtItems = sortedItems.filter(item => item.includeInTotal !== false && (parseFloat(item.twdAmount) || 0) < 0);
         // 備用無餘額帳戶 ($0)
-        const zeroItems = sortedItems.filter(item => (parseFloat(item.twdAmount) || 0) === 0);
+        const zeroItems = sortedItems.filter(item => item.includeInTotal !== false && (parseFloat(item.twdAmount) || 0) === 0);
+        // 專款不計入總額之帳戶
+        const excludedItems = sortedItems.filter(item => item.includeInTotal === false);
 
         if (this.charts.bankShare) {
             this.charts.bankShare.destroy();
@@ -456,6 +467,15 @@ class BankView {
                 rankHtml += `
                 <div style="font-size:0.73rem; color:var(--text-muted); padding:0.25rem 0.4rem; background:rgba(255,255,255,0.01); border-radius:4px; border:1px solid rgba(255,255,255,0.03); margin-top:0.3rem;">
                     ⚪ 備用無餘額帳戶 (${zeroItems.length} 個): ${zeroNames} ($0)
+                </div>`;
+            }
+
+            // 4. 專款與不計入總額之帳戶
+            if (excludedItems.length > 0) {
+                const excludedNames = excludedItems.map(z => `${z.bankName} ($${Math.round(parseFloat(z.twdAmount) || 0).toLocaleString()})`).join('、');
+                rankHtml += `
+                <div style="font-size:0.73rem; color:var(--text-muted); padding:0.25rem 0.4rem; background:rgba(255,255,255,0.02); border-radius:4px; border:1px solid rgba(255,255,255,0.06); margin-top:0.3rem;">
+                    🔒 專款/不計入總額 (${excludedItems.length} 個): ${excludedNames}
                 </div>`;
             }
 

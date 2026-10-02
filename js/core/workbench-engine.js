@@ -335,8 +335,9 @@ class WorkbenchEngine {
             }
         }
 
-        // 排除舊系統中的股票/ETF 虛擬帳戶，避免與股票市值重複計算
+        // 排除舊系統中的股票/ETF 虛擬帳戶，避免與股票市值重複計算，並排除標記不計入總額之專款帳戶
         const bankTotalTwd = activeBankAssets.filter(item => {
+            if (item.includeInTotal === false) return false;
             const name = item.bankName || '';
             return !(name.includes('股票') || name.includes('ETF'));
         }).reduce((sum, item) => {
@@ -486,7 +487,7 @@ class WorkbenchEngine {
             const isStockAcc = b.bankName && (b.bankName.includes('股票') || b.bankName.includes('ETF'));
             if (isStockAcc) {
                 monthlyStockLegacy[m] = (monthlyStockLegacy[m] || 0) + amt;
-            } else {
+            } else if (b.includeInTotal !== false) {
                 monthlyBankPure[m] = (monthlyBankPure[m] || 0) + amt;
             }
         });

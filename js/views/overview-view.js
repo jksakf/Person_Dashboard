@@ -25,7 +25,7 @@ class OverviewView {
 
         const latestBank = this.getLatestBankAssets();
         const fallbackBankTotal = latestBank
-            .filter(b => !(b.bankName && (b.bankName.includes('股票') || b.bankName.includes('ETF'))))
+            .filter(b => b.includeInTotal !== false && !(b.bankName && (b.bankName.includes('股票') || b.bankName.includes('ETF'))))
             .reduce((sum, b) => sum + (parseFloat(b.twdAmount) || parseFloat(b.originalAmount) || 0), 0);
 
         const { holdings } = this.engine.computeFifoHoldings(this.data.transactions || [], this.data.latestPrices || {});
@@ -374,6 +374,7 @@ class OverviewView {
 
         // 1. 財務安全防守線計算 (Waterfall 扣抵模型：總流動現金 － 即期信用卡 ＝ 實質淨水位)
         const latestItems = this.getLatestBankAssets().filter(b => {
+            if (b.includeInTotal === false) return false;
             const name = b.bankName || '';
             return !(name.includes('股票') || name.includes('ETF'));
         });
