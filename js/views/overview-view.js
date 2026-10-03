@@ -79,9 +79,14 @@ class OverviewView {
             pnlEl.textContent = `${sign}$${Math.round(stockUnrealizedPnL).toLocaleString()}`;
         }
 
-        // 歷史已實現損益計算
+        // 歷史已實現損益計算（含平倉價差損益 ＋ 累積現金股利收穫）
         const realizedList = this.getRealizedPnLList();
-        const totalRealizedPnL = realizedList.reduce((sum, p) => sum + p.netProfit, 0);
+        const fifoRealizedPnL = realizedList.reduce((sum, p) => sum + p.netProfit, 0);
+        const totalDividends = (this.data.transactions || [])
+            .filter(t => t.action === '現金股利' || t.action === '股利')
+            .reduce((sum, t) => sum + (parseFloat(t.netAmountTwd) || parseFloat(t.totalAmount) || 0), 0);
+        const totalRealizedPnL = fifoRealizedPnL + totalDividends;
+
         if (realizedEl) {
             const isProfit = totalRealizedPnL >= 0;
             const sign = isProfit ? '+' : '';
@@ -89,7 +94,11 @@ class OverviewView {
             realizedEl.textContent = `${sign}$${Math.round(totalRealizedPnL).toLocaleString()}`;
         }
         if (realizedSub) {
-            realizedSub.textContent = `共 ${realizedList.length} 筆平倉累計獲利`;
+            if (totalDividends > 0) {
+                realizedSub.innerHTML = `價差 ${fifoRealizedPnL >= 0 ? '+' : ''}$${Math.round(fifoRealizedPnL).toLocaleString()} ｜ <span style="color:#10b981; font-weight:600;">💰 股息 +$${Math.round(totalDividends).toLocaleString()}</span>`;
+            } else {
+                realizedSub.textContent = `共 ${realizedList.length} 筆平倉累計獲利`;
+            }
         }
     }
 

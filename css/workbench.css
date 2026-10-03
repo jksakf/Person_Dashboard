@@ -531,13 +531,13 @@ header.wb-header {
     position: fixed;
     top: 0;
     right: 0;
-    width: 460px;
-    max-width: 90vw;
+    width: 620px;
+    max-width: 95vw;
     height: 100vh;
     background-color: var(--sidebar-bg);
     border-left: 1px solid var(--card-border);
     z-index: 110;
-    box-shadow: -8px 0 32px rgba(0, 0, 0, 0.4);
+    box-shadow: -10px 0 36px rgba(0, 0, 0, 0.45);
     transform: translateX(100%);
     transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
     display: flex;
@@ -555,15 +555,56 @@ header.wb-header {
     padding: 0.85rem 1.25rem;
     border-bottom: 1px solid var(--card-border);
     background-color: var(--card-bg);
+    flex-shrink: 0;
 }
 
 .wb-drawer-body {
     flex: 1;
     overflow-y: auto;
-    padding: 1.25rem;
+    padding: 1.15rem;
     display: flex;
     flex-direction: column;
-    gap: 1.25rem;
+    gap: 1rem;
+}
+
+.wb-drawer-footer {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.85rem 1.25rem;
+    border-top: 1px solid var(--card-border);
+    background-color: var(--card-bg);
+    flex-shrink: 0;
+    z-index: 10;
+}
+
+/* 抽屜內卡片分組 */
+.wb-drawer-card {
+    background-color: var(--preview-card-bg);
+    border: 1px solid var(--card-border);
+    border-radius: var(--radius-md);
+    padding: 0.9rem 1.1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.wb-drawer-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-bottom: 0.4rem;
+    border-bottom: 1px dashed var(--card-border);
+}
+
+.wb-drawer-card-title {
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--primary);
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
 }
 
 /* 表單元件 */

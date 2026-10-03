@@ -131,8 +131,21 @@ class PnLView {
         const winRate = list.length > 0 ? ((winCount / list.length) * 100).toFixed(1) : 0;
         const sign = totalProfit >= 0 ? '+' : '';
 
+        // 計算期間累積現金股利收穫
+        const allTxs = this.data.transactions || [];
+        const normStart = this.pnlStartDate ? this.pnlStartDate.replace(/[\/\-]/g, '') : '00000000';
+        const normEnd = this.pnlEndDate ? this.pnlEndDate.replace(/[\/\-]/g, '') : '99999999';
+        const periodDividends = allTxs
+            .filter(t => t.action === '現金股利' || t.action === '股利')
+            .filter(t => {
+                const rawDate = (t.date || '').replace(/[\/\-]/g, '');
+                return rawDate >= normStart && rawDate <= normEnd;
+            })
+            .reduce((sum, t) => sum + (parseFloat(t.netAmountTwd) || parseFloat(t.totalAmount) || 0), 0);
+
         if (badge) {
-            badge.textContent = `共 ${list.length} 筆平倉 | 累計獲利 ${sign}$${totalProfit.toLocaleString()} | ${winCount} 勝 ${lossCount} 負 (勝率 ${winRate}%)`;
+            const divText = periodDividends > 0 ? ` | 💰 累計股息 +$${Math.round(periodDividends).toLocaleString()}` : '';
+            badge.textContent = `共 ${list.length} 筆平倉 | 價差獲利 ${sign}$${totalProfit.toLocaleString()}${divText} | ${winCount} 勝 ${lossCount} 負 (勝率 ${winRate}%)`;
         }
 
         // 渲染已實現損益頂部：獲利標的貢獻佔比圓餅圖與個股累計損益排行榜 (完全連動當前篩選期間)

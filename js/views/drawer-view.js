@@ -8,6 +8,16 @@ class DrawerView {
         this.app = app;
     }
 
+    get data() {
+        if (this._data) return this._data;
+        if (this.app && this.app.data) return this.app.data;
+        if (typeof window !== 'undefined' && window.app && window.app.data) return window.app.data;
+        return { bankAssets: [], transactions: [], meta: {} };
+    }
+    set data(val) {
+        this._data = val;
+    }
+
     // ==========================================
     // 滑出抽屜編輯器 (Slide-over Drawer with Datalists)
     // ==========================================
@@ -558,6 +568,7 @@ class DrawerView {
         const title = document.getElementById('drawerTitle');
         const badge = document.getElementById('drawerBadge');
         const body = document.getElementById('drawerBody');
+        const footer = document.getElementById('drawerFooter');
         if (!body) return;
 
         const item = this.editingItem;
@@ -578,13 +589,13 @@ class DrawerView {
             let stockOptionsHtml = '<option value="">-- 請選擇股票標的 --</option>';
 
             if (item.symbol && !holdingMap.has(item.symbol) && !watchlistMap.has(item.symbol)) {
-                stockOptionsHtml += `<option value="${item.symbol}" selected>${item.symbol} - ${item.name || item.symbol}</option>`;
+                stockOptionsHtml += `<option value="${item.symbol}" selected>📦 ${item.symbol} - ${item.name || item.symbol}</option>`;
             }
 
             if (holdingMap.size > 0) {
                 stockOptionsHtml += '<optgroup label="📦 歷史與庫存持股">';
                 holdingMap.forEach((name, sym) => {
-                    stockOptionsHtml += `<option value="${sym}" ${item.symbol === sym ? 'selected' : ''}>${sym} - ${name}</option>`;
+                    stockOptionsHtml += `<option value="${sym}" ${item.symbol === sym ? 'selected' : ''}>📦 ${sym} - ${name}</option>`;
                 });
                 stockOptionsHtml += '</optgroup>';
             }
@@ -593,7 +604,7 @@ class DrawerView {
                 stockOptionsHtml += '<optgroup label="⭐ 常用觀察標的">';
                 watchlistMap.forEach((name, sym) => {
                     if (!holdingMap.has(sym)) {
-                        stockOptionsHtml += `<option value="${sym}" ${item.symbol === sym ? 'selected' : ''}>${sym} - ${name}</option>`;
+                        stockOptionsHtml += `<option value="${sym}" ${item.symbol === sym ? 'selected' : ''}>⭐ ${sym} - ${name}</option>`;
                     }
                 });
                 stockOptionsHtml += '</optgroup>';
@@ -601,120 +612,150 @@ class DrawerView {
 
             stockOptionsHtml += '<option value="__CUSTOM_STOCK__">➕ 自訂輸入其他標的...</option>';
 
-            // 準備交割帳戶下拉選項
+            // 準備交割帳戶下拉選項（統帶 🏦 圖示）
             const nonDebtAccounts = this.getAvailableAccounts().filter(a => !a.includes('信用卡') && !a.includes('負債'));
             let settlementOptionsHtml = '<option value="">-- 請選擇交割銀行帳戶 --</option>';
             const curSettlement = item.settlementAccount || this.getDefaultSettlementAccount();
             if (curSettlement && !nonDebtAccounts.includes(curSettlement)) {
-                settlementOptionsHtml += `<option value="${curSettlement}" selected>${curSettlement}</option>`;
+                settlementOptionsHtml += `<option value="${curSettlement}" selected>🏦 ${curSettlement}</option>`;
             }
             nonDebtAccounts.forEach(acc => {
-                settlementOptionsHtml += `<option value="${acc}" ${curSettlement === acc ? 'selected' : ''}>${acc}</option>`;
+                settlementOptionsHtml += `<option value="${acc}" ${curSettlement === acc ? 'selected' : ''}>🏦 ${acc}</option>`;
             });
 
             body.innerHTML = `
-            <div class="wb-form-grid">
-                <div class="wb-form-group">
-                    <label class="wb-label">交易類別</label>
-                    <select class="wb-select" id="drawer_tx_action" onchange="app.onTradeEstimateChange()">
-                        <option value="買入" ${(item.action === '買入' || item.action === '買進') ? 'selected' : ''}>買入</option>
-                        <option value="賣出" ${item.action === '賣出' ? 'selected' : ''}>賣出</option>
-                        <option value="現金股利" ${item.action === '現金股利' ? 'selected' : ''}>💰 現金股利</option>
-                    </select>
+            <!-- 卡片 1: 標的與基本資訊 -->
+            <div class="wb-drawer-card">
+                <div class="wb-drawer-card-header">
+                    <div class="wb-drawer-card-title">📦 標的與基本資訊</div>
                 </div>
-
-                <div class="wb-form-group">
-                    <label class="wb-label">交易/入帳日期 (YYYY/MM/DD)</label>
-                    <input type="text" class="wb-input mono" id="drawer_tx_date" value="${item.date || ''}" oninput="app.checkSettlementBalanceWarning()">
-                </div>
-
-                <div class="wb-form-group">
-                    <label class="wb-label">股票標的 (下拉全覽挑選)</label>
-                    <select class="wb-select mono" id="drawer_tx_symbol" onchange="app.onStockSymbolSelectChange(this.value)">
-                        ${stockOptionsHtml}
-                    </select>
-                </div>
-
-                <div class="wb-form-group">
-                    <label class="wb-label">股票名稱 (自動帶出)</label>
-                    <input type="text" class="wb-input" id="drawer_stock_name" value="${item.name || ''}" placeholder="例如: 富邦台50">
-                </div>
-
-                <div class="wb-form-group">
-                    <label class="wb-label">成交單價 / 每股股利 ($)</label>
-                    <input type="number" step="any" class="wb-input mono" id="drawer_tx_price" value="${item.price || 0}" oninput="app.onTradeEstimateChange()">
-                </div>
-
-                <div class="wb-form-group">
-                    <label class="wb-label">成交股數 / 配發股數 (股)</label>
-                    <input type="number" class="wb-input mono" id="drawer_tx_shares" value="${item.shares || 0}" oninput="app.onTradeEstimateChange()">
-                </div>
-
-                <div class="wb-form-group">
-                    <label class="wb-label">手續費 ($，可微調)</label>
-                    <input type="number" class="wb-input mono" id="drawer_tx_fee" value="${item.fee || 0}" oninput="app.onFeeOrTaxChange()">
-                </div>
-
-                <div class="wb-form-group">
-                    <label class="wb-label">證交稅 ($，可微調)</label>
-                    <input type="number" class="wb-input mono" id="drawer_tx_tax" value="${item.tax || 0}" oninput="app.onFeeOrTaxChange()">
-                </div>
-
-                <div class="wb-form-group">
-                    <label class="wb-label">計價幣別</label>
-                    <select class="wb-select" id="drawer_tx_currency" onchange="app.onTradeEstimateChange()">
-                        <option value="TWD" ${(item.currency || 'TWD') === 'TWD' ? 'selected' : ''}>新台幣 (TWD)</option>
-                        <option value="HKD" ${item.currency === 'HKD' ? 'selected' : ''}>港幣 (HKD)</option>
-                        <option value="USD" ${item.currency === 'USD' ? 'selected' : ''}>美元 (USD)</option>
-                    </select>
-                </div>
-
-                <div class="wb-form-group">
-                    <label class="wb-label">匯率 (折合台幣)</label>
-                    <input type="number" step="any" class="wb-input mono" id="drawer_tx_fx" value="${item.exchangeRate || 1.0}" oninput="app.onTradeEstimateChange()">
-                </div>
-
-                <div class="wb-form-group">
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.25rem;">
-                        <label class="wb-label" style="margin-bottom:0;">交割/實收金額 (原幣)</label>
-                        <button type="button" class="wb-btn sm" onclick="app.recalculateTradeEstimate()" title="依單價、股數與預設費率重新試算" style="padding:0.1rem 0.45rem; font-size:0.72rem; line-height:1.2;">🔄 依公式重算</button>
+                <div class="wb-form-grid">
+                    <div class="wb-form-group">
+                        <label class="wb-label">交易類別</label>
+                        <select class="wb-select" id="drawer_tx_action" onchange="app.onTradeEstimateChange()">
+                            <option value="買入" ${(item.action === '買入' || item.action === '買進') ? 'selected' : ''}>🟢 買入</option>
+                            <option value="賣出" ${item.action === '賣出' ? 'selected' : ''}>🔴 賣出</option>
+                            <option value="現金股利" ${item.action === '現金股利' ? 'selected' : ''}>💰 現金股利</option>
+                        </select>
                     </div>
-                    <input type="number" step="any" class="wb-input mono" id="drawer_tx_total" value="${item.totalAmount || 0}" oninput="app.onManualTxTotalChange(this.value)" placeholder="輸入實際交割/實收金額 (原幣)">
-                </div>
 
-                <div class="wb-form-group">
-                    <label class="wb-label">折合台幣金額 (實際交割/入帳 TWD)</label>
-                    <input type="number" class="wb-input mono" id="drawer_tx_net_twd" value="${item.netAmountTwd || 0}" oninput="app.onManualTxNetTwdChange(this.value)" placeholder="輸入對帳單實際扣款台幣金額" style="font-weight:700; color:var(--primary);">
-                </div>
-
-                <div class="wb-form-group">
-                    <label class="wb-label">交割扣款/入帳帳戶</label>
-                    <select class="wb-select" id="drawer_tx_settlement_account" onchange="app.onSettlementAccountChange(this.value)">
-                        ${settlementOptionsHtml}
-                    </select>
-                </div>
-
-                <div class="wb-form-group" style="display:flex; justify-content:center; align-items:flex-end;">
-                    <div style="width:100%; background:var(--preview-card-bg); border:1px solid var(--card-border); border-radius:var(--radius-sm); padding:0.48rem 0.75rem;">
-                        <label style="display:flex; align-items:center; gap:0.5rem; cursor:pointer; font-size:0.83rem; font-weight:700; color:var(--text-color); margin:0;">
-                            <input type="checkbox" id="drawer_tx_is_linked" ${item.isLinked !== false ? 'checked' : ''} onchange="app.onTxLinkedCheckboxChange(this.checked)" style="width:1.05rem; height:1.05rem; accent-color:#0284c7; cursor:pointer;">
-                            <span>🔄 自動連動交割帳戶扣/入款</span>
-                        </label>
+                    <div class="wb-form-group">
+                        <label class="wb-label">交易/入帳日期 (YYYY/MM/DD)</label>
+                        <input type="text" class="wb-input mono" id="drawer_tx_date" value="${item.date || ''}" oninput="app.checkSettlementBalanceWarning()">
                     </div>
-                </div>
 
-                <div class="wb-form-group col-full" id="drawer_tx_balance_hint" style="display:none; font-size:0.75rem; background:rgba(245, 158, 11, 0.1); border:1px solid rgba(245, 158, 11, 0.3); border-radius:4px; padding:0.4rem 0.65rem;"></div>
+                    <div class="wb-form-group">
+                        <label class="wb-label">股票標的 (下拉全覽挑選)</label>
+                        <select class="wb-select mono" id="drawer_tx_symbol" onchange="app.onStockSymbolSelectChange(this.value)">
+                            ${stockOptionsHtml}
+                        </select>
+                    </div>
 
-                <div class="wb-form-group col-full">
-                    <label class="wb-label">備註說明</label>
-                    <input type="text" class="wb-input" id="drawer_tx_note" value="${item.note || ''}" placeholder="例如: 定期定額、除權息補貼...">
+                    <div class="wb-form-group">
+                        <label class="wb-label">股票名稱 (自動帶出)</label>
+                        <input type="text" class="wb-input" id="drawer_stock_name" value="${item.name || ''}" placeholder="例如: 富邦台50">
+                    </div>
                 </div>
             </div>
 
-            <div class="wb-form-actions">
-                <button class="wb-btn sm danger" onclick="app.deleteCurrentEditing()">🗑️ 刪除紀錄</button>
-                <button class="wb-btn sm primary" onclick="app.saveCurrentEditing()">💾 完成存檔</button>
+            <!-- 卡片 2: 價格費率與交割試算 -->
+            <div class="wb-drawer-card">
+                <div class="wb-drawer-card-header">
+                    <div class="wb-drawer-card-title">📊 價格費率與交割試算</div>
+                </div>
+                <div class="wb-form-grid">
+                    <div class="wb-form-group">
+                        <label class="wb-label">成交單價 / 每股股利 ($)</label>
+                        <input type="number" step="any" class="wb-input mono" id="drawer_tx_price" value="${item.price || 0}" oninput="app.onTradeEstimateChange()">
+                    </div>
+
+                    <div class="wb-form-group">
+                        <label class="wb-label">成交股數 / 配發股數 (股)</label>
+                        <input type="number" class="wb-input mono" id="drawer_tx_shares" value="${item.shares || 0}" oninput="app.onTradeEstimateChange()">
+                    </div>
+
+                    <div class="wb-form-group">
+                        <label class="wb-label">手續費 ($，可微調)</label>
+                        <input type="number" class="wb-input mono" id="drawer_tx_fee" value="${item.fee || 0}" oninput="app.onFeeOrTaxChange()">
+                    </div>
+
+                    <div class="wb-form-group">
+                        <label class="wb-label">證交稅 ($，可微調)</label>
+                        <input type="number" class="wb-input mono" id="drawer_tx_tax" value="${item.tax || 0}" oninput="app.onFeeOrTaxChange()">
+                    </div>
+
+                    <div class="wb-form-group">
+                        <label class="wb-label">計價幣別</label>
+                        <select class="wb-select" id="drawer_tx_currency" onchange="app.onTradeEstimateChange()">
+                            <option value="TWD" ${(item.currency || 'TWD') === 'TWD' ? 'selected' : ''}>🇹🇼 新台幣 (TWD)</option>
+                            <option value="HKD" ${item.currency === 'HKD' ? 'selected' : ''}>🇭🇰 港幣 (HKD)</option>
+                            <option value="USD" ${item.currency === 'USD' ? 'selected' : ''}>🇺🇸 美元 (USD)</option>
+                        </select>
+                    </div>
+
+                    <div class="wb-form-group">
+                        <label class="wb-label">匯率 (折合台幣)</label>
+                        <input type="number" step="any" class="wb-input mono" id="drawer_tx_fx" value="${item.exchangeRate || 1.0}" oninput="app.onTradeEstimateChange()">
+                    </div>
+
+                    <!-- 交割金額試算 (排版舒展開闊) -->
+                    <div class="wb-form-group">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.3rem;">
+                            <label class="wb-label" style="margin-bottom:0;">交割/實收 (原幣)</label>
+                            <button type="button" class="wb-btn sm" onclick="app.recalculateTradeEstimate()" title="依單價、股數與預設費率重新試算" style="padding:0.12rem 0.5rem; font-size:0.75rem; white-space:nowrap;">🔄 依公式重算</button>
+                        </div>
+                        <input type="number" step="any" class="wb-input mono" id="drawer_tx_total" value="${item.totalAmount || 0}" oninput="app.onManualTxTotalChange(this.value)" placeholder="輸入實際原幣金額">
+                    </div>
+
+                    <div class="wb-form-group">
+                        <div style="display:flex; align-items:center; margin-bottom:0.3rem; height:21px;">
+                            <label class="wb-label" style="margin-bottom:0;">實際扣/入款 (TWD)</label>
+                        </div>
+                        <input type="number" class="wb-input mono" id="drawer_tx_net_twd" value="${item.netAmountTwd || 0}" oninput="app.onManualTxNetTwdChange(this.value)" placeholder="輸入對帳單台幣金額" style="font-weight:700; color:var(--primary); font-size:1.02rem;">
+                    </div>
+                </div>
+            </div>
+
+            <!-- 卡片 3: 交割帳戶與金流自動化 -->
+            <div class="wb-drawer-card">
+                <div class="wb-drawer-card-header">
+                    <div class="wb-drawer-card-title">🏦 交割帳戶與金流自動化</div>
+                </div>
+                <div class="wb-form-grid">
+                    <div class="wb-form-group col-full">
+                        <label class="wb-label">交割扣款/入帳帳戶</label>
+                        <select class="wb-select" id="drawer_tx_settlement_account" onchange="app.onSettlementAccountChange(this.value)">
+                            ${settlementOptionsHtml}
+                        </select>
+                    </div>
+
+                    <div class="wb-form-group col-full">
+                        <div style="background:var(--preview-card-bg); border:1px solid var(--card-border); border-radius:var(--radius-sm); padding:0.6rem 0.85rem;">
+                            <label style="display:flex; align-items:center; gap:0.6rem; cursor:pointer; font-size:0.86rem; font-weight:700; color:var(--text-color); margin:0;">
+                                <input type="checkbox" id="drawer_tx_is_linked" ${item.isLinked !== false ? 'checked' : ''} onchange="app.onTxLinkedCheckboxChange(this.checked)" style="width:1.1rem; height:1.1rem; accent-color:var(--primary); cursor:pointer;">
+                                <span>🔄 自動連動交割帳戶扣款 / 入帳</span>
+                            </label>
+                            <div style="font-size:0.75rem; color:var(--text-muted); margin-top:0.3rem; margin-left:1.7rem;">
+                                存檔時將自動更新對應銀行帳戶餘額（買入扣款、賣出入帳、現金股利入帳）。
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="wb-form-group col-full" id="drawer_tx_balance_hint" style="display:none; font-size:0.78rem; background:rgba(245, 158, 11, 0.1); border:1px solid rgba(245, 158, 11, 0.3); border-radius:6px; padding:0.5rem 0.75rem;"></div>
+
+                    <div class="wb-form-group col-full">
+                        <label class="wb-label">備註說明</label>
+                        <input type="text" class="wb-input" id="drawer_tx_note" value="${item.note || ''}" placeholder="例如: 定期定額、除權息補貼...">
+                    </div>
+                </div>
             </div>`;
+
+            if (footer) {
+                footer.innerHTML = `
+                    <button class="wb-btn sm danger" onclick="app.deleteCurrentEditing()">🗑️ 刪除紀錄</button>
+                    <button class="wb-btn sm primary" onclick="app.saveCurrentEditing()">💾 完成存檔</button>
+                `;
+            }
             setTimeout(() => this.checkSettlementBalanceWarning(), 50);
         } else if (this.editingType === 'bankAsset') {
             if (title) title.textContent = item.id.includes('Date.now') ? '＋ 新增帳戶餘額' : '✏️ 編輯帳戶餘額';
@@ -728,82 +769,89 @@ class DrawerView {
             const accounts = this.getAvailableAccounts();
             let bankOptionsHtml = '<option value="">-- 請選擇銀行/帳戶 --</option>';
             if (item.bankName && !accounts.includes(item.bankName)) {
-                bankOptionsHtml += `<option value="${item.bankName}" selected>${item.bankName}</option>`;
+                bankOptionsHtml += `<option value="${item.bankName}" selected>🏦 ${item.bankName}</option>`;
             }
             accounts.forEach(acc => {
-                bankOptionsHtml += `<option value="${acc}" ${item.bankName === acc ? 'selected' : ''}>${acc}</option>`;
+                bankOptionsHtml += `<option value="${acc}" ${item.bankName === acc ? 'selected' : ''}>🏦 ${acc}</option>`;
             });
             bankOptionsHtml += '<option value="__NEW_BANK__">➕ 自訂新銀行帳戶...</option>';
 
             body.innerHTML = `
-            <div class="wb-form-grid">
-                <div class="wb-form-group">
-                    <label class="wb-label">對帳日期 (YYYY/MM/DD)</label>
-                    <input type="text" class="wb-input mono" id="drawer_bank_date" value="${item.date || ''}">
+            <div class="wb-drawer-card">
+                <div class="wb-drawer-card-header">
+                    <div class="wb-drawer-card-title">🏦 銀行帳戶資產與幣別</div>
                 </div>
+                <div class="wb-form-grid">
+                    <div class="wb-form-group">
+                        <label class="wb-label">對帳日期 (YYYY/MM/DD)</label>
+                        <input type="text" class="wb-input mono" id="drawer_bank_date" value="${item.date || ''}">
+                    </div>
 
-                <div class="wb-form-group">
-                    <label class="wb-label">銀行/帳戶名稱 (下拉全覽挑選)</label>
-                    <select class="wb-select" id="drawer_bank_name" onchange="app.onBankNameSelectChange(this.value)">
-                        ${bankOptionsHtml}
-                    </select>
-                </div>
+                    <div class="wb-form-group">
+                        <label class="wb-label">銀行/帳戶名稱 (下拉全覽挑選)</label>
+                        <select class="wb-select" id="drawer_bank_name" onchange="app.onBankNameSelectChange(this.value)">
+                            ${bankOptionsHtml}
+                        </select>
+                    </div>
 
-                <div class="wb-form-group">
-                    <label class="wb-label">帳戶類型</label>
-                    <select class="wb-select" id="drawer_bank_type" onchange="app.onDrawerBankTypeChange(this.value)">
-                        <option value="活存" ${item.accountType === '活存' ? 'selected' : ''}>💰 活期存款</option>
-                        <option value="定存" ${item.accountType === '定存' ? 'selected' : ''}>🏦 定期存款</option>
-                        <option value="證券交割" ${item.accountType === '證券交割' ? 'selected' : ''}>📈 證券交割戶</option>
-                        <option value="外幣" ${item.accountType === '外幣' ? 'selected' : ''}>🌐 外幣帳戶</option>
-                        <option value="負債" ${item.accountType === '負債' ? 'selected' : ''}>💳 信用卡/應繳負債</option>
-                    </select>
-                </div>
+                    <div class="wb-form-group">
+                        <label class="wb-label">帳戶類型</label>
+                        <select class="wb-select" id="drawer_bank_type" onchange="app.onDrawerBankTypeChange(this.value)">
+                            <option value="活存" ${item.accountType === '活存' ? 'selected' : ''}>💰 活期存款</option>
+                            <option value="定存" ${item.accountType === '定存' ? 'selected' : ''}>🏦 定期存款</option>
+                            <option value="證券交割" ${item.accountType === '證券交割' ? 'selected' : ''}>📈 證券交割戶</option>
+                            <option value="外幣" ${item.accountType === '外幣' ? 'selected' : ''}>🌐 外幣帳戶</option>
+                            <option value="負債" ${item.accountType === '負債' ? 'selected' : ''}>💳 信用卡/應繳負債</option>
+                        </select>
+                    </div>
 
-                <div class="wb-form-group">
-                    <label class="wb-label">幣別</label>
-                    <select class="wb-select" id="drawer_bank_currency">
-                        <option value="TWD" ${(item.currency || 'TWD') === 'TWD' ? 'selected' : ''}>新台幣 (TWD)</option>
-                        <option value="USD" ${item.currency === 'USD' ? 'selected' : ''}>美元 (USD)</option>
-                        <option value="JPY" ${item.currency === 'JPY' ? 'selected' : ''}>日圓 (JPY)</option>
-                    </select>
-                </div>
+                    <div class="wb-form-group">
+                        <label class="wb-label">幣別</label>
+                        <select class="wb-select" id="drawer_bank_currency">
+                            <option value="TWD" ${(item.currency || 'TWD') === 'TWD' ? 'selected' : ''}>🇹🇼 新台幣 (TWD)</option>
+                            <option value="USD" ${item.currency === 'USD' ? 'selected' : ''}>🇺🇸 美元 (USD)</option>
+                            <option value="JPY" ${item.currency === 'JPY' ? 'selected' : ''}>🇯🇵 日圓 (JPY)</option>
+                        </select>
+                    </div>
 
-                <div class="wb-form-group">
-                    <label class="wb-label" id="drawer_bank_orig_label">${item.accountType === '負債' ? '應繳負債金額 ($，系統自動負數統計)' : '原幣存款金額 ($)'}</label>
-                    <input type="number" step="any" class="wb-input mono" id="drawer_bank_orig" value="${Math.abs(item.originalAmount || 0)}" placeholder="${item.accountType === '負債' ? '例如: 8136' : '0'}" oninput="app.onBankAmountChange()">
-                </div>
+                    <div class="wb-form-group">
+                        <label class="wb-label" id="drawer_bank_orig_label">${item.accountType === '負債' ? '應繳負債金額 ($，系統自動負數統計)' : '原幣存款金額 ($)'}</label>
+                        <input type="number" step="any" class="wb-input mono" id="drawer_bank_orig" value="${Math.abs(item.originalAmount || 0)}" placeholder="${item.accountType === '負債' ? '例如: 8136' : '0'}" oninput="app.onBankAmountChange()">
+                    </div>
 
-                <div class="wb-form-group">
-                    <label class="wb-label">匯率</label>
-                    <input type="number" step="any" class="wb-input mono" id="drawer_bank_fx" value="${item.exchangeRate || 1.0}" oninput="app.onBankAmountChange()">
-                </div>
+                    <div class="wb-form-group">
+                        <label class="wb-label">匯率</label>
+                        <input type="number" step="any" class="wb-input mono" id="drawer_bank_fx" value="${item.exchangeRate || 1.0}" oninput="app.onBankAmountChange()">
+                    </div>
 
-                <div class="wb-form-group col-full">
-                    <label class="wb-label">折合台幣 (TWD，可手動微調實際金額)</label>
-                    <input type="number" class="wb-input mono" id="drawer_bank_twd" value="${item.accountType === '負債' ? -Math.abs(item.twdAmount || 0) : (item.twdAmount || 0)}" oninput="app.onManualBankTwdChange(this.value)" style="font-weight:700; color:${item.accountType === '負債' ? 'var(--danger)' : 'var(--primary)'};">
-                </div>
+                    <div class="wb-form-group col-full">
+                        <label class="wb-label">折合台幣 (TWD，可手動微調實際金額)</label>
+                        <input type="number" class="wb-input mono" id="drawer_bank_twd" value="${item.accountType === '負債' ? -Math.abs(item.twdAmount || 0) : (item.twdAmount || 0)}" oninput="app.onManualBankTwdChange(this.value)" style="font-weight:700; color:${item.accountType === '負債' ? 'var(--danger)' : 'var(--primary)'}; font-size:1.02rem;">
+                    </div>
 
-                <div class="wb-form-group col-full">
-                    <label class="wb-label" style="display:flex; align-items:center; gap:0.5rem; cursor:pointer;">
-                        <input type="checkbox" id="drawer_bank_include_in_total" ${item.includeInTotal !== false ? 'checked' : ''} style="width:16px; height:16px; cursor:pointer;">
-                        <span>列入總存款與淨值計算（個人自由支配資金）</span>
-                    </label>
-                    <div style="font-size:0.75rem; color:var(--text-muted); margin-top:0.25rem;">
-                        若為公司代墊專款、限制使用保證金、受託信託帳戶或他人資金，請取消勾選以避免虛增個人實質流動資金。
+                    <div class="wb-form-group col-full">
+                        <label class="wb-label" style="display:flex; align-items:center; gap:0.5rem; cursor:pointer;">
+                            <input type="checkbox" id="drawer_bank_include_in_total" ${item.includeInTotal !== false ? 'checked' : ''} style="width:16px; height:16px; cursor:pointer;">
+                            <span>列入總存款與淨值計算（個人自由支配資金）</span>
+                        </label>
+                        <div style="font-size:0.75rem; color:var(--text-muted); margin-top:0.25rem;">
+                            若為公司代墊專款、限制使用保證金、受託信託帳戶或他人資金，請取消勾選以避免虛增個人實質流動資金。
+                        </div>
+                    </div>
+
+                    <div class="wb-form-group col-full">
+                        <label class="wb-label">備註說明</label>
+                        <input type="text" class="wb-input" id="drawer_bank_note" value="${item.note || ''}" placeholder="例如: 薪轉戶、緊急預備金...">
                     </div>
                 </div>
-
-                <div class="wb-form-group col-full">
-                    <label class="wb-label">備註說明</label>
-                    <input type="text" class="wb-input" id="drawer_bank_note" value="${item.note || ''}" placeholder="例如: 薪轉戶、緊急預備金...">
-                </div>
-            </div>
-
-            <div class="wb-form-actions">
-                <button class="wb-btn sm danger" onclick="app.deleteCurrentEditing()">🗑️ 刪除紀錄</button>
-                <button class="wb-btn sm primary" onclick="app.saveCurrentEditing()">💾 完成存檔</button>
             </div>`;
+
+            if (footer) {
+                footer.innerHTML = `
+                    <button class="wb-btn sm danger" onclick="app.deleteCurrentEditing()">🗑️ 刪除紀錄</button>
+                    <button class="wb-btn sm primary" onclick="app.saveCurrentEditing()">💾 完成存檔</button>
+                `;
+            }
         } else if (this.editingType === 'dailyRecord') {
             const isNew = !this.data.dailyRecords || !this.data.dailyRecords.some(r => r.id === item.id);
             if (title) title.textContent = isNew ? '＋ 新增日常記帳' : '✏️ 編輯日常記帳';
@@ -827,73 +875,81 @@ class DrawerView {
             const accounts = this.getAvailableAccounts();
             let dailyAccOptions = '<option value="">-- 請選擇帳戶 --</option>';
             if (item.account && !accounts.includes(item.account)) {
-                dailyAccOptions += `<option value="${item.account}" selected>${item.account}</option>`;
+                dailyAccOptions += `<option value="${item.account}" selected>🏦 ${item.account}</option>`;
             }
             accounts.forEach(acc => {
-                dailyAccOptions += `<option value="${acc}" ${item.account === acc ? 'selected' : ''}>${acc}</option>`;
+                dailyAccOptions += `<option value="${acc}" ${item.account === acc ? 'selected' : ''}>🏦 ${acc}</option>`;
             });
             dailyAccOptions += '<option value="__NEW_ACC__">➕ 自訂新帳戶...</option>';
 
             let dailyToAccOptions = '<option value="">-- 請選擇轉入帳戶 --</option>';
             if (item.toAccount && !accounts.includes(item.toAccount)) {
-                dailyToAccOptions += `<option value="${item.toAccount}" selected>${item.toAccount}</option>`;
+                dailyToAccOptions += `<option value="${item.toAccount}" selected>🏦 ${item.toAccount}</option>`;
             }
             accounts.forEach(acc => {
-                dailyToAccOptions += `<option value="${acc}" ${item.toAccount === acc ? 'selected' : ''}>${acc}</option>`;
+                dailyToAccOptions += `<option value="${acc}" ${item.toAccount === acc ? 'selected' : ''}>🏦 ${acc}</option>`;
             });
             dailyToAccOptions += '<option value="__NEW_ACC__">➕ 自訂新帳戶...</option>';
 
             body.innerHTML = `
-            <div class="wb-form-grid">
-                <div class="wb-form-group">
-                    <label class="wb-label">記帳類型</label>
-                    <select class="wb-select" id="drawer_daily_type" onchange="app.onDailyTypeChange(this.value)">
-                        <option value="expense" ${item.type === 'expense' ? 'selected' : ''}>💸 生活支出</option>
-                        <option value="income" ${item.type === 'income' ? 'selected' : ''}>💰 日常收入</option>
-                        <option value="transfer" ${item.type === 'transfer' ? 'selected' : ''}>🔄 帳戶轉帳</option>
-                    </select>
+            <div class="wb-drawer-card">
+                <div class="wb-drawer-card-header">
+                    <div class="wb-drawer-card-title">📝 收支明細與帳戶</div>
                 </div>
+                <div class="wb-form-grid">
+                    <div class="wb-form-group">
+                        <label class="wb-label">記帳類型</label>
+                        <select class="wb-select" id="drawer_daily_type" onchange="app.onDailyTypeChange(this.value)">
+                            <option value="expense" ${item.type === 'expense' ? 'selected' : ''}>💸 生活支出</option>
+                            <option value="income" ${item.type === 'income' ? 'selected' : ''}>💰 日常收入</option>
+                            <option value="transfer" ${item.type === 'transfer' ? 'selected' : ''}>🔄 帳戶轉帳</option>
+                        </select>
+                    </div>
 
-                <div class="wb-form-group">
-                    <label class="wb-label">記帳日期 (YYYY/MM/DD)</label>
-                    <input type="text" class="wb-input mono" id="drawer_daily_date" value="${item.date || ''}">
-                </div>
+                    <div class="wb-form-group">
+                        <label class="wb-label">記帳日期 (YYYY/MM/DD)</label>
+                        <input type="text" class="wb-input mono" id="drawer_daily_date" value="${item.date || ''}">
+                    </div>
 
-                <div class="wb-form-group">
-                    <label class="wb-label">收支類別 (下拉全覽挑選)</label>
-                    <select class="wb-select" id="drawer_daily_cat" onchange="app.onDailyCategorySelectChange(this.value)">
-                        ${catOptions}
-                    </select>
-                </div>
+                    <div class="wb-form-group">
+                        <label class="wb-label">收支類別 (下拉全覽挑選)</label>
+                        <select class="wb-select" id="drawer_daily_cat" onchange="app.onDailyCategorySelectChange(this.value)">
+                            ${catOptions}
+                        </select>
+                    </div>
 
-                <div class="wb-form-group">
-                    <label class="wb-label">金額 ($) <span style="color:var(--danger)">*</span></label>
-                    <input type="number" step="any" class="wb-input mono" id="drawer_daily_amount" value="${item.amount || ''}" placeholder="請輸入金額" style="font-size:1.15rem; font-weight:700;">
-                </div>
+                    <div class="wb-form-group">
+                        <label class="wb-label">金額 ($) <span style="color:var(--danger)">*</span></label>
+                        <input type="number" step="any" class="wb-input mono" id="drawer_daily_amount" value="${item.amount || ''}" placeholder="請輸入金額" style="font-size:1.15rem; font-weight:700;">
+                    </div>
 
-                <div class="wb-form-group ${item.type === 'transfer' ? '' : 'col-full'}" id="group_daily_account">
-                    <label class="wb-label">${item.type === 'income' ? '入帳銀行帳戶' : (item.type === 'transfer' ? '轉出銀行帳戶' : '扣款銀行帳戶')}</label>
-                    <select class="wb-select" id="drawer_daily_account" onchange="app.onDailyAccountSelectChange(this.value, 'drawer_daily_account')">
-                        ${dailyAccOptions}
-                    </select>
-                </div>
+                    <div class="wb-form-group ${item.type === 'transfer' ? '' : 'col-full'}" id="group_daily_account">
+                        <label class="wb-label">${item.type === 'income' ? '入帳銀行帳戶' : (item.type === 'transfer' ? '轉出銀行帳戶' : '扣款銀行帳戶')}</label>
+                        <select class="wb-select" id="drawer_daily_account" onchange="app.onDailyAccountSelectChange(this.value, 'drawer_daily_account')">
+                            ${dailyAccOptions}
+                        </select>
+                    </div>
 
-                <div class="wb-form-group" id="group_daily_to_account" style="${item.type === 'transfer' ? 'display:flex;' : 'display:none;'}">
-                    <label class="wb-label">轉入銀行帳戶</label>
-                    <select class="wb-select" id="drawer_daily_to_account" onchange="app.onDailyAccountSelectChange(this.value, 'drawer_daily_to_account')">
-                        ${dailyToAccOptions}
-                    </select>
-                </div>
+                    <div class="wb-form-group" id="group_daily_to_account" style="${item.type === 'transfer' ? 'display:flex;' : 'display:none;'}">
+                        <label class="wb-label">轉入銀行帳戶</label>
+                        <select class="wb-select" id="drawer_daily_to_account" onchange="app.onDailyAccountSelectChange(this.value, 'drawer_daily_to_account')">
+                            ${dailyToAccOptions}
+                        </select>
+                    </div>
 
-                <div class="wb-form-group col-full">
-                    <label class="wb-label">消費備註 / 細項說明</label>
-                    <input type="text" class="wb-input" id="drawer_daily_note" value="${item.note || ''}" placeholder="例如: 聚餐拉麵、加油">
+                    <div class="wb-form-group col-full">
+                        <label class="wb-label">消費備註 / 細項說明</label>
+                        <input type="text" class="wb-input" id="drawer_daily_note" value="${item.note || ''}" placeholder="例如: 聚餐拉麵、加油">
+                    </div>
                 </div>
-            </div>
-            <div style="margin-top: 1.5rem; display: flex; gap: 0.5rem; justify-content: flex-end;">
-                <button class="wb-btn sm danger" onclick="app.deleteCurrentEditing()">🗑️ 刪除紀錄</button>
-                <button class="wb-btn sm primary" onclick="app.saveCurrentEditing()">💾 完成存檔</button>
             </div>`;
+
+            if (footer) {
+                footer.innerHTML = `
+                    <button class="wb-btn sm danger" onclick="app.deleteCurrentEditing()">🗑️ 刪除紀錄</button>
+                    <button class="wb-btn sm primary" onclick="app.saveCurrentEditing()">💾 完成存檔</button>
+                `;
+            }
         }
     }
 

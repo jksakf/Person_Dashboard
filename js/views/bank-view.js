@@ -8,6 +8,16 @@ class BankView {
         this.app = app;
     }
 
+    get data() {
+        if (this._data) return this._data;
+        if (this.app && this.app.data) return this.app.data;
+        if (typeof window !== 'undefined' && window.app && window.app.data) return window.app.data;
+        return { bankAssets: [], meta: {} };
+    }
+    set data(val) {
+        this._data = val;
+    }
+
     // ==========================================
     // View 2: 銀行資產全表渲染
     // ==========================================
