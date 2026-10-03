@@ -350,6 +350,7 @@ class WorkbenchApp {
         window.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') {
                 this.closeToolsMenu();
+                this.closeTimeMachineModal();
                 if (this.isListModalOpen) {
                     this.closeListManagerModal();
                 } else if (this.isDrawerOpen) {
@@ -635,15 +636,18 @@ class WorkbenchApp {
 
     async openTimeMachineModal() {
         const backdrop = document.getElementById('timeMachineBackdrop');
-        if (backdrop) backdrop.classList.add('show');
+        const modal = document.getElementById('timeMachineModal');
+        if (backdrop) backdrop.classList.add('active');
+        if (modal) modal.classList.add('active');
         this.selectedSnapshotFile = null;
         await this.loadSnapshotsList();
     }
 
-    closeTimeMachineModal(e) {
-        if (e && e.target && e.target.id !== 'timeMachineBackdrop') return;
+    closeTimeMachineModal() {
         const backdrop = document.getElementById('timeMachineBackdrop');
-        if (backdrop) backdrop.classList.remove('show');
+        const modal = document.getElementById('timeMachineModal');
+        if (backdrop) backdrop.classList.remove('active');
+        if (modal) modal.classList.remove('active');
     }
 
     async loadSnapshotsList() {
