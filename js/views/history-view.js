@@ -145,7 +145,7 @@ class HistoryView {
             totalTax += taxTwd;
             const netTwd = Math.round(parseFloat(t.netAmountTwd) || parseFloat(t.totalAmount) || 0);
 
-            if (t.action === '買入') {
+            if (t.action === '買入' || t.action === '買進') {
                 buyTotal += netTwd;
                 buyCount++;
             } else if (t.action === '賣出') {
@@ -222,12 +222,15 @@ class HistoryView {
 
         let html = '';
         txs.forEach(t => {
-            const isBuy = t.action === '買入';
-            const actionTag = isBuy ? 'buy' : 'sell';
+            const isBuy = t.action === '買入' || t.action === '買進';
+            const isDividend = t.action === '現金股利' || t.action === '股利';
+            const actionTag = isBuy ? 'buy' : (isDividend ? 'dividend' : 'sell');
             const netTwd = parseFloat(t.netAmountTwd) || parseFloat(t.totalAmount) || 0;
 
             let extraBtn = '';
-            if (!isBuy) {
+            if (isDividend) {
+                extraBtn = `<span class="wb-tag" style="background:rgba(56,189,248,0.1); color:#38bdf8; font-size:0.7rem;" title="交割帳戶: ${t.settlementAccount || '未指定'}">🏦 ${t.settlementAccount || '已入帳'}</span>`;
+            } else if (!isBuy) {
                 extraBtn = `<button class="wb-btn sm" onclick="event.stopPropagation(); app.jumpToPnL('${t.symbol}')" title="跳轉查看 ${t.symbol} 已實現平倉損益">🔍 查平倉</button>`;
             } else if (activeHoldingSymbols.has(t.symbol)) {
                 extraBtn = `<button class="wb-btn sm" onclick="event.stopPropagation(); app.jumpToHoldings('${t.symbol}')" title="跳轉查看 ${t.symbol} 持倉狀態">📦 庫存</button>`;

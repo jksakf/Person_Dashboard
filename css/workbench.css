@@ -332,6 +332,12 @@ header.wb-header {
     color: var(--badge-text);
 }
 
+.wb-tag.dividend {
+    background-color: rgba(245, 158, 11, 0.18);
+    color: #f59e0b;
+    border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
 .wb-kpi-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));

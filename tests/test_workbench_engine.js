@@ -495,6 +495,120 @@ console.log('\n▶ [測試 8] 月度資產結算總表與手動微調優先權')
     console.log('  ✅ 時光機快照建立、關鍵指標提取與前置安全留底防護 100% 正確！');
 }
 
+// ----------------------------------------------------
+// [測試 14] 股票交易交割扣款、反向沖銷與現金股利模組驗證
+// ----------------------------------------------------
+{
+    console.log('\n▶ [測試 14] 股票交易交割扣款、反向沖銷與現金股利模組驗證');
+    const DrawerView = require('../js/views/drawer-view.js');
+    const engine = new WorkbenchEngine();
+
+    const mockData = {
+        meta: { defaultSettlementBank: '台北富邦' },
+        bankAssets: [
+            { id: 'b1', date: '2026/10/01', bankName: '台北富邦', twdAmount: 100000, includeInTotal: true },
+            { id: 'b2', date: '2026/10/01', bankName: '玉山銀行', twdAmount: 50000, includeInTotal: true }
+        ],
+        transactions: []
+    };
+
+    const mockApp = {
+        data: mockData,
+        engine: engine,
+        saveData: () => {}
+    };
+
+    const drawerView = new DrawerView(mockApp);
+    drawerView.data = mockData;
+    drawerView.app = mockApp;
+
+    // 1. 買進股票自動扣款驗證
+    const buyTx = {
+        id: 'tx_test_buy',
+        date: '2026/10/03',
+        action: '買入',
+        symbol: '0050',
+        name: '元大台灣50',
+        price: 150,
+        shares: 200,
+        fee: 42,
+        totalAmount: 30042,
+        netAmountTwd: 30042,
+        settlementAccount: '台北富邦',
+        isLinked: true
+    };
+    drawerView.applyStockSettlementToBank(buyTx, false);
+    assert.strictEqual(mockData.bankAssets[0].twdAmount, 69958, '買入 30042 扣款後，台北富邦餘額應為 69958');
+
+    // 2. 編輯修改交易反向沖銷驗證 (將買進金額改為 20000，舊的 30042 先沖銷復原，再扣除新 20000)
+    drawerView.applyStockSettlementToBank(buyTx, true); // 沖銷舊單
+    assert.strictEqual(mockData.bankAssets[0].twdAmount, 100000, '沖銷舊單後，台北富邦應全額復原為 100000');
+
+    const updatedBuyTx = { ...buyTx, netAmountTwd: 20000 };
+    drawerView.applyStockSettlementToBank(updatedBuyTx, false); // 套用新單
+    assert.strictEqual(mockData.bankAssets[0].twdAmount, 80000, '套用修改後新交割款 20000，台北富邦應為 80000');
+
+    // 3. 刪除交易全額退款驗證
+    drawerView.applyStockSettlementToBank(updatedBuyTx, true);
+    assert.strictEqual(mockData.bankAssets[0].twdAmount, 100000, '刪除交易全額退回後，台北富邦應復原為 100000');
+
+    // 4. 賣出股票淨額自動入帳驗證 (淨交割 45000 入帳玉山銀行)
+    const sellTx = {
+        id: 'tx_test_sell',
+        date: '2026/10/03',
+        action: '賣出',
+        symbol: '2330',
+        name: '台積電',
+        netAmountTwd: 45000,
+        settlementAccount: '玉山銀行',
+        isLinked: true
+    };
+    drawerView.applyStockSettlementToBank(sellTx, false);
+    assert.strictEqual(mockData.bankAssets[1].twdAmount, 95000, '賣出淨額 45000 入帳後，玉山銀行應為 95000');
+
+    // 5. 現金股利入帳交割戶與累計收益統計驗證
+    const divTx = {
+        id: 'tx_test_div',
+        date: '2026/10/03',
+        action: '現金股利',
+        symbol: '0056',
+        name: '元大高股息',
+        price: 1.07,
+        shares: 5000,
+        totalAmount: 5350,
+        netAmountTwd: 5350,
+        settlementAccount: '台北富邦',
+        isLinked: true
+    };
+    drawerView.applyStockSettlementToBank(divTx, false);
+    assert.strictEqual(mockData.bankAssets[0].twdAmount, 105350, '現金股利 5350 入帳後，台北富邦應增加為 105350');
+
+    // 6. 核心計算引擎現金股利彙總驗證
+    const metricsData = {
+        bankAssets: mockData.bankAssets,
+        transactions: [divTx],
+        latestPrices: {}
+    };
+    const metrics = engine.computeAssetMetrics(metricsData, {});
+    assert.strictEqual(metrics.totalDividends, 5350, '引擎 computeAssetMetrics 必須正確彙總 totalDividends');
+    assert.strictEqual(metrics.totalRealizedPnL, 5350, '現金股利必須計入總實現投資收益');
+
+    // 7. isLinked: false 歷史交易隔離保護驗證 (未勾選連動者絕不改變銀行餘額)
+    const unlinkedTx = {
+        id: 'tx_unlinked',
+        date: '2026/10/03',
+        action: '買入',
+        netAmountTwd: 99999,
+        settlementAccount: '台北富邦',
+        isLinked: false
+    };
+    drawerView.applyStockSettlementToBank(unlinkedTx, false);
+    assert.strictEqual(mockData.bankAssets[0].twdAmount, 105350, 'isLinked: false 交易絕不扣款，台北富邦餘額必須維持 105350 不動');
+
+    console.log('  ✅ 買賣交割扣款、反向沖銷、現金股利入帳與歷史資料隔離 100% 正確！');
+}
+
 console.log('\n🎉 所有金融運算與資料結構測試均通過！');
+
 
 

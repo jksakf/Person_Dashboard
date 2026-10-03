@@ -357,10 +357,15 @@ class WorkbenchEngine {
         const manualUnlinked = manualPnL.filter(m => !calculatedPnL.some(c => (c.transactionId && c.transactionId === m.transactionId) || c.id === m.id));
         const manualTotalPnL = manualUnlinked.reduce((sum, p) => sum + (parseFloat(p.netProfit) || 0), 0);
 
+        // 4. 現金股利收益彙總 (累積實收股利)
+        const totalDividends = transactions
+            .filter(t => t.action === '現金股利' || t.action === '股利')
+            .reduce((sum, t) => sum + (parseFloat(t.netAmountTwd) || parseFloat(t.totalAmount) || 0), 0);
+
         // 總資產淨值 = 銀行總資產 + 股票現值
         const netWorth = bankTotalTwd + stockMarketValue;
 
-        const totalRealizedPnL = fifoTotalPnL + manualTotalPnL;
+        const totalRealizedPnL = fifoTotalPnL + manualTotalPnL + totalDividends;
 
         return {
             netWorth,
@@ -370,6 +375,7 @@ class WorkbenchEngine {
             stockUnrealizedPnL,
             manualTotalPnL,
             fifoTotalPnL,
+            totalDividends,
             totalRealizedPnL,
             holdings,
             fifoQueues,

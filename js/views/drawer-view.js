@@ -15,6 +15,7 @@ class DrawerView {
         const today = new Date().toISOString().slice(0, 10).replace(/-/g, '/');
         const randId = Math.floor(Math.random() * 900) + 100;
         this.editingType = 'transaction';
+        const defaultSettlement = this.getDefaultSettlementAccount();
         this.editingItem = {
             id: `tx_${Date.now()}_${randId}`,
             date: today,
@@ -29,6 +30,8 @@ class DrawerView {
             currency: 'TWD',
             exchangeRate: 1.0,
             netAmountTwd: 11020,
+            settlementAccount: defaultSettlement,
+            isLinked: true,
             note: ''
         };
         this.renderDrawerForm();
@@ -40,6 +43,12 @@ class DrawerView {
         if (!found) return;
         this.editingType = 'transaction';
         this.editingItem = JSON.parse(JSON.stringify(found));
+        if (!this.editingItem.settlementAccount) {
+            this.editingItem.settlementAccount = this.getDefaultSettlementAccount();
+        }
+        if (this.editingItem.isLinked === undefined) {
+            this.editingItem.isLinked = false;
+        }
         this.renderDrawerForm();
         this.openDrawer();
     }
@@ -106,6 +115,18 @@ class DrawerView {
             ['富邦活存', '中信生活費', '台新Richart', '玉山證券交割', '國泰信用卡', '玉山信用卡'].forEach(a => set.add(a));
         }
         return Array.from(set);
+    }
+
+    getDefaultSettlementAccount() {
+        if (this.data.meta?.defaultSettlementBank) {
+            return this.data.meta.defaultSettlementBank;
+        }
+        const accounts = this.getAvailableAccounts();
+        const preferred = accounts.find(a => !a.includes('信用卡') && !a.includes('負債') && (a.includes('富邦') || a.includes('交割') || a.includes('證券')))
+            || accounts.find(a => !a.includes('信用卡') && !a.includes('負債'))
+            || accounts[0]
+            || '台北富邦';
+        return preferred;
     }
 
     getAvailableStocks() {
@@ -302,24 +323,55 @@ class DrawerView {
         this.editingItem.action = action;
         this.editingItem.exchangeRate = fx;
 
-        // 試算手續費與稅
-        const estimate = this.engine.calculateTradeEstimate({ action, price, shares });
+        // 更新頂部 Badge
+        const badge = document.getElementById('drawerBadge');
+        if (badge) {
+            if (action === '現金股利') {
+                badge.textContent = '💰 現金股利';
+                badge.className = 'wb-tag dividend';
+            } else {
+                badge.textContent = action || '買入';
+                badge.className = `wb-tag ${action === '買入' ? 'buy' : 'sell'}`;
+            }
+        }
+
         const feeInput = document.getElementById('drawer_tx_fee');
         const taxInput = document.getElementById('drawer_tx_tax');
         const totalInput = document.getElementById('drawer_tx_total');
         const netTwdInput = document.getElementById('drawer_tx_net_twd');
 
-        if (feeInput) feeInput.value = estimate.fee;
-        if (taxInput) taxInput.value = estimate.tax;
-        if (totalInput) totalInput.value = estimate.netAmountOriginal;
+        if (action === '現金股利') {
+            const fee = parseFloat(feeInput?.value) || 0;
+            const tax = parseFloat(taxInput?.value) || 0;
+            let total = parseFloat(totalInput?.value) || 0;
+            if (total === 0 && shares > 0 && price > 0) {
+                total = Math.round((shares * price) - fee - tax);
+            }
+            const netTwd = Math.round(total * fx);
+            if (totalInput && (!totalInput.value || totalInput.value === '0')) totalInput.value = total;
+            if (netTwdInput) netTwdInput.value = netTwd;
 
-        const netTwd = Math.round(estimate.netAmountOriginal * fx);
-        if (netTwdInput) netTwdInput.value = netTwd;
+            this.editingItem.fee = fee;
+            this.editingItem.tax = tax;
+            this.editingItem.totalAmount = total;
+            this.editingItem.netAmountTwd = netTwd;
+        } else {
+            // 試算手續費與稅
+            const estimate = this.engine.calculateTradeEstimate({ action, price, shares });
+            if (feeInput) feeInput.value = estimate.fee;
+            if (taxInput) taxInput.value = estimate.tax;
+            if (totalInput) totalInput.value = estimate.netAmountOriginal;
 
-        this.editingItem.fee = estimate.fee;
-        this.editingItem.tax = estimate.tax;
-        this.editingItem.totalAmount = estimate.netAmountOriginal;
-        this.editingItem.netAmountTwd = netTwd;
+            const netTwd = Math.round(estimate.netAmountOriginal * fx);
+            if (netTwdInput) netTwdInput.value = netTwd;
+
+            this.editingItem.fee = estimate.fee;
+            this.editingItem.tax = estimate.tax;
+            this.editingItem.totalAmount = estimate.netAmountOriginal;
+            this.editingItem.netAmountTwd = netTwd;
+        }
+
+        this.checkSettlementBalanceWarning();
     }
 
     onFeeOrTaxChange() {
@@ -334,8 +386,10 @@ class DrawerView {
         let total = 0;
         if (action === '買入') {
             total = Math.round((shares * price) + fee);
-        } else {
+        } else if (action === '賣出') {
             total = Math.round((shares * price) - fee - tax);
+        } else if (action === '現金股利') {
+            total = Math.round((shares * price > 0 ? shares * price : (this.editingItem.totalAmount || 0)) - fee - tax);
         }
         const netTwd = Math.round(total * fx);
 
@@ -348,6 +402,102 @@ class DrawerView {
         this.editingItem.tax = tax;
         this.editingItem.totalAmount = total;
         this.editingItem.netAmountTwd = netTwd;
+        this.checkSettlementBalanceWarning();
+    }
+
+    onSettlementAccountChange(val) {
+        if (!this.editingItem || this.editingType !== 'transaction') return;
+        this.editingItem.settlementAccount = val;
+        this.checkSettlementBalanceWarning();
+    }
+
+    onTxLinkedCheckboxChange(checked) {
+        if (!this.editingItem || this.editingType !== 'transaction') return;
+        this.editingItem.isLinked = checked;
+        this.checkSettlementBalanceWarning();
+    }
+
+    checkSettlementBalanceWarning() {
+        const hintEl = document.getElementById('drawer_tx_balance_hint');
+        const isLinkedEl = document.getElementById('drawer_tx_is_linked');
+        if (!hintEl) return;
+        if (!isLinkedEl || !isLinkedEl.checked) {
+            hintEl.style.display = 'none';
+            return;
+        }
+        const action = document.getElementById('drawer_tx_action')?.value || this.editingItem.action || '買入';
+        if (action !== '買入' && action !== '買進') {
+            hintEl.style.display = 'none';
+            return;
+        }
+        const acc = (document.getElementById('drawer_tx_settlement_account')?.value || this.editingItem.settlementAccount || '').trim();
+        if (!acc) {
+            hintEl.style.display = 'none';
+            return;
+        }
+        const netTwd = parseFloat(document.getElementById('drawer_tx_net_twd')?.value) || parseFloat(this.editingItem.netAmountTwd) || 0;
+        const date = (document.getElementById('drawer_tx_date')?.value || this.editingItem.date || '').trim();
+        const m = (date.slice(0, 7) || '').replace('-', '/');
+
+        const targetMonthAssets = (this.data.bankAssets || []).filter(b => (b.date || '').startsWith(m));
+        const clean = acc.toLowerCase();
+        const target = targetMonthAssets.find(b => (b.bankName || '').trim().toLowerCase() === clean)
+            || targetMonthAssets.find(b => (b.bankName || '').toLowerCase().includes(clean));
+
+        if (target) {
+            const bal = parseFloat(target.twdAmount) || parseFloat(target.originalAmount) || 0;
+            if (bal < netTwd) {
+                hintEl.style.display = 'block';
+                hintEl.style.color = '#f59e0b';
+                hintEl.innerHTML = `⚠️ 提醒：交割帳戶目前餘額 ($${Math.round(bal).toLocaleString()}) 小於交割款 ($${Math.round(netTwd).toLocaleString()})，扣款後帳戶將為負值。`;
+                return;
+            }
+        }
+        hintEl.style.display = 'none';
+    }
+
+    applyStockSettlementToBank(tx, isRevert = false) {
+        if (!tx || !tx.settlementAccount || tx.isLinked === false) return;
+        const netTwd = parseFloat(tx.netAmountTwd) || parseFloat(tx.totalAmount) || 0;
+        if (netTwd === 0) return;
+
+        const txMonth = (tx.date || '').slice(0, 7).replace('-', '/') || new Date().toISOString().slice(0, 7).replace('-', '/');
+
+        const app = this.app || (typeof window !== 'undefined' ? window.app : this);
+        if (app && app.bankView && typeof app.bankView.ensureBankAssetsForMonth === 'function') {
+            app.bankView.ensureBankAssetsForMonth(txMonth);
+        } else if (typeof this.ensureBankAssetsForMonth === 'function') {
+            this.ensureBankAssetsForMonth(txMonth);
+        }
+
+        let targetMonthAssets = (this.data.bankAssets || []).filter(b => (b.date || '').startsWith(txMonth));
+        if (targetMonthAssets.length === 0) {
+            const sortedDates = Array.from(new Set((this.data.bankAssets || []).map(b => b.date).filter(Boolean))).sort().reverse();
+            if (sortedDates.length > 0) {
+                const latestPrefix = sortedDates[0].slice(0, 7);
+                targetMonthAssets = (this.data.bankAssets || []).filter(b => (b.date || '').startsWith(latestPrefix));
+            }
+        }
+        if (!targetMonthAssets || targetMonthAssets.length === 0) return;
+
+        const clean = (tx.settlementAccount || '').trim().toLowerCase();
+        const target = targetMonthAssets.find(b => (b.bankName || '').trim().toLowerCase() === clean)
+            || targetMonthAssets.find(b => (b.bankName || '').toLowerCase().includes(clean))
+            || targetMonthAssets.find(b => clean.includes((b.bankName || '').toLowerCase()));
+
+        if (!target) return;
+
+        const factor = isRevert ? -1 : 1;
+        let delta = 0;
+        if (tx.action === '買入' || tx.action === '買進') {
+            delta = -netTwd * factor;
+        } else if (tx.action === '賣出' || tx.action === '現金股利' || tx.action === '股利') {
+            delta = netTwd * factor;
+        }
+
+        const currentTwd = parseFloat(target.twdAmount) || parseFloat(target.originalAmount) || 0;
+        target.twdAmount = Math.round(currentTwd + delta);
+        target.originalAmount = target.twdAmount;
     }
 
     onManualTxTotalChange(val) {
@@ -415,8 +565,13 @@ class DrawerView {
         if (this.editingType === 'transaction') {
             if (title) title.textContent = item.id.includes('Date.now') ? '＋ 新增股票交易' : '✏️ 編輯股票交易';
             if (badge) {
-                badge.textContent = item.action || '買入';
-                badge.className = `wb-tag ${item.action === '買入' ? 'buy' : 'sell'}`;
+                if (item.action === '現金股利') {
+                    badge.textContent = '💰 現金股利';
+                    badge.className = 'wb-tag dividend';
+                } else {
+                    badge.textContent = item.action || '買入';
+                    badge.className = `wb-tag ${item.action === '買入' ? 'buy' : 'sell'}`;
+                }
             }
 
             const { holdingMap, watchlistMap } = this.getAvailableStocks();
@@ -446,19 +601,31 @@ class DrawerView {
 
             stockOptionsHtml += '<option value="__CUSTOM_STOCK__">➕ 自訂輸入其他標的...</option>';
 
+            // 準備交割帳戶下拉選項
+            const nonDebtAccounts = this.getAvailableAccounts().filter(a => !a.includes('信用卡') && !a.includes('負債'));
+            let settlementOptionsHtml = '<option value="">-- 請選擇交割銀行帳戶 --</option>';
+            const curSettlement = item.settlementAccount || this.getDefaultSettlementAccount();
+            if (curSettlement && !nonDebtAccounts.includes(curSettlement)) {
+                settlementOptionsHtml += `<option value="${curSettlement}" selected>${curSettlement}</option>`;
+            }
+            nonDebtAccounts.forEach(acc => {
+                settlementOptionsHtml += `<option value="${acc}" ${curSettlement === acc ? 'selected' : ''}>${acc}</option>`;
+            });
+
             body.innerHTML = `
             <div class="wb-form-grid">
                 <div class="wb-form-group">
                     <label class="wb-label">交易類別</label>
                     <select class="wb-select" id="drawer_tx_action" onchange="app.onTradeEstimateChange()">
-                        <option value="買入" ${item.action === '買入' ? 'selected' : ''}>買入</option>
+                        <option value="買入" ${(item.action === '買入' || item.action === '買進') ? 'selected' : ''}>買入</option>
                         <option value="賣出" ${item.action === '賣出' ? 'selected' : ''}>賣出</option>
+                        <option value="現金股利" ${item.action === '現金股利' ? 'selected' : ''}>💰 現金股利</option>
                     </select>
                 </div>
 
                 <div class="wb-form-group">
-                    <label class="wb-label">交易日期 (YYYY/MM/DD)</label>
-                    <input type="text" class="wb-input mono" id="drawer_tx_date" value="${item.date || ''}">
+                    <label class="wb-label">交易/入帳日期 (YYYY/MM/DD)</label>
+                    <input type="text" class="wb-input mono" id="drawer_tx_date" value="${item.date || ''}" oninput="app.checkSettlementBalanceWarning()">
                 </div>
 
                 <div class="wb-form-group">
@@ -474,22 +641,22 @@ class DrawerView {
                 </div>
 
                 <div class="wb-form-group">
-                    <label class="wb-label">成交單價 ($)</label>
+                    <label class="wb-label">成交單價 / 每股股利 ($)</label>
                     <input type="number" step="any" class="wb-input mono" id="drawer_tx_price" value="${item.price || 0}" oninput="app.onTradeEstimateChange()">
                 </div>
 
                 <div class="wb-form-group">
-                    <label class="wb-label">成交股數 (股)</label>
+                    <label class="wb-label">成交股數 / 配發股數 (股)</label>
                     <input type="number" class="wb-input mono" id="drawer_tx_shares" value="${item.shares || 0}" oninput="app.onTradeEstimateChange()">
                 </div>
 
                 <div class="wb-form-group">
-                    <label class="wb-label">手續費 ($，可手動微調)</label>
+                    <label class="wb-label">手續費 ($，可微調)</label>
                     <input type="number" class="wb-input mono" id="drawer_tx_fee" value="${item.fee || 0}" oninput="app.onFeeOrTaxChange()">
                 </div>
 
                 <div class="wb-form-group">
-                    <label class="wb-label">證交稅 ($，可手動微調)</label>
+                    <label class="wb-label">證交稅 ($，可微調)</label>
                     <input type="number" class="wb-input mono" id="drawer_tx_tax" value="${item.tax || 0}" oninput="app.onFeeOrTaxChange()">
                 </div>
 
@@ -509,16 +676,34 @@ class DrawerView {
 
                 <div class="wb-form-group">
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.25rem;">
-                        <label class="wb-label" style="margin-bottom:0;">交割金額 (原幣，可手動輸入)</label>
+                        <label class="wb-label" style="margin-bottom:0;">交割/實收金額 (原幣)</label>
                         <button type="button" class="wb-btn sm" onclick="app.recalculateTradeEstimate()" title="依單價、股數與預設費率重新試算" style="padding:0.1rem 0.45rem; font-size:0.72rem; line-height:1.2;">🔄 依公式重算</button>
                     </div>
-                    <input type="number" step="any" class="wb-input mono" id="drawer_tx_total" value="${item.totalAmount || 0}" oninput="app.onManualTxTotalChange(this.value)" placeholder="輸入實際交割金額 (原幣)">
+                    <input type="number" step="any" class="wb-input mono" id="drawer_tx_total" value="${item.totalAmount || 0}" oninput="app.onManualTxTotalChange(this.value)" placeholder="輸入實際交割/實收金額 (原幣)">
                 </div>
 
                 <div class="wb-form-group">
-                    <label class="wb-label">折合台幣金額 (實際交割 TWD，可手動輸入)</label>
+                    <label class="wb-label">折合台幣金額 (實際交割/入帳 TWD)</label>
                     <input type="number" class="wb-input mono" id="drawer_tx_net_twd" value="${item.netAmountTwd || 0}" oninput="app.onManualTxNetTwdChange(this.value)" placeholder="輸入對帳單實際扣款台幣金額" style="font-weight:700; color:var(--primary);">
                 </div>
+
+                <div class="wb-form-group">
+                    <label class="wb-label">交割扣款/入帳帳戶</label>
+                    <select class="wb-select" id="drawer_tx_settlement_account" onchange="app.onSettlementAccountChange(this.value)">
+                        ${settlementOptionsHtml}
+                    </select>
+                </div>
+
+                <div class="wb-form-group" style="display:flex; justify-content:center; align-items:flex-end;">
+                    <div style="width:100%; background:var(--preview-card-bg); border:1px solid var(--card-border); border-radius:var(--radius-sm); padding:0.48rem 0.75rem;">
+                        <label style="display:flex; align-items:center; gap:0.5rem; cursor:pointer; font-size:0.83rem; font-weight:700; color:var(--text-color); margin:0;">
+                            <input type="checkbox" id="drawer_tx_is_linked" ${item.isLinked !== false ? 'checked' : ''} onchange="app.onTxLinkedCheckboxChange(this.checked)" style="width:1.05rem; height:1.05rem; accent-color:#0284c7; cursor:pointer;">
+                            <span>🔄 自動連動交割帳戶扣/入款</span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="wb-form-group col-full" id="drawer_tx_balance_hint" style="display:none; font-size:0.75rem; background:rgba(245, 158, 11, 0.1); border:1px solid rgba(245, 158, 11, 0.3); border-radius:4px; padding:0.4rem 0.65rem;"></div>
 
                 <div class="wb-form-group col-full">
                     <label class="wb-label">備註說明</label>
@@ -530,6 +715,7 @@ class DrawerView {
                 <button class="wb-btn sm danger" onclick="app.deleteCurrentEditing()">🗑️ 刪除紀錄</button>
                 <button class="wb-btn sm primary" onclick="app.saveCurrentEditing()">💾 完成存檔</button>
             </div>`;
+            setTimeout(() => this.checkSettlementBalanceWarning(), 50);
         } else if (this.editingType === 'bankAsset') {
             if (title) title.textContent = item.id.includes('Date.now') ? '＋ 新增帳戶餘額' : '✏️ 編輯帳戶餘額';
             if (badge) {
@@ -831,9 +1017,21 @@ class DrawerView {
             const netTwd = parseFloat(document.getElementById('drawer_tx_net_twd')?.value) || Math.round(total * fx);
             const note = document.getElementById('drawer_tx_note')?.value || '';
 
+            const settlementAccount = (document.getElementById('drawer_tx_settlement_account')?.value || this.editingItem.settlementAccount || '').trim();
+            const isLinked = document.getElementById('drawer_tx_is_linked') ? document.getElementById('drawer_tx_is_linked').checked : false;
+
             if (!symbol) {
                 alert('請輸入或選擇股票代號');
                 return;
+            }
+
+            // 若為修改既有交易，先全額反向沖銷原本對交割戶之影響
+            const existingIdx = this.data.transactions.findIndex(t => t.id === this.editingItem.id);
+            if (existingIdx >= 0) {
+                const oldTx = this.data.transactions[existingIdx];
+                if (oldTx && oldTx.isLinked) {
+                    this.applyStockSettlementToBank(oldTx, true);
+                }
             }
 
             this.editingItem.date = date;
@@ -848,13 +1046,25 @@ class DrawerView {
             this.editingItem.exchangeRate = fx;
             this.editingItem.totalAmount = total;
             this.editingItem.netAmountTwd = netTwd;
+            this.editingItem.settlementAccount = settlementAccount;
+            this.editingItem.isLinked = isLinked;
             this.editingItem.note = note;
 
-            const idx = this.data.transactions.findIndex(t => t.id === this.editingItem.id);
-            if (idx >= 0) {
-                this.data.transactions[idx] = this.editingItem;
+            // 套用新的交割連動影響
+            if (isLinked) {
+                this.applyStockSettlementToBank(this.editingItem, false);
+            }
+
+            if (existingIdx >= 0) {
+                this.data.transactions[existingIdx] = this.editingItem;
             } else {
                 this.data.transactions.unshift(this.editingItem);
+            }
+
+            // 自動記憶常用交割帳戶
+            if (settlementAccount) {
+                if (!this.data.meta) this.data.meta = {};
+                this.data.meta.defaultSettlementBank = settlementAccount;
             }
 
             // 自動學習新股票標的收錄至常用字典
@@ -869,7 +1079,8 @@ class DrawerView {
                 }
             }
 
-            this.showToast(`已儲存交易紀錄: ${symbol} ${name}`, 'success');
+            const linkedToast = isLinked ? ` (已連動交割戶: ${settlementAccount})` : '';
+            this.showToast(`已儲存交易紀錄: ${symbol} ${name}${linkedToast}`, 'success');
         } else if (this.editingType === 'bankAsset') {
             const date = document.getElementById('drawer_bank_date')?.value || this.editingItem.date;
             const bankName = (document.getElementById('drawer_bank_name')?.value || this.editingItem.bankName || '').trim();
@@ -1006,8 +1217,11 @@ class DrawerView {
         if (!confirm('確定要刪除此筆紀錄嗎？此動作將無法復原。')) return;
 
         if (this.editingType === 'transaction') {
+            if (this.editingItem && this.editingItem.isLinked) {
+                this.applyStockSettlementToBank(this.editingItem, true);
+            }
             this.data.transactions = this.data.transactions.filter(t => t.id !== this.editingItem.id);
-            this.showToast('已刪除交易紀錄', 'info');
+            this.showToast('已刪除交易紀錄，交割款已復原', 'info');
         } else if (this.editingType === 'dailyRecord') {
             if (this.dailyLedgerView) {
                 this.dailyLedgerView.deleteDailyRecord(this.editingItem.id);
@@ -1023,10 +1237,14 @@ class DrawerView {
 
     deleteTransaction(id) {
         if (!confirm('確定要刪除這筆交易紀錄嗎？')) return;
+        const found = (this.data.transactions || []).find(t => t.id === id);
+        if (found && found.isLinked) {
+            this.applyStockSettlementToBank(found, true);
+        }
         this.data.transactions = this.data.transactions.filter(t => t.id !== id);
         this.scheduleAutoSave();
         this.renderAll();
-        this.showToast('已刪除交易紀錄', 'info');
+        this.showToast('已刪除交易紀錄，交割款已復原', 'info');
     }
 
     deleteBankAsset(id) {
@@ -1301,4 +1519,7 @@ class DrawerView {
 
 if (typeof window !== "undefined") {
     window.DrawerView = DrawerView;
+}
+if (typeof module !== "undefined" && module.exports) {
+    module.exports = DrawerView;
 }
