@@ -281,6 +281,217 @@ function saveAllData(newData) {
 }
 
 // ==========================================
+// 6. 全域資料庫歷史快照與時光機引擎 (Time Machine Snapshot Engine)
+// ==========================================
+const SNAPSHOTS_DIR = path.join(ROOT_DIR, 'snapshots');
+
+function ensureSnapshotsDir() {
+    if (!fs.existsSync(SNAPSHOTS_DIR)) {
+        fs.mkdirSync(SNAPSHOTS_DIR, { recursive: true });
+    }
+}
+
+function parseSnapshotData(content) {
+    try {
+        const clean = content.replace(/^\uFEFF/, '');
+        const data = JSON.parse(clean);
+        let bankTotal = 0;
+        if (Array.isArray(data.bankAssets)) {
+            data.bankAssets.forEach(b => {
+                if (b.includeInTotal !== false) {
+                    bankTotal += (parseFloat(b.twdAmount) || 0);
+                }
+            });
+        }
+        let stockMarketValue = 0;
+        if (Array.isArray(data.transactions)) {
+            const sharesMap = {};
+            data.transactions.forEach(t => {
+                const s = t.symbol;
+                if (!sharesMap[s]) sharesMap[s] = 0;
+                if (t.type === 'buy') sharesMap[s] += (parseInt(t.shares) || 0);
+                else if (t.type === 'sell') sharesMap[s] -= (parseInt(t.shares) || 0);
+            });
+            const prices = data.latestPrices || {};
+            for (const [s, shares] of Object.entries(sharesMap)) {
+                if (shares > 0) {
+                    const price = prices[s] || 0;
+                    stockMarketValue += (shares * price);
+                }
+            }
+        }
+        const netWorth = bankTotal + stockMarketValue;
+        return {
+            netWorth,
+            bankTotal,
+            stockMarketValue,
+            transactionsCount: Array.isArray(data.transactions) ? data.transactions.length : 0,
+            bankAssetsCount: Array.isArray(data.bankAssets) ? data.bankAssets.length : 0,
+            dailyRecordsCount: Array.isArray(data.dailyRecords) ? data.dailyRecords.length : 0,
+            recurringRulesCount: Array.isArray(data.recurringRules) ? data.recurringRules.length : 0,
+            lastUpdated: data.meta?.lastUpdated || null,
+            data
+        };
+    } catch {
+        return null;
+    }
+}
+
+function cleanOldSnapshots() {
+    ensureSnapshotsDir();
+    const files = fs.readdirSync(SNAPSHOTS_DIR).filter(f => f.startsWith('snapshot_') && f.endsWith('.json'));
+    const dailyFiles = [];
+    const otherFiles = [];
+
+    files.forEach(f => {
+        if (f.includes('_daily')) dailyFiles.push(f);
+        else otherFiles.push(f);
+    });
+
+    dailyFiles.sort();
+    while (dailyFiles.length > 14) {
+        const toRemove = dailyFiles.shift();
+        try { fs.unlinkSync(path.join(SNAPSHOTS_DIR, toRemove)); } catch {}
+    }
+
+    otherFiles.sort();
+    while (otherFiles.length > 20) {
+        const toRemove = otherFiles.shift();
+        try { fs.unlinkSync(path.join(SNAPSHOTS_DIR, toRemove)); } catch {}
+    }
+}
+
+function createSnapshot(tag = 'manual', note = '') {
+    ensureSnapshotsDir();
+    if (!fs.existsSync(ASSETS_DATA_FILE)) {
+        throw new Error('找不到主要資料庫檔案 assets_data.json');
+    }
+
+    const now = new Date();
+    const yyyy = now.getFullYear();
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const dd = String(now.getDate()).padStart(2, '0');
+    const hh = String(now.getHours()).padStart(2, '0');
+    const mi = String(now.getMinutes()).padStart(2, '0');
+    const ss = String(now.getSeconds()).padStart(2, '0');
+    
+    const cleanNote = note ? '_' + note.replace(/[\\/:*?"<>| ]/g, '').slice(0, 15) : '';
+    const filename = `snapshot_${yyyy}-${mm}-${dd}_${hh}-${mi}-${ss}_${tag}${cleanNote}.json`;
+    const targetPath = path.join(SNAPSHOTS_DIR, filename);
+
+    const rawContent = fs.readFileSync(ASSETS_DATA_FILE, 'utf8');
+    const bom = Buffer.from([0xEF, 0xBB, 0xBF]);
+    const cleanStr = rawContent.replace(/^\uFEFF/, '');
+    const finalBuffer = Buffer.concat([bom, Buffer.from(cleanStr, 'utf8')]);
+
+    fs.writeFileSync(targetPath, finalBuffer);
+    cleanOldSnapshots();
+
+    const meta = parseSnapshotData(rawContent);
+    return {
+        filename,
+        tag,
+        note,
+        createdAt: now.toISOString(),
+        size: finalBuffer.length,
+        summary: meta ? {
+            netWorth: meta.netWorth,
+            bankTotal: meta.bankTotal,
+            stockMarketValue: meta.stockMarketValue,
+            transactionsCount: meta.transactionsCount,
+            bankAssetsCount: meta.bankAssetsCount,
+            dailyRecordsCount: meta.dailyRecordsCount
+        } : null
+    };
+}
+
+function listSnapshots() {
+    ensureSnapshotsDir();
+    const files = fs.readdirSync(SNAPSHOTS_DIR).filter(f => f.startsWith('snapshot_') && f.endsWith('.json'));
+    files.sort().reverse();
+
+    return files.map(filename => {
+        const filePath = path.join(SNAPSHOTS_DIR, filename);
+        const stats = fs.statSync(filePath);
+        let tag = 'manual';
+        if (filename.includes('_daily')) tag = 'daily';
+        else if (filename.includes('_pre-restore')) tag = 'pre-restore';
+
+        let note = '';
+        const match = filename.match(/snapshot_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_[a-zA-Z0-9-]+_(.+)\.json$/);
+        if (match) note = match[1];
+
+        let summary = null;
+        try {
+            const content = fs.readFileSync(filePath, 'utf8');
+            const parsed = parseSnapshotData(content);
+            if (parsed) {
+                summary = {
+                    netWorth: parsed.netWorth,
+                    bankTotal: parsed.bankTotal,
+                    stockMarketValue: parsed.stockMarketValue,
+                    transactionsCount: parsed.transactionsCount,
+                    bankAssetsCount: parsed.bankAssetsCount,
+                    dailyRecordsCount: parsed.dailyRecordsCount,
+                    recurringRulesCount: parsed.recurringRulesCount,
+                    lastUpdated: parsed.lastUpdated
+                };
+            }
+        } catch {}
+
+        return {
+            filename,
+            tag,
+            note,
+            createdAt: stats.mtime.toISOString(),
+            size: stats.size,
+            summary
+        };
+    });
+}
+
+function restoreSnapshot(filename) {
+    ensureSnapshotsDir();
+    const safeFilename = path.basename(filename);
+    const targetPath = path.join(SNAPSHOTS_DIR, safeFilename);
+
+    if (!fs.existsSync(targetPath)) {
+        throw new Error(`快照檔案不存在: ${safeFilename}`);
+    }
+
+    let preRestoreFilename = null;
+    if (fs.existsSync(ASSETS_DATA_FILE)) {
+        const preBackup = createSnapshot('pre-restore', '還原前系統留底');
+        preRestoreFilename = preBackup.filename;
+    }
+
+    const snapshotContent = fs.readFileSync(targetPath, 'utf8');
+    const parsedData = parseSnapshotData(snapshotContent);
+    if (!parsedData || !parsedData.data) {
+        throw new Error('快照資料毀損或格式無效');
+    }
+
+    const bom = Buffer.from([0xEF, 0xBB, 0xBF]);
+    const cleanStr = JSON.stringify(parsedData.data, null, 2);
+    const finalBuffer = Buffer.concat([bom, Buffer.from(cleanStr, 'utf8')]);
+
+    fs.writeFileSync(ASSETS_DATA_TMP_FILE, finalBuffer);
+    fs.renameSync(ASSETS_DATA_TMP_FILE, ASSETS_DATA_FILE);
+
+    return {
+        restoredFrom: safeFilename,
+        preRestoreBackup: preRestoreFilename,
+        restoredAt: new Date().toISOString(),
+        summary: {
+            netWorth: parsedData.netWorth,
+            transactionsCount: parsedData.transactionsCount,
+            bankAssetsCount: parsedData.bankAssetsCount,
+            dailyRecordsCount: parsedData.dailyRecordsCount
+        }
+    };
+}
+
+// ==========================================
 // 30 分鐘無心跳自動終止守護邏輯 (Graceful Auto-Shutdown)
 // ==========================================
 const INACTIVITY_TIMEOUT_MS = 30 * 60 * 1000; // 30 分鐘 (避免背景分頁計時器節流導致誤關閉)
@@ -296,8 +507,10 @@ function resetInactivityTimer() {
     }, INACTIVITY_TIMEOUT_MS);
 }
 
-// 伺服器啟動時即開啟初始保護計時器
-resetInactivityTimer();
+// 伺服器啟動時即開啟初始保護計時器 (僅在直接執行時啟動)
+if (require.main === module) {
+    resetInactivityTimer();
+}
 
 // 建立 HTTP 伺服器
 const server = http.createServer(async (req, res) => {
@@ -416,6 +629,76 @@ const server = http.createServer(async (req, res) => {
                 return;
             }
 
+            // API 6: GET /api/snapshots/list
+            if (pathname === '/api/snapshots/list' && req.method === 'GET') {
+                try {
+                    const list = listSnapshots();
+                    res.writeHead(200);
+                    res.end(JSON.stringify({ success: true, snapshots: list }));
+                } catch (err) {
+                    res.writeHead(500);
+                    res.end(JSON.stringify({ success: false, error: err.message }));
+                }
+                return;
+            }
+
+            // API 7: GET /api/snapshots/detail?file=xxx
+            if (pathname === '/api/snapshots/detail' && req.method === 'GET') {
+                try {
+                    const filename = parsedUrl.query.file;
+                    if (!filename) throw new Error('缺少 file 參數');
+                    const safeName = path.basename(filename);
+                    const targetPath = path.join(SNAPSHOTS_DIR, safeName);
+                    if (!fs.existsSync(targetPath)) throw new Error('快照檔案不存在');
+                    const content = fs.readFileSync(targetPath, 'utf8');
+                    const parsed = parseSnapshotData(content);
+                    if (!parsed) throw new Error('快照解析失敗');
+                    res.writeHead(200);
+                    res.end(JSON.stringify({ success: true, filename: safeName, data: parsed.data, summary: parsed }));
+                } catch (err) {
+                    res.writeHead(500);
+                    res.end(JSON.stringify({ success: false, error: err.message }));
+                }
+                return;
+            }
+
+            // API 8: POST /api/snapshots/create
+            if (pathname === '/api/snapshots/create' && req.method === 'POST') {
+                let body = '';
+                req.on('data', chunk => body += chunk);
+                req.on('end', () => {
+                    try {
+                        const payload = body ? JSON.parse(body) : {};
+                        const result = createSnapshot(payload.tag || 'manual', payload.note || '');
+                        res.writeHead(200);
+                        res.end(JSON.stringify({ success: true, snapshot: result }));
+                    } catch (err) {
+                        res.writeHead(500);
+                        res.end(JSON.stringify({ success: false, error: err.message }));
+                    }
+                });
+                return;
+            }
+
+            // API 9: POST /api/snapshots/restore
+            if (pathname === '/api/snapshots/restore' && req.method === 'POST') {
+                let body = '';
+                req.on('data', chunk => body += chunk);
+                req.on('end', () => {
+                    try {
+                        const payload = JSON.parse(body);
+                        if (!payload.filename) throw new Error('缺少要還原的快照檔名 (filename)');
+                        const result = restoreSnapshot(payload.filename);
+                        res.writeHead(200);
+                        res.end(JSON.stringify({ success: true, result }));
+                    } catch (err) {
+                        res.writeHead(500);
+                        res.end(JSON.stringify({ success: false, error: err.message }));
+                    }
+                });
+                return;
+            }
+
             res.writeHead(404);
             res.end(JSON.stringify({ success: false, error: 'API 端點不存在' }));
             return;
@@ -456,8 +739,22 @@ const server = http.createServer(async (req, res) => {
     });
 });
 
-server.listen(PORT, '127.0.0.1', () => {
-    console.log(`[Personal Asset Workbench] 服務已在 http://127.0.0.1:${PORT} 啟動`);
-    console.log(`[Personal Asset Workbench] 靜態根目錄: ${ROOT_DIR}`);
-    console.log(`[Personal Asset Workbench] 即時報價端點: http://127.0.0.1:${PORT}/api/stock-price/realtime`);
-});
+if (require.main === module) {
+    server.listen(PORT, '127.0.0.1', () => {
+        console.log(`[Personal Asset Workbench] 服務已在 http://127.0.0.1:${PORT} 啟動`);
+        console.log(`[Personal Asset Workbench] 靜態根目錄: ${ROOT_DIR}`);
+        console.log(`[Personal Asset Workbench] 即時報價端點: http://127.0.0.1:${PORT}/api/stock-price/realtime`);
+    });
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = {
+        saveAllData,
+        createSnapshot,
+        listSnapshots,
+        restoreSnapshot,
+        cleanOldSnapshots,
+        SNAPSHOTS_DIR,
+        server
+    };
+}

@@ -6,9 +6,9 @@
       "bankName": "現金",
       "accountType": "活存",
       "currency": "TWD",
-      "originalAmount": 0,
+      "originalAmount": 4350,
       "exchangeRate": 1,
-      "twdAmount": 0,
+      "twdAmount": 4350,
       "includeInTotal": false,
       "note": ""
     },
@@ -63,9 +63,9 @@
       "bankName": "休閒金",
       "accountType": "活存",
       "currency": "TWD",
-      "originalAmount": 1500,
+      "originalAmount": 0,
       "exchangeRate": 1,
-      "twdAmount": 1500,
+      "twdAmount": 0,
       "note": ""
     },
     {
@@ -74,9 +74,9 @@
       "bankName": "國泰(青年子帳戶)",
       "accountType": "活存",
       "currency": "TWD",
-      "originalAmount": 95,
+      "originalAmount": 0,
       "exchangeRate": 1,
-      "twdAmount": 95,
+      "twdAmount": 0,
       "note": ""
     },
     {
@@ -118,9 +118,9 @@
       "bankName": "國泰證券交割戶",
       "accountType": "證券交割",
       "currency": "TWD",
-      "originalAmount": 40000,
+      "originalAmount": 41595,
       "exchangeRate": 1,
-      "twdAmount": 40000,
+      "twdAmount": 41595,
       "note": ""
     },
     {
@@ -151,9 +151,9 @@
       "bankName": "富邦",
       "accountType": "活存",
       "currency": "TWD",
-      "originalAmount": 68186,
+      "originalAmount": 67786,
       "exchangeRate": 1,
-      "twdAmount": 68186,
+      "twdAmount": 67786,
       "note": ""
     },
     {
@@ -3637,7 +3637,7 @@
       "stockFeeRate": 0.001425,
       "stockTaxRate": 0.003
     },
-    "lastUpdated": "2026-10-03T03:42:13.549Z",
+    "lastUpdated": "2026-10-03T13:17:03.034Z",
     "version": "1.2.1",
     "accountList": [
       "富邦",
@@ -3783,7 +3783,7 @@
       }
     ],
     "lastSnapshotUpdate": "2026-09-27T13:14:01.067Z",
-    "monthlyBudget": 30000
+    "monthlyBudget": 28000
   },
   "realizedPnL": [
     {
@@ -5803,6 +5803,56 @@
   },
   "dailyRecords": [
     {
+      "id": "rec_1791033373766_501",
+      "date": "2026/10/03",
+      "type": "transfer",
+      "category": "🔄 帳戶互轉",
+      "amount": 95,
+      "account": "國泰(青年子帳戶)",
+      "toAccount": "國泰證券交割戶",
+      "note": ""
+    },
+    {
+      "id": "rec_1791033360282_170",
+      "date": "2026/10/03",
+      "type": "transfer",
+      "category": "🔄 帳戶互轉",
+      "amount": 1500,
+      "account": "休閒金",
+      "toAccount": "國泰證券交割戶",
+      "note": ""
+    },
+    {
+      "id": "rec_1791032892093_413",
+      "date": "2026/10/03",
+      "type": "expense",
+      "category": "🍜 飲食",
+      "amount": 400,
+      "account": "富邦",
+      "toAccount": "",
+      "note": "晚餐-Friday(發展聚)"
+    },
+    {
+      "id": "rec_1791032864272_513",
+      "date": "2026/10/03",
+      "type": "expense",
+      "category": "🍜 飲食",
+      "amount": 60,
+      "account": "現金",
+      "toAccount": "",
+      "note": "早餐-蛋餅餐"
+    },
+    {
+      "id": "rec_1791032754664_893",
+      "date": "2026/10/03",
+      "type": "expense",
+      "category": "🏋️運動",
+      "amount": 799,
+      "account": "現金",
+      "toAccount": "",
+      "note": "鹿鐵月票"
+    },
+    {
       "id": "rec_1790998909584_486",
       "date": "2026/10/03",
       "type": "income",
@@ -5863,5 +5913,18 @@
       "note": "學貸"
     }
   ],
-  "recurringRules": []
+  "recurringRules": [
+    {
+      "id": "rec_rule_1791033348966_226",
+      "name": "保險金",
+      "type": "transfer",
+      "category": "🔄 帳戶互轉",
+      "amount": 6000,
+      "account": "國泰證券交割戶",
+      "toAccount": "國泰保險金",
+      "dayOfMonth": 10,
+      "enabled": true,
+      "executedMonths": []
+    }
+  ]
 }

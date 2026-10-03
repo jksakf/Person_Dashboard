@@ -1535,5 +1535,77 @@ header.wb-header {
     transform: translateX(14px);
 }
 
+/* ==============================================
+   🛡️ 資料庫時光機樣式 (Time Machine Styles)
+   ============================================== */
+.wb-timemachine-grid {
+    display: grid;
+    grid-template-columns: 360px 1fr;
+    gap: 1.25rem;
+    min-height: 420px;
+}
+
+@media (max-width: 900px) {
+    .wb-timemachine-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.wb-timemachine-scroll-area {
+    max-height: 440px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding-right: 4px;
+}
+
+.wb-tm-snapshot-card {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid var(--card-border);
+    border-radius: var(--radius-sm);
+    padding: 0.75rem 0.85rem;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    position: relative;
+}
+
+.wb-tm-snapshot-card:hover {
+    background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(56, 189, 248, 0.4);
+    transform: translateY(-1px);
+}
+
+.wb-tm-snapshot-card.active {
+    background: rgba(14, 165, 233, 0.12);
+    border-color: #38bdf8;
+    box-shadow: 0 0 12px rgba(56, 189, 248, 0.18);
+}
+
+.wb-timemachine-diff-box {
+    background: rgba(255, 255, 255, 0.02);
+    border: 1px solid var(--card-border);
+    border-radius: var(--radius-md);
+    padding: 1.15rem;
+    min-height: 360px;
+}
+
+.wb-tm-diff-metric-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+.wb-tm-diff-card {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: var(--radius-sm);
+    padding: 0.75rem 0.85rem;
+}
+
 
 

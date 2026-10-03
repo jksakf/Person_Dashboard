@@ -96,6 +96,7 @@ class WorkbenchApp {
         this.bindEvents();
         this.updateInitialSyncStatus();
         this.startHeartbeat();
+        this.checkDailySnapshot();
         this.switchView('overview');
         this.showToast('個人資產工作台 PRO v2.0 就緒', 'success');
     }
@@ -607,6 +608,277 @@ class WorkbenchApp {
             toast.style.opacity = '0';
             setTimeout(() => toast.remove(), 200);
         }, 2500);
+    }
+
+    // ==========================================
+    // 🛡️ 資料庫時光機與歷史快照 (Time Machine)
+    // ==========================================
+    async checkDailySnapshot() {
+        if (window.location.protocol === 'file:') return;
+        try {
+            const todayStr = new Date().toISOString().slice(0, 10);
+            const lastDaily = localStorage.getItem('last_daily_snapshot_date');
+            if (lastDaily !== todayStr) {
+                const res = await fetch(`${this.getApiBaseUrl()}/api/snapshots/create`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json; charset=utf-8' },
+                    body: JSON.stringify({ tag: 'daily', note: '每日首次自動快照' })
+                });
+                if (res.ok) {
+                    localStorage.setItem('last_daily_snapshot_date', todayStr);
+                }
+            }
+        } catch (e) {
+            console.warn('[TimeMachine] 每日快照建立失敗:', e);
+        }
+    }
+
+    async openTimeMachineModal() {
+        const backdrop = document.getElementById('timeMachineBackdrop');
+        if (backdrop) backdrop.classList.add('show');
+        this.selectedSnapshotFile = null;
+        await this.loadSnapshotsList();
+    }
+
+    closeTimeMachineModal(e) {
+        if (e && e.target && e.target.id !== 'timeMachineBackdrop') return;
+        const backdrop = document.getElementById('timeMachineBackdrop');
+        if (backdrop) backdrop.classList.remove('show');
+    }
+
+    async loadSnapshotsList() {
+        const container = document.getElementById('tmSnapshotListContainer');
+        const countEl = document.getElementById('tmSnapshotCount');
+        if (!container) return;
+
+        container.innerHTML = '<div style="text-align:center; padding:2rem; color:var(--text-muted);">正在載入快照...</div>';
+
+        try {
+            const res = await fetch(`${this.getApiBaseUrl()}/api/snapshots/list`);
+            const json = await res.json();
+            if (!json.success || !json.snapshots) throw new Error(json.error || '載入失敗');
+
+            this.snapshotsCache = json.snapshots;
+            if (countEl) countEl.textContent = json.snapshots.length;
+
+            if (json.snapshots.length === 0) {
+                container.innerHTML = '<div style="text-align:center; padding:2rem; color:var(--text-muted);">尚未建立任何快照版本</div>';
+                const actionRow = document.getElementById('tmDiffActionRow');
+                if (actionRow) actionRow.style.display = 'none';
+                return;
+            }
+
+            container.innerHTML = json.snapshots.map(s => {
+                let tagBadge = '<span class="wb-tag" style="font-size:0.68rem;">手動</span>';
+                if (s.tag === 'daily') tagBadge = '<span class="wb-tag info" style="font-size:0.68rem;">每日自動</span>';
+                else if (s.tag === 'pre-restore') tagBadge = '<span class="wb-tag warning" style="font-size:0.68rem;">還原前保護</span>';
+
+                const timeStr = new Date(s.createdAt).toLocaleString('zh-TW', { hour12: false });
+                const netWorthStr = s.summary && s.summary.netWorth != null ? `$${Math.round(s.summary.netWorth).toLocaleString()}` : '—';
+                const sizeKb = (s.size / 1024).toFixed(1);
+
+                return `
+                    <div class="wb-tm-snapshot-card ${this.selectedSnapshotFile === s.filename ? 'active' : ''}" 
+                         onclick="app.selectSnapshot('${s.filename}')">
+                        <div style="display:flex; justify-content:space-between; align-items:center;">
+                            <div style="display:flex; align-items:center; gap:0.35rem;">
+                                ${tagBadge}
+                                <span style="font-weight:700; font-size:0.82rem; color:var(--text-color);">${s.note || (s.tag === 'daily' ? '每日基準快照' : '資料庫備份')}</span>
+                            </div>
+                            <span class="mono" style="font-size:0.75rem; color:#38bdf8; font-weight:700;">${netWorthStr}</span>
+                        </div>
+                        <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.7rem; color:var(--text-muted); margin-top:0.2rem;">
+                            <span>🕒 ${timeStr}</span>
+                            <span>${sizeKb} KB</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            // 若尚未選擇且有快照，預設自動選取第一筆
+            if (!this.selectedSnapshotFile && json.snapshots.length > 0) {
+                this.selectSnapshot(json.snapshots[0].filename);
+            }
+        } catch (e) {
+            container.innerHTML = `<div style="text-align:center; padding:2rem; color:var(--danger);">載入失敗: ${e.message}</div>`;
+        }
+    }
+
+    async selectSnapshot(filename) {
+        this.selectedSnapshotFile = filename;
+        // 更新 active 樣式
+        document.querySelectorAll('.wb-tm-snapshot-card').forEach(el => el.classList.remove('active'));
+        const container = document.getElementById('tmSnapshotListContainer');
+        if (container) {
+            const cards = container.querySelectorAll('.wb-tm-snapshot-card');
+            cards.forEach(c => {
+                if (c.getAttribute('onclick')?.includes(filename)) c.classList.add('active');
+            });
+        }
+
+        const tagEl = document.getElementById('tmSelectedVersionTag');
+        if (tagEl) tagEl.textContent = filename;
+
+        const previewContainer = document.getElementById('tmDiffPreviewContainer');
+        const actionRow = document.getElementById('tmDiffActionRow');
+        if (!previewContainer) return;
+
+        previewContainer.innerHTML = '<div style="text-align:center; padding:3rem; color:var(--text-muted);">正在比對資料版本差異...</div>';
+
+        try {
+            const res = await fetch(`${this.getApiBaseUrl()}/api/snapshots/detail?file=${encodeURIComponent(filename)}`);
+            const json = await res.json();
+            if (!json.success || !json.data) throw new Error(json.error || '讀取快照失敗');
+
+            this.selectedSnapshotData = json.data;
+            this.renderDiffPreview(json.data, json.summary);
+            if (actionRow) actionRow.style.display = 'flex';
+        } catch (e) {
+            previewContainer.innerHTML = `<div style="text-align:center; padding:3rem; color:var(--danger);">比對失敗: ${e.message}</div>`;
+            if (actionRow) actionRow.style.display = 'none';
+        }
+    }
+
+    renderDiffPreview(snapData, snapMeta) {
+        const previewContainer = document.getElementById('tmDiffPreviewContainer');
+        if (!previewContainer) return;
+
+        // 計算目前工作台核心指標
+        let curBankTotal = 0;
+        if (Array.isArray(this.data.bankAssets)) {
+            this.data.bankAssets.forEach(b => {
+                if (b.includeInTotal !== false) curBankTotal += (parseFloat(b.twdAmount) || 0);
+            });
+        }
+        let curStockVal = 0;
+        if (Array.isArray(this.data.transactions)) {
+            const sharesMap = {};
+            this.data.transactions.forEach(t => {
+                const s = t.symbol;
+                if (!sharesMap[s]) sharesMap[s] = 0;
+                if (t.type === 'buy') sharesMap[s] += (parseInt(t.shares) || 0);
+                else if (t.type === 'sell') sharesMap[s] -= (parseInt(t.shares) || 0);
+            });
+            const prices = this.data.latestPrices || {};
+            for (const [s, shares] of Object.entries(sharesMap)) {
+                if (shares > 0) curStockVal += (shares * (prices[s] || 0));
+            }
+        }
+        const curNetWorth = curBankTotal + curStockVal;
+
+        const snapNetWorth = snapMeta?.netWorth || 0;
+        const diffNetWorth = snapNetWorth - curNetWorth;
+        const diffNetWorthSign = diffNetWorth > 0 ? `+${diffNetWorth.toLocaleString()}` : diffNetWorth.toLocaleString();
+        const diffNetColor = diffNetWorth > 0 ? 'var(--success)' : (diffNetWorth < 0 ? 'var(--danger)' : 'var(--text-muted)');
+
+        const curTxCount = this.data.transactions?.length || 0;
+        const snapTxCount = snapData.transactions?.length || 0;
+        const diffTx = snapTxCount - curTxCount;
+
+        const curBankCount = this.data.bankAssets?.length || 0;
+        const snapBankCount = snapData.bankAssets?.length || 0;
+        const diffBank = snapBankCount - curBankCount;
+
+        const curLedgerCount = this.data.dailyRecords?.length || 0;
+        const snapLedgerCount = snapData.dailyRecords?.length || 0;
+        const diffLedger = snapLedgerCount - curLedgerCount;
+
+        previewContainer.innerHTML = `
+            <div style="margin-bottom:1rem;">
+                <div style="font-size:0.8rem; color:var(--text-muted); margin-bottom:0.25rem;">快照存檔時間</div>
+                <div style="font-weight:700; color:var(--text-color); font-size:0.95rem;">${snapMeta?.lastUpdated ? new Date(snapMeta.lastUpdated).toLocaleString('zh-TW', { hour12: false }) : '未知時間'}</div>
+            </div>
+
+            <div class="wb-tm-diff-metric-grid">
+                <div class="wb-tm-diff-card">
+                    <div style="font-size:0.75rem; color:var(--text-muted);">總資產淨值差異</div>
+                    <div class="mono" style="font-size:1.15rem; font-weight:700; color:${diffNetColor}; margin:0.25rem 0;">
+                        ${diffNetWorthSign} TWD
+                    </div>
+                    <div style="font-size:0.72rem; color:var(--text-muted);">
+                        快照: $${Math.round(snapNetWorth).toLocaleString()} ｜ 當前: $${Math.round(curNetWorth).toLocaleString()}
+                    </div>
+                </div>
+
+                <div class="wb-tm-diff-card">
+                    <div style="font-size:0.75rem; color:var(--text-muted);">股票交易紀錄筆數</div>
+                    <div class="mono" style="font-size:1.15rem; font-weight:700; color:var(--text-color); margin:0.25rem 0;">
+                        ${snapTxCount} 筆 <span style="font-size:0.75rem; color:var(--text-muted); font-weight:normal;">(${diffTx >= 0 ? `+${diffTx}` : diffTx})</span>
+                    </div>
+                    <div style="font-size:0.72rem; color:var(--text-muted);">當前紀錄為 ${curTxCount} 筆</div>
+                </div>
+
+                <div class="wb-tm-diff-card">
+                    <div style="font-size:0.75rem; color:var(--text-muted);">銀行帳戶資料總數</div>
+                    <div class="mono" style="font-size:1.15rem; font-weight:700; color:var(--text-color); margin:0.25rem 0;">
+                        ${snapBankCount} 個 <span style="font-size:0.75rem; color:var(--text-muted); font-weight:normal;">(${diffBank >= 0 ? `+${diffBank}` : diffBank})</span>
+                    </div>
+                    <div style="font-size:0.72rem; color:var(--text-muted);">存款總額: $${Math.round(snapMeta?.bankTotal || 0).toLocaleString()}</div>
+                </div>
+
+                <div class="wb-tm-diff-card">
+                    <div style="font-size:0.75rem; color:var(--text-muted);">天天記帳流水記錄</div>
+                    <div class="mono" style="font-size:1.15rem; font-weight:700; color:var(--text-color); margin:0.25rem 0;">
+                        ${snapLedgerCount} 筆 <span style="font-size:0.75rem; color:var(--text-muted); font-weight:normal;">(${diffLedger >= 0 ? `+${diffLedger}` : diffLedger})</span>
+                    </div>
+                    <div style="font-size:0.72rem; color:var(--text-muted);">當前記帳為 ${curLedgerCount} 筆</div>
+                </div>
+            </div>
+
+            <div style="font-size:0.75rem; color:var(--text-muted); background:rgba(255,255,255,0.02); padding:0.6rem 0.8rem; border-radius:var(--radius-sm); border:1px solid var(--card-border);">
+                💡 還原效果說明：若選擇還原此版本，工作台資料將完全回復至此歷史快照狀態；還原前系統會自動保留還原前的一份備份，可隨時復原。
+            </div>
+        `;
+    }
+
+    async createManualSnapshotPrompt() {
+        const note = prompt('請輸入此快照的備註或標籤 (例如: 10月對帳結算後、調整股票前):', '');
+        if (note === null) return;
+        try {
+            const res = await fetch(`${this.getApiBaseUrl()}/api/snapshots/create`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json; charset=utf-8' },
+                body: JSON.stringify({ tag: 'manual', note: note.trim() })
+            });
+            const json = await res.json();
+            if (!json.success) throw new Error(json.error || '快照建立失敗');
+            this.showToast('📸 快照已安全建立！', 'success');
+            await this.loadSnapshotsList();
+        } catch (e) {
+            this.showToast('建立快照失敗: ' + e.message, 'danger');
+        }
+    }
+
+    async executeRestoreSelectedSnapshot() {
+        if (!this.selectedSnapshotFile) return;
+        const confirmMsg = `⚠️ 確定要將工作台資料還原至此版本嗎？\n\n快照版本: ${this.selectedSnapshotFile}\n\n【安全保證】系統將在覆寫前自動為當下狀態建立一份安全備份，絕不遺失任何資料！`;
+        if (!confirm(confirmMsg)) return;
+
+        try {
+            const res = await fetch(`${this.getApiBaseUrl()}/api/snapshots/restore`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json; charset=utf-8' },
+                body: JSON.stringify({ filename: this.selectedSnapshotFile })
+            });
+            const json = await res.json();
+            if (!json.success) throw new Error(json.error || '還原失敗');
+
+            this.showToast('⏪ 時光機還原成功！正在重新整理頁面...', 'success');
+            setTimeout(() => {
+                window.location.reload();
+            }, 1000);
+        } catch (e) {
+            this.showToast('還原快照失敗: ' + e.message, 'danger');
+        }
+    }
+
+    downloadSelectedSnapshot() {
+        if (!this.selectedSnapshotData) return;
+        const jsonStr = JSON.stringify(this.selectedSnapshotData, null, 2);
+        const blob = DataConverter.createUtf8BomBlob(jsonStr, 'application/json;charset=utf-8');
+        const filename = this.selectedSnapshotFile || `snapshot_export_${new Date().toISOString().slice(0, 10)}.json`;
+        DataConverter.downloadBlob(blob, filename);
+        this.showToast(`已下載快照: ${filename}`, 'success');
     }
 
     // ==========================================

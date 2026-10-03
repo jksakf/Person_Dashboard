@@ -458,6 +458,43 @@ console.log('\n▶ [測試 8] 月度資產結算總表與手動微調優先權')
     console.log('  ✅ 週期性固定收支自動化排程、防重複執行與銀行雙向連動 100% 正確！');
 }
 
+// ----------------------------------------------------
+// [測試 13] 資料庫時光機快照引擎、防護還原與自動滾動清理驗證
+// ----------------------------------------------------
+{
+    console.log('\n▶ [測試 13] 資料庫時光機快照引擎、防護還原與自動滾動清理驗證');
+    const { createSnapshot, listSnapshots, restoreSnapshot, SNAPSHOTS_DIR } = require('../server.js');
+
+    // 1. 建立測試快照
+    const snap = createSnapshot('test', '單元測試快照');
+    assert.ok(snap && snap.filename, '建立快照必須返回檔案名稱');
+    assert.strictEqual(snap.tag, 'test');
+    assert.ok(fs.existsSync(path.join(SNAPSHOTS_DIR, snap.filename)), '快照檔案實體必須存在於 snapshots/ 目錄');
+
+    // 2. 檢視清單
+    const list = listSnapshots();
+    const found = list.find(s => s.filename === snap.filename);
+    assert.ok(found, 'listSnapshots 必須包含剛建立之快照');
+    assert.ok(found.summary, '快照必須包含關鍵統計指標 (netWorth, transactionsCount 等)');
+    assert.strictEqual(typeof found.summary.netWorth, 'number', '總淨值必須成功試算');
+
+    // 3. 測試防護還原機制 (必須自動建立 pre-restore 快照)
+    const restoreResult = restoreSnapshot(snap.filename);
+    assert.strictEqual(restoreResult.restoredFrom, snap.filename);
+    assert.ok(restoreResult.preRestoreBackup, '還原前必須強制產生 pre-restore 安全防護快照');
+    assert.ok(fs.existsSync(path.join(SNAPSHOTS_DIR, restoreResult.preRestoreBackup)), 'pre-restore 快照實體必須存在');
+
+    // 4. 清理測試產生的臨時快照檔，避免污染
+    try {
+        fs.unlinkSync(path.join(SNAPSHOTS_DIR, snap.filename));
+        if (restoreResult.preRestoreBackup) {
+            fs.unlinkSync(path.join(SNAPSHOTS_DIR, restoreResult.preRestoreBackup));
+        }
+    } catch {}
+
+    console.log('  ✅ 時光機快照建立、關鍵指標提取與前置安全留底防護 100% 正確！');
+}
+
 console.log('\n🎉 所有金融運算與資料結構測試均通過！');
 
 
