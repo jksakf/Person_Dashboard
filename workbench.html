@@ -48,23 +48,28 @@
 
                 <!-- 系統工具下拉選單 (收納 備份JSON / 匯入JSON / 常用清單) -->
                 <div class="wb-dropdown-wrapper" id="systemToolsDropdown">
-                    <button type="button" class="wb-btn sm outline dropdown-trigger" onclick="app.toggleToolsMenu(event)" title="系統備份與清單工具">
+                    <button type="button" class="wb-btn sm outline dropdown-trigger"
+                        onclick="app.toggleToolsMenu(event)" title="系統備份與清單工具">
                         ⚙️ 系統工具 ▾
                     </button>
                     <div class="wb-dropdown-menu" id="systemToolsMenu">
-                        <button type="button" class="wb-dropdown-item" onclick="app.exportJson(); app.closeToolsMenu();">
+                        <button type="button" class="wb-dropdown-item"
+                            onclick="app.exportJson(); app.closeToolsMenu();">
                             💾 備份 assets_data.json
                         </button>
-                        <button type="button" class="wb-dropdown-item" onclick="document.getElementById('jsonFileInput').click(); app.closeToolsMenu();">
+                        <button type="button" class="wb-dropdown-item"
+                            onclick="document.getElementById('jsonFileInput').click(); app.closeToolsMenu();">
                             📥 匯入 JSON 備份檔
                         </button>
                         <div class="wb-dropdown-divider"></div>
-                        <button type="button" class="wb-dropdown-item" onclick="app.openListManagerModal(); app.closeToolsMenu();">
+                        <button type="button" class="wb-dropdown-item"
+                            onclick="app.openListManagerModal(); app.closeToolsMenu();">
                             📋 管理常用股票/銀行清單
                         </button>
                     </div>
                 </div>
-                <input type="file" id="jsonFileInput" accept=".json" style="display:none;" onchange="app.importJsonFile(event)">
+                <input type="file" id="jsonFileInput" accept=".json" style="display:none;"
+                    onchange="app.importJsonFile(event)">
 
                 <!-- 深淺主題切換 -->
                 <button type="button" class="wb-btn sm" id="themeToggleBtn" onclick="app.toggleTheme()">
@@ -223,35 +228,56 @@
                         </div>
                         <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap:0.6rem;">
                             <!-- 左卡：總流動現金儲備 (Gross Cash 母體) -->
-                            <div style="background:rgba(255,255,255,0.03); padding:0.65rem; border-radius:6px; border:1px solid rgba(255,255,255,0.06);">
-                                <div style="font-size:0.75rem; color:var(--text-muted); margin-bottom:0.25rem;">總流動現金儲備</div>
-                                <div class="mono" id="overviewGrossCashVal" style="font-weight:700; font-size:1.1rem; color:var(--text-color);">$0</div>
-                                <div style="font-size:0.68rem; color:var(--text-muted); margin-top:0.2rem;">全部存款帳戶總量</div>
+                            <div
+                                style="background:rgba(255,255,255,0.03); padding:0.65rem; border-radius:6px; border:1px solid rgba(255,255,255,0.06);">
+                                <div style="font-size:0.75rem; color:var(--text-muted); margin-bottom:0.25rem;">總流動現金儲備
+                                </div>
+                                <div class="mono" id="overviewGrossCashVal"
+                                    style="font-weight:700; font-size:1.1rem; color:var(--text-color);">$0</div>
+                                <div style="font-size:0.68rem; color:var(--text-muted); margin-top:0.2rem;">全部存款帳戶總量
+                                </div>
                             </div>
                             <!-- 中卡：即期信用卡負債 (Current Liabilities 扣除項) -->
-                            <div style="background:rgba(239,68,68,0.04); padding:0.65rem; border-radius:6px; border:1px solid rgba(239,68,68,0.18);">
-                                <div style="font-size:0.75rem; color:var(--text-muted); margin-bottom:0.25rem;">即期信用卡負債</div>
-                                <div class="mono" id="overviewCreditDebtVal" style="font-weight:700; font-size:1.1rem; color:var(--danger);">$0</div>
-                                <div style="font-size:0.68rem; color:var(--text-muted); margin-top:0.2rem;">本期佔用現金負債</div>
+                            <div
+                                style="background:rgba(239,68,68,0.04); padding:0.65rem; border-radius:6px; border:1px solid rgba(239,68,68,0.18);">
+                                <div style="font-size:0.75rem; color:var(--text-muted); margin-bottom:0.25rem;">即期信用卡負債
+                                </div>
+                                <div class="mono" id="overviewCreditDebtVal"
+                                    style="font-weight:700; font-size:1.1rem; color:var(--danger);">$0</div>
+                                <div style="font-size:0.68rem; color:var(--text-muted); margin-top:0.2rem;">本期佔用現金負債
+                                </div>
                             </div>
                             <!-- 右卡：實質淨防守水位 (Net Liquidity 核心底牌) -->
-                            <div style="background:rgba(14,165,233,0.09); padding:0.65rem; border-radius:6px; border:1px solid rgba(14,165,233,0.35); box-shadow:0 0 12px rgba(14,165,233,0.12);">
-                                <div style="font-size:0.75rem; color:#38bdf8; font-weight:600; margin-bottom:0.25rem;">實質淨防守水位</div>
-                                <div class="mono" id="overviewNetCashVal" style="font-weight:700; font-size:1.1rem; color:#38bdf8;">$0</div>
-                                <div style="font-size:0.68rem; color:#38bdf8; opacity:0.85; margin-top:0.2rem;">清償後自由防守金</div>
+                            <div
+                                style="background:rgba(14,165,233,0.09); padding:0.65rem; border-radius:6px; border:1px solid rgba(14,165,233,0.35); box-shadow:0 0 12px rgba(14,165,233,0.12);">
+                                <div style="font-size:0.75rem; color:#38bdf8; font-weight:600; margin-bottom:0.25rem;">
+                                    實質淨防守水位</div>
+                                <div class="mono" id="overviewNetCashVal"
+                                    style="font-weight:700; font-size:1.1rem; color:#38bdf8;">$0</div>
+                                <div style="font-size:0.68rem; color:#38bdf8; opacity:0.85; margin-top:0.2rem;">清償後自由防守金
+                                </div>
                             </div>
                         </div>
                         <!-- 流動性與負債健康比重視覺進度條 (Waterfall 進度條：100% 總現金池拆解) -->
                         <div style="margin-top:0.75rem;">
-                            <div style="display:flex; justify-content:space-between; font-size:0.75rem; margin-bottom:0.35rem;">
-                                <span style="color:#38bdf8;" id="overviewCashRatioLabel">💧 實質淨防守水位 <strong id="overviewCashRatioText">0.0%</strong></span>
-                                <span style="color:var(--danger);" id="overviewDebtRatioLabel">💳 負債侵蝕率 <strong id="overviewDebtRatioText">0.0%</strong></span>
+                            <div
+                                style="display:flex; justify-content:space-between; font-size:0.75rem; margin-bottom:0.35rem;">
+                                <span style="color:#38bdf8;" id="overviewCashRatioLabel">💧 實質淨防守水位 <strong
+                                        id="overviewCashRatioText">0.0%</strong></span>
+                                <span style="color:var(--danger);" id="overviewDebtRatioLabel">💳 負債侵蝕率 <strong
+                                        id="overviewDebtRatioText">0.0%</strong></span>
                             </div>
-                            <div style="height:7px; background:rgba(255,255,255,0.08); border-radius:4px; overflow:hidden; display:flex;">
-                                <div id="overviewCashBar" style="width:0%; height:100%; background:#38bdf8; transition:width 0.3s ease;"></div>
-                                <div id="overviewDebtBar" style="width:0%; height:100%; background:#ef4444; transition:width 0.3s ease;"></div>
+                            <div
+                                style="height:7px; background:rgba(255,255,255,0.08); border-radius:4px; overflow:hidden; display:flex;">
+                                <div id="overviewCashBar"
+                                    style="width:0%; height:100%; background:#38bdf8; transition:width 0.3s ease;">
+                                </div>
+                                <div id="overviewDebtBar"
+                                    style="width:0%; height:100%; background:#ef4444; transition:width 0.3s ease;">
+                                </div>
                             </div>
-                            <div id="overviewSafetyTip" style="font-size:0.75rem; color:var(--text-muted); margin-top:0.4rem; line-height:1.4;">
+                            <div id="overviewSafetyTip"
+                                style="font-size:0.75rem; color:var(--text-muted); margin-top:0.4rem; line-height:1.4;">
                                 💡 現金儲備評估載入中...
                             </div>
                         </div>
@@ -808,23 +834,30 @@
                     <button type="button" class="wb-btn sm" onclick="app.prevLedgerMonth()" title="前一個月份">◀ 上個月</button>
                     <span class="wb-calendar-month-title" id="calMonthTitle">2026 年 10 月</span>
                     <button type="button" class="wb-btn sm" onclick="app.nextLedgerMonth()" title="下一個月份">下個月 ▶</button>
-                    <button type="button" class="wb-btn sm outline" onclick="app.jumpToToday()" title="回到當前月份與今日">今天</button>
+                    <button type="button" class="wb-btn sm outline" onclick="app.jumpToToday()"
+                        title="回到當前月份與今日">今天</button>
                 </div>
                 <div class="wb-calendar-stats">
                     <!-- 方案 A：支出與月度預算高整合膠囊 (點擊可修改預算上限) -->
-                    <div class="wb-cal-stat-pill" style="cursor:pointer; display:flex; align-items:center; gap:0.35rem;" onclick="app.promptEditMonthlyBudget()" title="點擊修改每月支出預算上限">
+                    <div class="wb-cal-stat-pill" style="cursor:pointer; display:flex; align-items:center; gap:0.4rem;"
+                        onclick="app.promptEditMonthlyBudget()" title="點擊修改每月支出預算上限">
                         <span style="color:var(--danger)">💸 總支出: <strong id="calTotalExpense">$0</strong></span>
-                        <span id="calBudgetSummaryText" style="font-size:0.75rem; color:var(--text-muted);">/ $30,000 (0.0%)</span>
-                        <div id="calBudgetMiniBar" style="width:36px; height:4px; background:rgba(255,255,255,0.1); border-radius:2px; overflow:hidden; display:inline-block; margin-left:0.2rem;">
-                            <div id="calBudgetMiniBarFill" style="width:0%; height:100%; background:#10b981; transition:width 0.3s ease;"></div>
+                        <span id="calBudgetSummaryText" style="font-size:0.82rem; color:var(--text-muted);">/ $30,000 (0.0%)</span>
+                        <div id="calBudgetMiniBar"
+                            style="width:46px; height:6px; background:rgba(255,255,255,0.1); border-radius:3px; overflow:hidden; display:inline-block; margin-left:0.25rem;">
+                            <div id="calBudgetMiniBarFill"
+                                style="width:0%; height:100%; background:#10b981; transition:width 0.3s ease;"></div>
                         </div>
                     </div>
-                    <div class="wb-cal-stat-pill" style="color:var(--success)">💰 總收入: <strong id="calTotalIncome">$0</strong></div>
+                    <div class="wb-cal-stat-pill" style="color:var(--success)">💰 總收入: <strong
+                            id="calTotalIncome">$0</strong></div>
                     <div class="wb-cal-stat-pill">結餘: <strong id="calNetSavings">$0</strong></div>
                     <div class="wb-cal-stat-pill">儲蓄率: <strong id="calSavingsRate">0.0%</strong></div>
                     <div class="wb-cal-stat-pill" style="color:var(--text-muted)">共 <strong id="calRecordCount">0 筆</strong></div>
-                    <button type="button" class="wb-btn sm" onclick="app.openRecurringModal()" style="font-size:0.75rem; padding:0.25rem 0.6rem; background:rgba(56,189,248,0.1); border:1px solid rgba(56,189,248,0.25); color:#38bdf8; display:flex; align-items:center; gap:0.35rem;">
-                        ⚙️ 週期排程 <span id="calPendingRecBadge" class="wb-tag danger" style="font-size:0.65rem; padding:0.05rem 0.35rem; display:none;">0</span>
+                    <button type="button" class="wb-btn sm" onclick="app.openRecurringModal()"
+                        style="font-size:0.85rem; padding:0.35rem 0.8rem; border-radius:9999px; background:rgba(56,189,248,0.1); border:1px solid rgba(56,189,248,0.25); color:#38bdf8; display:flex; align-items:center; gap:0.4rem;">
+                        ⚙️ 週期排程 <span id="calPendingRecBadge" class="wb-tag danger"
+                            style="font-size:0.75rem; padding:0.05rem 0.4rem; display:none;">0</span>
                     </button>
                 </div>
             </div>
@@ -845,7 +878,8 @@
                     <div class="wb-calendar-grid" id="calendarDaysGrid">
                         <!-- 由 JavaScript 動態注入日曆格子 -->
                     </div>
-                    <div style="margin-top:0.85rem; display:flex; justify-content:space-between; align-items:center; font-size:0.75rem; color:var(--text-muted);">
+                    <div
+                        style="margin-top:0.85rem; display:flex; justify-content:space-between; align-items:center; font-size:0.75rem; color:var(--text-muted);">
                         <div style="display:flex; align-items:center; gap:0.85rem;">
                             <span>收支說明:</span>
                             <span style="color:#10b981; font-weight:600;">+ 綠色: 收入 / 淨正額</span>
@@ -863,10 +897,12 @@
                     <div class="wb-timeline-header">
                         <div>
                             <div class="wb-timeline-date" id="timelineSelectedDateTitle">📝 記帳明細</div>
-                            <div style="font-size:0.75rem; color:var(--text-muted); margin-top:0.2rem;" id="timelineDayTotal">當日支出: $0</div>
+                            <div style="font-size:0.75rem; color:var(--text-muted); margin-top:0.2rem;"
+                                id="timelineDayTotal">當日支出: $0</div>
                         </div>
                         <div style="display:flex; gap:0.35rem;">
-                            <button type="button" class="wb-btn sm primary" onclick="app.openDailyDrawerForCreate('expense')">
+                            <button type="button" class="wb-btn sm primary"
+                                onclick="app.openDailyDrawerForCreate('expense')">
                                 ＋ 記一筆
                             </button>
                         </div>
@@ -1001,12 +1037,14 @@
             <div id="modalPendingRecurringAlert" style="margin-bottom:1rem;"></div>
 
             <!-- 新增排程規則控制卡片 (整齊雙列佈局，徹底消除欄位擠壓) -->
-            <div style="background:rgba(255,255,255,0.03); border:1px solid var(--card-border); border-radius:var(--radius-md); padding:1rem; margin-bottom:1.25rem;">
-                <div style="font-size:0.85rem; font-weight:700; margin-bottom:0.75rem; color:var(--text-color); display:flex; align-items:center; gap:0.4rem;">
+            <div
+                style="background:rgba(255,255,255,0.03); border:1px solid var(--card-border); border-radius:var(--radius-md); padding:1rem; margin-bottom:1.25rem;">
+                <div
+                    style="font-size:0.85rem; font-weight:700; margin-bottom:0.75rem; color:var(--text-color); display:flex; align-items:center; gap:0.4rem;">
                     <span>➕ 新增固定週期收支規則</span>
                     <span style="font-size:0.72rem; color:var(--text-muted); font-weight:normal;">(設定後每月自動比對提醒)</span>
                 </div>
-                
+
                 <div style="display:grid; grid-template-columns: 1fr 1fr; gap:0.75rem; margin-bottom:0.75rem;">
                     <div class="wb-form-group">
                         <label class="wb-label">排程名稱</label>
@@ -1036,7 +1074,8 @@
                     <div class="wb-form-group">
                         <label class="wb-label">扣款/入帳日</label>
                         <div style="display:flex; align-items:center; gap:0.3rem;">
-                            <input type="number" id="newRecDay" class="wb-input sm mono" placeholder="1~31" min="1" max="31" value="5">
+                            <input type="number" id="newRecDay" class="wb-input sm mono" placeholder="1~31" min="1"
+                                max="31" value="5">
                             <span style="font-size:0.8rem; color:var(--text-muted); white-space:nowrap;">號</span>
                         </div>
                     </div>
@@ -1056,7 +1095,8 @@
                         </select>
                     </div>
                     <div>
-                        <button type="button" class="wb-btn sm primary" onclick="app.addRecurringRule()" style="height:32px; padding:0 1.25rem; font-weight:700; white-space:nowrap;">
+                        <button type="button" class="wb-btn sm primary" onclick="app.addRecurringRule()"
+                            style="height:32px; padding:0 1.25rem; font-weight:700; white-space:nowrap;">
                             ＋ 加入排程
                         </button>
                     </div>
@@ -1065,7 +1105,8 @@
 
             <!-- 排程規則清單 -->
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
-                <span style="font-size:0.85rem; font-weight:700; color:var(--text-muted);">現有排程清單 (<span id="recurringRuleCount">0</span> 條)</span>
+                <span style="font-size:0.85rem; font-weight:700; color:var(--text-muted);">現有排程清單 (<span
+                        id="recurringRuleCount">0</span> 條)</span>
                 <span style="font-size:0.75rem; color:var(--text-muted);">💡 點擊「⚡ 入帳」可直接生成當月記帳並連動銀行餘額</span>
             </div>
             <div class="wb-dict-table-container" style="max-height:360px; overflow-x:auto;">
