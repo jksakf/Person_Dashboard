@@ -839,12 +839,12 @@
                 </div>
                 <div class="wb-calendar-stats">
                     <!-- 方案 A：支出與月度預算高整合膠囊 (點擊可修改預算上限) -->
-                    <div class="wb-cal-stat-pill" style="cursor:pointer; display:flex; align-items:center; gap:0.4rem;"
+                    <div class="wb-cal-stat-pill" style="cursor:pointer; display:flex; align-items:center; gap:0.35rem;"
                         onclick="app.promptEditMonthlyBudget()" title="點擊修改每月支出預算上限">
                         <span style="color:var(--danger)">💸 總支出: <strong id="calTotalExpense">$0</strong></span>
-                        <span id="calBudgetSummaryText" style="font-size:0.82rem; color:var(--text-muted);">/ $30,000 (0.0%)</span>
+                        <span id="calBudgetSummaryText" style="font-size:0.82rem; color:var(--text-muted);">/ 預算 $30,000 (餘 $30,000)</span>
                         <div id="calBudgetMiniBar"
-                            style="width:46px; height:6px; background:rgba(255,255,255,0.1); border-radius:3px; overflow:hidden; display:inline-block; margin-left:0.25rem;">
+                            style="width:42px; height:6px; background:rgba(255,255,255,0.1); border-radius:3px; overflow:hidden; display:inline-block; margin-left:0.2rem;">
                             <div id="calBudgetMiniBarFill"
                                 style="width:0%; height:100%; background:#10b981; transition:width 0.3s ease;"></div>
                         </div>
@@ -855,9 +855,9 @@
                     <div class="wb-cal-stat-pill">儲蓄率: <strong id="calSavingsRate">0.0%</strong></div>
                     <div class="wb-cal-stat-pill" style="color:var(--text-muted)">共 <strong id="calRecordCount">0 筆</strong></div>
                     <button type="button" class="wb-btn sm" onclick="app.openRecurringModal()"
-                        style="font-size:0.85rem; padding:0.35rem 0.8rem; border-radius:9999px; background:rgba(56,189,248,0.1); border:1px solid rgba(56,189,248,0.25); color:#38bdf8; display:flex; align-items:center; gap:0.4rem;">
+                        style="font-size:0.85rem; padding:0.3rem 0.65rem; border-radius:9999px; background:rgba(56,189,248,0.1); border:1px solid rgba(56,189,248,0.25); color:#38bdf8; display:flex; align-items:center; gap:0.35rem; white-space:nowrap;">
                         ⚙️ 週期排程 <span id="calPendingRecBadge" class="wb-tag danger"
-                            style="font-size:0.75rem; padding:0.05rem 0.4rem; display:none;">0</span>
+                            style="font-size:0.75rem; padding:0.05rem 0.35rem; display:none;">0</span>
                     </button>
                 </div>
             </div>

@@ -540,8 +540,9 @@ class DailyLedgerView {
 
         if (infoEl) {
             const statusColor = percent >= 100 ? 'var(--danger)' : (percent >= 80 ? 'var(--warning)' : 'var(--text-muted)');
-            const remainingSign = remaining >= 0 ? '剩餘' : '超支';
-            infoEl.innerHTML = ` / 預算 $${Math.round(budget).toLocaleString()} (<span style="color:${statusColor}; font-weight:600;">${percent.toFixed(1)}%</span> ｜ ${remainingSign} $${Math.abs(Math.round(remaining)).toLocaleString()})`;
+            const remainingSign = remaining >= 0 ? '餘' : '超支';
+            infoEl.innerHTML = ` / 預算 $${Math.round(budget).toLocaleString()} (<span style="color:${statusColor}; font-weight:600;">${remainingSign} $${Math.abs(Math.round(remaining)).toLocaleString()}</span>)`;
+            infoEl.title = `月度預算使用率: ${percent.toFixed(1)}%`;
         }
 
         if (barFill) {
