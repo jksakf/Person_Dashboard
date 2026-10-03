@@ -689,7 +689,7 @@ class WorkbenchApp {
                                 ${tagBadge}
                                 <span style="font-weight:700; font-size:0.82rem; color:var(--text-color);">${s.note || (s.tag === 'daily' ? '每日基準快照' : '資料庫備份')}</span>
                             </div>
-                            <span class="mono" style="font-size:0.75rem; color:#38bdf8; font-weight:700;">${netWorthStr}</span>
+                            <span class="mono" style="font-size:0.75rem; color:#38bdf8; font-weight:700;" title="快照存檔當下的總資產淨值">淨值 ${netWorthStr}</span>
                         </div>
                         <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.7rem; color:var(--text-muted); margin-top:0.2rem;">
                             <span>🕒 ${timeStr}</span>
@@ -747,28 +747,21 @@ class WorkbenchApp {
         const previewContainer = document.getElementById('tmDiffPreviewContainer');
         if (!previewContainer) return;
 
-        // 計算目前工作台核心指標
+        // 計算目前工作台核心指標 (精準對齊金融引擎)
         let curBankTotal = 0;
-        if (Array.isArray(this.data.bankAssets)) {
-            this.data.bankAssets.forEach(b => {
-                if (b.includeInTotal !== false) curBankTotal += (parseFloat(b.twdAmount) || 0);
-            });
-        }
         let curStockVal = 0;
-        if (Array.isArray(this.data.transactions)) {
-            const sharesMap = {};
-            this.data.transactions.forEach(t => {
-                const s = t.symbol;
-                if (!sharesMap[s]) sharesMap[s] = 0;
-                if (t.type === 'buy') sharesMap[s] += (parseInt(t.shares) || 0);
-                else if (t.type === 'sell') sharesMap[s] -= (parseInt(t.shares) || 0);
-            });
-            const prices = this.data.latestPrices || {};
-            for (const [s, shares] of Object.entries(sharesMap)) {
-                if (shares > 0) curStockVal += (shares * (prices[s] || 0));
+        let curNetWorth = 0;
+        try {
+            const engine = this.overviewView?.engine || (typeof WorkbenchEngine !== 'undefined' ? new WorkbenchEngine() : null);
+            if (engine) {
+                const metrics = engine.computeAssetMetrics(this.data, this.data.latestPrices || {});
+                curBankTotal = Math.round(metrics.bankTotalTwd || 0);
+                curStockVal = Math.round(metrics.stockMarketValue || 0);
+                curNetWorth = curBankTotal + curStockVal;
             }
+        } catch (e) {
+            console.warn('[DiffPreview] 引擎試算失敗:', e);
         }
-        const curNetWorth = curBankTotal + curStockVal;
 
         const snapNetWorth = snapMeta?.netWorth || 0;
         const diffNetWorth = snapNetWorth - curNetWorth;

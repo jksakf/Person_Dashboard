@@ -284,6 +284,8 @@ function saveAllData(newData) {
 // 6. 全域資料庫歷史快照與時光機引擎 (Time Machine Snapshot Engine)
 // ==========================================
 const SNAPSHOTS_DIR = path.join(ROOT_DIR, 'snapshots');
+const WorkbenchEngine = require('./js/core/workbench-engine.js');
+const snapshotEngine = new WorkbenchEngine();
 
 function ensureSnapshotsDir() {
     if (!fs.existsSync(SNAPSHOTS_DIR)) {
@@ -295,32 +297,30 @@ function parseSnapshotData(content) {
     try {
         const clean = content.replace(/^\uFEFF/, '');
         const data = JSON.parse(clean);
+        
         let bankTotal = 0;
-        if (Array.isArray(data.bankAssets)) {
-            data.bankAssets.forEach(b => {
-                if (b.includeInTotal !== false) {
-                    bankTotal += (parseFloat(b.twdAmount) || 0);
-                }
-            });
-        }
         let stockMarketValue = 0;
-        if (Array.isArray(data.transactions)) {
-            const sharesMap = {};
-            data.transactions.forEach(t => {
-                const s = t.symbol;
-                if (!sharesMap[s]) sharesMap[s] = 0;
-                if (t.type === 'buy') sharesMap[s] += (parseInt(t.shares) || 0);
-                else if (t.type === 'sell') sharesMap[s] -= (parseInt(t.shares) || 0);
-            });
-            const prices = data.latestPrices || {};
-            for (const [s, shares] of Object.entries(sharesMap)) {
-                if (shares > 0) {
-                    const price = prices[s] || 0;
-                    stockMarketValue += (shares * price);
-                }
+        let netWorth = 0;
+
+        try {
+            const metrics = snapshotEngine.computeAssetMetrics(data, data.latestPrices || {});
+            bankTotal = Math.round(metrics.bankTotalTwd || 0);
+            stockMarketValue = Math.round(metrics.stockMarketValue || 0);
+            netWorth = bankTotal + stockMarketValue;
+        } catch {
+            // fallback: 最新日期之銀行存款
+            if (Array.isArray(data.bankAssets) && data.bankAssets.length > 0) {
+                const dates = Array.from(new Set(data.bankAssets.map(b => b.date).filter(Boolean))).sort();
+                const latestDate = dates[dates.length - 1];
+                data.bankAssets.forEach(b => {
+                    if (b.date === latestDate && b.includeInTotal !== false) {
+                        bankTotal += (parseFloat(b.twdAmount) || parseFloat(b.originalAmount) || 0);
+                    }
+                });
             }
+            netWorth = Math.round(bankTotal);
         }
-        const netWorth = bankTotal + stockMarketValue;
+
         return {
             netWorth,
             bankTotal,
