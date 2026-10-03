@@ -144,8 +144,18 @@ class PnLView {
             .reduce((sum, t) => sum + (parseFloat(t.netAmountTwd) || parseFloat(t.totalAmount) || 0), 0);
 
         if (badge) {
-            const divText = periodDividends > 0 ? ` | 💰 累計股息 +$${Math.round(periodDividends).toLocaleString()}` : '';
-            badge.textContent = `共 ${list.length} 筆平倉 | 價差獲利 ${sign}$${totalProfit.toLocaleString()}${divText} | ${winCount} 勝 ${lossCount} 負 (勝率 ${winRate}%)`;
+            const profitColor = totalProfit >= 0 ? 'var(--danger)' : 'var(--success)';
+            const divHtml = periodDividends > 0 
+                ? `<span style="opacity:0.35; margin:0 0.4rem;">｜</span><span style="display:inline-flex; align-items:center; gap:0.25rem; color:#10b981;">💰 累計股息 <strong style="font-family:var(--font-mono);">+$${Math.round(periodDividends).toLocaleString()}</strong></span>` 
+                : '';
+            badge.innerHTML = `
+                <span style="display:inline-flex; align-items:center; gap:0.25rem;">📋 共 <strong style="font-family:var(--font-mono);">${list.length}</strong> 筆平倉</span>
+                <span style="opacity:0.35; margin:0 0.4rem;">｜</span>
+                <span style="display:inline-flex; align-items:center; gap:0.25rem;">📈 價差獲利 <strong style="font-family:var(--font-mono); color:${profitColor};">${sign}$${totalProfit.toLocaleString()}</strong></span>
+                ${divHtml}
+                <span style="opacity:0.35; margin:0 0.4rem;">｜</span>
+                <span style="display:inline-flex; align-items:center; gap:0.25rem;">🎯 戰績 <strong style="font-family:var(--font-mono);">${winCount} 勝 ${lossCount} 負</strong> (勝率 <strong style="font-family:var(--font-mono); color:var(--primary);">${winRate}%</strong>)</span>
+            `;
         }
 
         // 渲染已實現損益頂部：獲利標的貢獻佔比圓餅圖與個股累計損益排行榜 (完全連動當前篩選期間)
