@@ -1192,16 +1192,6 @@ class DrawerView {
                 }
             }
 
-            // 同步寫入後端 server assets_data.json
-            try {
-                const baseUrl = (window.location.protocol === 'http:' || window.location.protocol === 'https:') ? window.location.origin : 'http://127.0.0.1:8080';
-                fetch(`${baseUrl}/api/save-bank-assets`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ bankAssets: this.data.bankAssets })
-                }).catch(() => {});
-            } catch {}
-
             this.showToast(`已儲存銀行帳戶: ${bankName}`, 'success');
         } else if (this.editingType === 'dailyRecord') {
             const date = document.getElementById('drawer_daily_date')?.value || this.editingItem.date;

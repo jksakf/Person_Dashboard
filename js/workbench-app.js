@@ -203,9 +203,6 @@ class WorkbenchApp {
         this.data.monthlySnapshots = this.data.monthlySnapshots || {};
 
         // 清洗 meta.accountList 雜質防呆 (避免舊快取殘留 [object Object])
-        if (Array.isArray(this.data.realizedPnL)) {
-            this.data.realizedPnL = this.data.realizedPnL.filter(p => p.id !== 'manual_pnl_1');
-        }
         if (this.data.meta && Array.isArray(this.data.meta.accountList)) {
             this.data.meta.accountList = this.data.meta.accountList
                 .map(a => (typeof a === 'string' ? a : (a && (a.value || a.name || ''))))
@@ -454,13 +451,6 @@ class WorkbenchApp {
         try {
             this.data.meta.lastUpdated = new Date().toISOString();
             await this.storage.set('assets_data', this.data);
-
-            try {
-                const jsonStr = JSON.stringify(this.data);
-                if (jsonStr.length < 4 * 1024 * 1024) {
-                    localStorage.setItem('assets_data', jsonStr);
-                }
-            } catch { }
 
             // 自動雙向同步至後端實體磁碟 (assets_data.json)
             await this.syncToDisk();

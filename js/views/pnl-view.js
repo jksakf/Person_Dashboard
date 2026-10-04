@@ -13,7 +13,7 @@ class PnLView {
     // ==========================================
     getRealizedPnLList() {
         const { calculatedPnL } = this.engine.computeFifoHoldings(this.data.transactions || []);
-        const manualList = (this.data.realizedPnL || []).filter(p => p.id !== 'manual_pnl_1');
+        const manualList = this.data.realizedPnL || [];
         const manualCustom = manualList.filter(m => {
             const isCovered = calculatedPnL.some(c => 
                 (c.transactionId && c.transactionId === m.transactionId) || 

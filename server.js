@@ -4,7 +4,7 @@
  *   1. 本地靜態檔案服務 (workbench.html, index.html 等)
  *   2. 台灣證交所 (TWSE) 即時行情 API 轉發 (/api/stock-price/realtime)
  *   3. 台灣證券交易所/Yahoo 歷史月末收盤價查詢 (/api/stock-price/historical)
- *   4. 月度資產快照持久化儲存 (/api/save-snapshots)
+ *   4. 全量原子化安全儲存 (/api/save-all-data)
  * 編碼標準: UTF-8 with BOM
  */
 
@@ -12,7 +12,6 @@ const http = require('http');
 const https = require('https');
 const fs = require('fs');
 const path = require('path');
-const url = require('url');
 
 const PORT = process.env.PORT || 8080;
 const ROOT_DIR = __dirname;
@@ -185,59 +184,7 @@ async function fetchHistoricalMonthClose(symbol, yearMonth) {
     return null;
 }
 
-// 3. 儲存月資產快照至 assets_data.json
-function saveMonthlySnapshots(snapshots) {
-    if (!fs.existsSync(ASSETS_DATA_FILE)) {
-        throw new Error('assets_data.json 不存在');
-    }
-
-    let fileContent = fs.readFileSync(ASSETS_DATA_FILE);
-    if (fileContent[0] === 0xEF && fileContent[1] === 0xBB && fileContent[2] === 0xBF) {
-        fileContent = fileContent.slice(3);
-    }
-
-    const data = JSON.parse(fileContent.toString('utf8'));
-    if (!data.monthlySnapshots) {
-        data.monthlySnapshots = {};
-    }
-
-    Object.assign(data.monthlySnapshots, snapshots);
-    data.meta = data.meta || {};
-    data.meta.lastSnapshotUpdate = new Date().toISOString();
-
-    const jsonStr = JSON.stringify(data, null, 2);
-    const bom = Buffer.from([0xEF, 0xBB, 0xBF]);
-    const finalBuffer = Buffer.concat([bom, Buffer.from(jsonStr, 'utf8')]);
-
-    fs.writeFileSync(ASSETS_DATA_FILE, finalBuffer);
-    return Object.keys(snapshots).length;
-}
-
-// 4. 儲存銀行帳戶清單至 assets_data.json
-function saveBankAssets(bankAssets) {
-    if (!fs.existsSync(ASSETS_DATA_FILE)) {
-        throw new Error('assets_data.json 不存在');
-    }
-
-    let fileContent = fs.readFileSync(ASSETS_DATA_FILE);
-    if (fileContent[0] === 0xEF && fileContent[1] === 0xBB && fileContent[2] === 0xBF) {
-        fileContent = fileContent.slice(3);
-    }
-
-    const data = JSON.parse(fileContent.toString('utf8'));
-    data.bankAssets = bankAssets;
-    data.meta = data.meta || {};
-    data.meta.lastUpdated = new Date().toISOString();
-
-    const jsonStr = JSON.stringify(data, null, 2);
-    const bom = Buffer.from([0xEF, 0xBB, 0xBF]);
-    const finalBuffer = Buffer.concat([bom, Buffer.from(jsonStr, 'utf8')]);
-
-    fs.writeFileSync(ASSETS_DATA_FILE, finalBuffer);
-    return bankAssets.length;
-}
-
-// 5. 全量原子化儲存 assets_data.json (含安全備份與 UTF-8 BOM)
+// 3. 全量原子化儲存 assets_data.json (含安全備份與 UTF-8 BOM)
 const ASSETS_DATA_BACKUP_FILE = path.join(ROOT_DIR, 'assets_data.backup.json');
 const ASSETS_DATA_TMP_FILE = path.join(ROOT_DIR, 'assets_data.json.tmp');
 
@@ -514,8 +461,9 @@ if (require.main === module) {
 
 // 建立 HTTP 伺服器
 const server = http.createServer(async (req, res) => {
-    const parsedUrl = url.parse(req.url, true);
-    const pathname = decodeURIComponent(parsedUrl.pathname);
+    const requestUrl = new URL(req.url, `http://${req.headers.host || '127.0.0.1'}`);
+    const pathname = decodeURIComponent(requestUrl.pathname);
+    const query = Object.fromEntries(requestUrl.searchParams.entries());
 
     // 處理 API 端點
     if (pathname.startsWith('/api/')) {
@@ -541,7 +489,7 @@ const server = http.createServer(async (req, res) => {
 
             // API 1: GET /api/stock-price/realtime?symbols=2330,2454
             if (pathname === '/api/stock-price/realtime' && req.method === 'GET') {
-                const syms = (parsedUrl.query.symbols || '').split(',').map(s => s.trim()).filter(Boolean);
+                const syms = (query.symbols || '').split(',').map(s => s.trim()).filter(Boolean);
                 const prices = await fetchRealtimePrices(syms);
                 res.writeHead(200);
                 res.end(JSON.stringify({ success: true, data: prices, count: Object.keys(prices).length, timestamp: new Date().toISOString() }));
@@ -550,8 +498,8 @@ const server = http.createServer(async (req, res) => {
 
             // API 2: GET /api/stock-price/historical?symbol=2330&month=2024-03
             if (pathname === '/api/stock-price/historical' && req.method === 'GET') {
-                const sym = (parsedUrl.query.symbol || '').trim();
-                const m = (parsedUrl.query.month || '').trim();
+                const sym = (query.symbol || '').trim();
+                const m = (query.month || '').trim();
                 if (!sym || !m) {
                     res.writeHead(400);
                     res.end(JSON.stringify({ success: false, error: '缺少 symbol 或 month 參數' }));
@@ -569,45 +517,7 @@ const server = http.createServer(async (req, res) => {
                 return;
             }
 
-            // API 3: POST /api/save-snapshots
-            if (pathname === '/api/save-snapshots' && req.method === 'POST') {
-                let body = '';
-                req.on('data', chunk => body += chunk);
-                req.on('end', () => {
-                    try {
-                        const parsed = JSON.parse(body);
-                        const snapshots = parsed.snapshots || parsed;
-                        const savedCount = saveMonthlySnapshots(snapshots);
-                        res.writeHead(200);
-                        res.end(JSON.stringify({ success: true, savedCount: savedCount, message: `成功儲存 ${savedCount} 個月份資產快照` }));
-                    } catch (err) {
-                        res.writeHead(500);
-                        res.end(JSON.stringify({ success: false, error: err.message }));
-                    }
-                });
-                return;
-            }
-
-            // API 4: POST /api/save-bank-assets
-            if (pathname === '/api/save-bank-assets' && req.method === 'POST') {
-                let body = '';
-                req.on('data', chunk => body += chunk);
-                req.on('end', () => {
-                    try {
-                        const parsed = JSON.parse(body);
-                        const bankAssets = parsed.bankAssets || parsed;
-                        const savedCount = saveBankAssets(bankAssets);
-                        res.writeHead(200);
-                        res.end(JSON.stringify({ success: true, count: savedCount, message: `成功同步 ${savedCount} 筆銀行帳戶至 assets_data.json` }));
-                    } catch (err) {
-                        res.writeHead(500);
-                        res.end(JSON.stringify({ success: false, error: err.message }));
-                    }
-                });
-                return;
-            }
-
-            // API 5: POST /api/save-all-data
+            // API 3: POST /api/save-all-data
             if (pathname === '/api/save-all-data' && req.method === 'POST') {
                 let body = '';
                 req.on('data', chunk => body += chunk);
@@ -642,10 +552,10 @@ const server = http.createServer(async (req, res) => {
                 return;
             }
 
-            // API 7: GET /api/snapshots/detail?file=xxx
+            // API 5: GET /api/snapshots/detail?file=xxx
             if (pathname === '/api/snapshots/detail' && req.method === 'GET') {
                 try {
-                    const filename = parsedUrl.query.file;
+                    const filename = query.file;
                     if (!filename) throw new Error('缺少 file 參數');
                     const safeName = path.basename(filename);
                     const targetPath = path.join(SNAPSHOTS_DIR, safeName);

@@ -3637,7 +3637,7 @@
       "stockFeeRate": 0.001425,
       "stockTaxRate": 0.003
     },
-    "lastUpdated": "2026-10-03T14:56:38.571Z",
+    "lastUpdated": "2026-10-03T15:28:59.427Z",
     "version": "1.2.1",
     "accountList": [
       "富邦",
@@ -3728,6 +3728,11 @@
       },
       {
         "market": "台股",
+        "name": "正文",
+        "symbol": "4906"
+      },
+      {
+        "market": "台股",
         "name": "聯鈞",
         "symbol": "3450"
       },
@@ -3753,6 +3758,21 @@
       },
       {
         "market": "台股",
+        "name": "國巨",
+        "symbol": "2327"
+      },
+      {
+        "market": "台股",
+        "name": "環宇-KY",
+        "symbol": "4991"
+      },
+      {
+        "market": "台股",
+        "name": "立隆電",
+        "symbol": "2472"
+      },
+      {
+        "market": "台股",
         "name": "台達電",
         "symbol": "2308"
       },
@@ -3764,7 +3784,7 @@
     ],
     "lastSnapshotUpdate": "2026-09-27T13:14:01.067Z",
     "monthlyBudget": 28000,
-    "defaultSettlementBank": "富邦"
+    "defaultSettlementBank": "國泰證券交割戶"
   },
   "realizedPnL": [
     {

@@ -732,18 +732,6 @@ class OverviewView {
 
         await this.saveData();
 
-        // 同步寫入後端 server assets_data.json
-        try {
-            const baseUrl = this.getApiBaseUrl();
-            await fetch(`${baseUrl}/api/save-snapshots`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ snapshots: { [month]: this.data.monthlySnapshots[month] } })
-            });
-        } catch (e) {
-            console.warn('同步後端 save-snapshots 失敗 (已在本地保存):', e);
-        }
-
         this.closeSettlementEditModal();
         this.renderMonthlyLedger();
         this.renderCharts();
@@ -761,15 +749,6 @@ class OverviewView {
         }
 
         await this.saveData();
-
-        try {
-            const baseUrl = this.getApiBaseUrl();
-            await fetch(`${baseUrl}/api/save-snapshots`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ snapshots: this.data.monthlySnapshots })
-            });
-        } catch (e) {}
 
         this.closeSettlementEditModal();
         this.renderMonthlyLedger();
