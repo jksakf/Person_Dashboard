@@ -187,6 +187,8 @@ async function fetchHistoricalMonthClose(symbol, yearMonth) {
 // 3. 全量原子化儲存 assets_data.json (含安全備份與 UTF-8 BOM)
 const ASSETS_DATA_BACKUP_FILE = path.join(ROOT_DIR, 'assets_data.backup.json');
 const ASSETS_DATA_TMP_FILE = path.join(ROOT_DIR, 'assets_data.json.tmp');
+const CloudSyncService = require('./js/core/cloud-sync-service.js');
+const cloudSyncService = new CloudSyncService(ROOT_DIR);
 
 function saveAllData(newData) {
     if (!newData || typeof newData !== 'object') {
@@ -219,6 +221,11 @@ function saveAllData(newData) {
     // 4. 原子化寫入：先寫入 .tmp 再 rename 覆蓋
     fs.writeFileSync(ASSETS_DATA_TMP_FILE, finalBuffer);
     fs.renameSync(ASSETS_DATA_TMP_FILE, ASSETS_DATA_FILE);
+
+    // 5. 自動觸發防抖背景雲端手機推送 (本機有任何異動，背景全自動發布至手機)
+    if (typeof cloudSyncService !== 'undefined') {
+        cloudSyncService.triggerDebouncedAutoPush(1500);
+    }
 
     return {
         transactionsCount: newData.transactions.length,
@@ -606,6 +613,50 @@ const server = http.createServer(async (req, res) => {
                         res.end(JSON.stringify({ success: false, error: err.message }));
                     }
                 });
+                return;
+            }
+
+            // API 10: GET /api/cloud-sync/config
+            if (pathname === '/api/cloud-sync/config' && req.method === 'GET') {
+                try {
+                    const cfg = cloudSyncService.getConfig();
+                    res.writeHead(200);
+                    res.end(JSON.stringify({ success: true, config: cfg }));
+                } catch (err) {
+                    res.writeHead(500);
+                    res.end(JSON.stringify({ success: false, error: err.message }));
+                }
+                return;
+            }
+
+            // API 11: POST /api/cloud-sync/config
+            if (pathname === '/api/cloud-sync/config' && req.method === 'POST') {
+                let body = '';
+                req.on('data', chunk => body += chunk);
+                req.on('end', () => {
+                    try {
+                        const payload = JSON.parse(body || '{}');
+                        const updated = cloudSyncService.saveConfig(payload);
+                        res.writeHead(200);
+                        res.end(JSON.stringify({ success: true, config: updated }));
+                    } catch (err) {
+                        res.writeHead(500);
+                        res.end(JSON.stringify({ success: false, error: err.message }));
+                    }
+                });
+                return;
+            }
+
+            // API 12: POST /api/cloud-sync/execute
+            if (pathname === '/api/cloud-sync/execute' && req.method === 'POST') {
+                try {
+                    const syncResult = await cloudSyncService.executeSync(saveAllData);
+                    res.writeHead(200);
+                    res.end(JSON.stringify(syncResult));
+                } catch (err) {
+                    res.writeHead(500);
+                    res.end(JSON.stringify({ success: false, error: err.message }));
+                }
                 return;
             }
 

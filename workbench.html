@@ -46,6 +46,13 @@
                     <span class="sync-text">🟢 已同步磁碟</span>
                 </div>
 
+                <!-- 手機雲端雙向同步按鈕 -->
+                <button type="button" class="wb-btn sm outline" id="cloudSyncBtn"
+                    onclick="app.openCloudSyncModal()" title="手機端 Google Apps Script 雙向同調"
+                    style="border-color: rgba(56, 189, 248, 0.4); color: #38bdf8;">
+                    ☁️ 手機同步
+                </button>
+
                 <!-- 系統工具下拉選單 (收納 備份JSON / 匯入JSON / 常用清單) -->
                 <div class="wb-dropdown-wrapper" id="systemToolsDropdown">
                     <button type="button" class="wb-btn sm outline dropdown-trigger"
@@ -1271,6 +1278,56 @@
                     <button type="button" class="wb-btn sm" onclick="app.closeSettlementEditModal()">取消</button>
                     <button type="button" class="wb-btn sm primary" onclick="app.saveSettlementEdit()">💾
                         儲存並更新圖表</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 手機雲端雙向同步 Modal (CloudSyncModal) -->
+    <div class="wb-modal-backdrop" id="modalCloudSync">
+        <div class="wb-modal" style="max-width: 520px;">
+            <div class="wb-modal-header">
+                <h3>☁️ 手機雲端雙向同調設定</h3>
+                <button class="wb-modal-close" onclick="app.closeCloudSyncModal()">&times;</button>
+            </div>
+            <div class="wb-modal-body">
+                <div style="font-size:0.85rem; color:var(--text-muted); margin-bottom:1rem; line-height:1.5;">
+                    將手機端透過 Google Apps Script 發布的專屬 Web App 網址連接至本機工作台。可隨時拉取手機隨手記帳，並推送最新資產計算結果至手機端。
+                </div>
+
+                <div class="wb-form-group">
+                    <label class="wb-label">Google Apps Script Web App 網址 (URL)</label>
+                    <input type="url" id="syncGasUrlInput" class="wb-input" placeholder="https://script.google.com/macros/s/.../exec">
+                    <div style="font-size:0.75rem; color:var(--text-muted); margin-top:0.25rem;">
+                        請參閱 <a href="mobile/DEPLOY.md" target="_blank" style="color:var(--primary);">mobile/DEPLOY.md</a> 部署教學
+                    </div>
+                </div>
+
+                <div class="wb-form-group">
+                    <label class="wb-label">安全同步 Token (預設: money_sync_secret_token)</label>
+                    <input type="text" id="syncTokenInput" class="wb-input" placeholder="money_sync_secret_token">
+                </div>
+
+                <div class="wb-form-group" style="display:flex; justify-content:space-between; align-items:center; background:rgba(255,255,255,0.03); padding:0.6rem 0.8rem; border-radius:8px;">
+                    <span style="font-size:0.85rem;">工作台啟動時自動同調</span>
+                    <label style="display:flex; align-items:center; cursor:pointer;">
+                        <input type="checkbox" id="syncAutoStartCheckbox" style="transform:scale(1.2);">
+                    </label>
+                </div>
+
+                <div id="syncStatusResultBox" style="margin-top:1rem; padding:0.75rem; border-radius:8px; background:rgba(0,0,0,0.2); font-size:0.8rem; color:var(--text-muted);">
+                    上次同步狀態：<span id="syncLastStatusText">尚無紀錄</span>
+                </div>
+            </div>
+            <div class="wb-modal-footer" style="display:flex; justify-content:space-between; align-items:center;">
+                <a href="mobile/preview.html" target="_blank" class="wb-btn sm" style="text-decoration:none;">
+                    📱 預覽手機戰情版
+                </a>
+                <div style="display:flex; gap:0.5rem;">
+                    <button type="button" class="wb-btn sm" onclick="app.saveCloudSyncConfigOnly()">儲存設定</button>
+                    <button type="button" class="wb-btn sm primary" id="btnExecuteSync" onclick="app.executeCloudSyncNow()">
+                        🚀 立即雙向同步
+                    </button>
                 </div>
             </div>
         </div>

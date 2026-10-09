@@ -97,6 +97,7 @@ class WorkbenchApp {
         this.updateInitialSyncStatus();
         this.startHeartbeat();
         this.checkDailySnapshot();
+        this.checkAutoCloudSync();
         this.switchView('overview');
         this.showToast('個人資產工作台 PRO v2.0 就緒', 'success');
     }
@@ -866,6 +867,119 @@ class WorkbenchApp {
         const filename = this.selectedSnapshotFile || `snapshot_export_${new Date().toISOString().slice(0, 10)}.json`;
         DataConverter.downloadBlob(blob, filename);
         this.showToast(`已下載快照: ${filename}`, 'success');
+    }
+
+    // ==========================================
+    // 雲端手機雙向同步功能 (Cloud Mobile Sync)
+    // ==========================================
+    async openCloudSyncModal() {
+        const modal = document.getElementById('modalCloudSync');
+        if (modal) modal.classList.add('active');
+        await this.loadCloudSyncConfig();
+    }
+
+    closeCloudSyncModal() {
+        const modal = document.getElementById('modalCloudSync');
+        if (modal) modal.classList.remove('active');
+    }
+
+    async loadCloudSyncConfig() {
+        try {
+            const res = await fetch(`${this.getApiBaseUrl()}/api/cloud-sync/config`);
+            const json = await res.json();
+            if (json.success && json.config) {
+                const cfg = json.config;
+                const urlInput = document.getElementById('syncGasUrlInput');
+                const tokenInput = document.getElementById('syncTokenInput');
+                const autoCheck = document.getElementById('syncAutoStartCheckbox');
+                const statusText = document.getElementById('syncLastStatusText');
+
+                if (urlInput) urlInput.value = cfg.gasUrl || '';
+                if (tokenInput) tokenInput.value = cfg.syncToken || 'money_sync_secret_token';
+                if (autoCheck) autoCheck.checked = !!cfg.autoSyncOnStart;
+                if (statusText) statusText.textContent = `${cfg.lastSyncStatus || '未同步'} (${cfg.lastSyncTime || '無時間紀錄'})`;
+            }
+        } catch (e) {
+            console.warn('[CloudSync] 載入同步設定失敗:', e);
+        }
+    }
+
+    async saveCloudSyncConfigOnly() {
+        const gasUrl = (document.getElementById('syncGasUrlInput')?.value || '').trim();
+        const syncToken = (document.getElementById('syncTokenInput')?.value || '').trim();
+        const autoSyncOnStart = !!document.getElementById('syncAutoStartCheckbox')?.checked;
+
+        try {
+            const res = await fetch(`${this.getApiBaseUrl()}/api/cloud-sync/config`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ gasUrl, syncToken, autoSyncOnStart })
+            });
+            const json = await res.json();
+            if (json.success) {
+                this.showToast('✅ 雲端同步設定已儲存', 'success');
+            } else {
+                throw new Error(json.error || '儲存失敗');
+            }
+        } catch (e) {
+            this.showToast('儲存失敗: ' + e.message, 'danger');
+        }
+    }
+
+    async executeCloudSyncNow() {
+        await this.saveCloudSyncConfigOnly();
+        const btn = document.getElementById('btnExecuteSync');
+        if (btn) {
+            btn.disabled = true;
+            btn.textContent = '⏳ 同步中...';
+        }
+
+        try {
+            const res = await fetch(`${this.getApiBaseUrl()}/api/cloud-sync/execute`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' }
+            });
+            const json = await res.json();
+            if (!json.success) {
+                throw new Error(json.error || json.message || '同調失敗');
+            }
+
+            const msg = `🚀 同調成功！已從手機拉取 ${json.pulledCount} 筆新記帳，最新資產鏡像已推回雲端。`;
+            this.showToast(msg, 'success');
+            await this.loadCloudSyncConfig();
+
+            if (json.pulledCount > 0) {
+                await this.loadData();
+                this.switchView(this.currentView || 'overview');
+            }
+        } catch (e) {
+            this.showToast('同調失敗: ' + e.message, 'danger');
+            await this.loadCloudSyncConfig();
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.textContent = '🚀 立即雙向同步';
+            }
+        }
+    }
+
+    async checkAutoCloudSync() {
+        try {
+            const res = await fetch(`${this.getApiBaseUrl()}/api/cloud-sync/config`);
+            const json = await res.json();
+            if (json.success && json.config && json.config.autoSyncOnStart && json.config.gasUrl) {
+                console.log('[CloudSync] 偵測到啟動自動同步...');
+                fetch(`${this.getApiBaseUrl()}/api/cloud-sync/execute`, { method: 'POST' })
+                    .then(r => r.json())
+                    .then(result => {
+                        if (result.success && result.pulledCount > 0) {
+                            this.showToast(`☁️ 自動同調：已自手機拉取 ${result.pulledCount} 筆新記帳`, 'info');
+                            this.loadData().then(() => this.switchView(this.currentView || 'overview'));
+                        }
+                    })
+                    .catch(() => {});
+            }
+        } catch (e) {}
     }
 
     // ==========================================
