@@ -56,12 +56,12 @@ function doPost(e) {
     }
 
     if (action === 'desktop_sync') {
-      // 1. 取得所有未同步的記帳紀錄
-      var pendingRecords = getPendingLedgerRecords();
+      // 1. 取得記帳紀錄 (支援 forceAll 全量歷史補拉或僅未同步紀錄)
+      var records = payload.forceAll ? getAllLedgerRecords(200) : getPendingLedgerRecords();
 
-      // 2. 將未同步紀錄標記為已同步 (synced = true)
-      if (pendingRecords.length > 0) {
-        markLedgerRecordsAsSynced(pendingRecords.map(function(r) { return r.id; }));
+      // 2. 若有傳入先前已落盤之確認清單 (ackIds)，先進行標記
+      if (Array.isArray(payload.ackIds) && payload.ackIds.length > 0) {
+        markLedgerRecordsAsSynced(payload.ackIds);
       }
 
       // 3. 若電腦有提供最新資產鏡像數據，更新鏡像區
@@ -71,9 +71,24 @@ function doPost(e) {
 
       return createJsonResponse({
         success: true,
-        message: '雙向同步完成',
-        syncedRecords: pendingRecords,
-        syncedCount: pendingRecords.length,
+        message: '拉取完成 (待地端落盤後 ACK)',
+        syncedRecords: records,
+        syncedCount: records.length,
+        serverTime: new Date().toISOString()
+      });
+    }
+
+    if (action === 'desktop_ack') {
+      // 兩階段確認：地端確認已原子化落盤，通知 GAS 標記 synced = true
+      var ackIds = Array.isArray(payload.ackIds) ? payload.ackIds : [];
+      if (ackIds.length > 0) {
+        markLedgerRecordsAsSynced(ackIds);
+      }
+
+      return createJsonResponse({
+        success: true,
+        message: '已成功確認同調 ' + ackIds.length + ' 筆記帳',
+        ackedCount: ackIds.length,
         serverTime: new Date().toISOString()
       });
     }
@@ -291,6 +306,21 @@ function saveMirrorDataToSheet(mirrorObj) {
 }
 
 /**
+ * 格式化試算表中的日期欄位為 yyyy/MM/dd
+ */
+function formatRowDate(val) {
+  if (!val) return Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy/MM/dd');
+  if (val instanceof Date) {
+    return Utilities.formatDate(val, 'Asia/Taipei', 'yyyy/MM/dd');
+  }
+  var parsed = new Date(val);
+  if (!isNaN(parsed.getTime())) {
+    return Utilities.formatDate(parsed, 'Asia/Taipei', 'yyyy/MM/dd');
+  }
+  return String(val).replace(/-/g, '/').split('T')[0];
+}
+
+/**
  * 取得未同步至電腦的記帳
  */
 function getPendingLedgerRecords() {
@@ -308,7 +338,7 @@ function getPendingLedgerRecords() {
     if (!isSynced && row[0]) {
       pending.push({
         id: String(row[0]),
-        date: String(row[1]),
+        date: formatRowDate(row[1]),
         type: String(row[2]),
         category: String(row[3]),
         amount: Number(row[4]) || 0,
@@ -321,6 +351,40 @@ function getPendingLedgerRecords() {
     }
   }
   return pending;
+}
+
+/**
+ * 取得所有記帳紀錄 (支援全量歷史補拉)
+ */
+function getAllLedgerRecords(limit) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(SHEET_INBOX);
+  if (!sheet) return [];
+
+  var rows = sheet.getDataRange().getValues();
+  if (rows.length <= 1) return [];
+
+  var all = [];
+  var start = limit ? Math.max(1, rows.length - limit) : 1;
+  for (var i = start; i < rows.length; i++) {
+    var row = rows[i];
+    if (row[0]) {
+      all.push({
+        id: String(row[0]),
+        date: formatRowDate(row[1]),
+        type: String(row[2]),
+        category: String(row[3]),
+        amount: Number(row[4]) || 0,
+        account: String(row[5]),
+        toAccount: String(row[6] || ''),
+        note: String(row[7] || ''),
+        createdAt: String(row[8] || ''),
+        synced: row[9] === true || String(row[9]).toLowerCase() === 'true',
+        rowIndex: i + 1
+      });
+    }
+  }
+  return all;
 }
 
 /**
@@ -362,7 +426,7 @@ function getRecentInboxRecords(limit) {
     var row = rows[i];
     records.push({
       id: String(row[0]),
-      date: String(row[1]),
+      date: formatRowDate(row[1]),
       type: String(row[2]),
       category: String(row[3]),
       amount: Number(row[4]) || 0,

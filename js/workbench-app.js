@@ -98,6 +98,7 @@ class WorkbenchApp {
         this.startHeartbeat();
         this.checkDailySnapshot();
         this.checkAutoCloudSync();
+        this.startCloudSyncPolling();
         this.switchView('overview');
         this.showToast('個人資產工作台 PRO v2.0 就緒', 'success');
     }
@@ -179,21 +180,14 @@ class WorkbenchApp {
             }
 
             if (serverData && ((serverData.transactions && serverData.transactions.length > 0) || (serverData.bankAssets && serverData.bankAssets.length > 0))) {
-                if (cached && ((cached.transactions && cached.transactions.length > 0) || (cached.bankAssets && cached.bankAssets.length > 0))) {
-                    this.data = cached;
-                    // 自動同步伺服器端已校準完成之最新 monthlySnapshots 快照
-                    if (serverData.monthlySnapshots) {
-                        this.data.monthlySnapshots = serverData.monthlySnapshots;
-                    }
-                    if (serverData.meta) {
-                        this.data.meta = { ...(this.data.meta || {}), ...serverData.meta };
-                    }
-                } else {
-                    // 若本地快取無資料或為空陣列，則以伺服器端完整資料為主
-                    this.data = serverData;
-                    await this.saveData();
+                // 伺服器端資料庫 (assets_data.json) 存在且有效，以伺服器為單一真理來源
+                this.data = serverData;
+                // 同步刷新瀏覽器本機快取
+                if (this.storage) {
+                    await this.storage.set('assets_data', serverData);
                 }
             } else if (cached && ((cached.transactions && cached.transactions.length > 0) || (cached.bankAssets && cached.bankAssets.length > 0))) {
+                // 僅在無伺服器 (如 file:/// 模式或連線失敗) 時使用瀏覽器本機快取
                 this.data = cached;
             }
         } catch (e) {
@@ -946,12 +940,9 @@ class WorkbenchApp {
 
             const msg = `🚀 同調成功！已從手機拉取 ${json.pulledCount} 筆新記帳，最新資產鏡像已推回雲端。`;
             this.showToast(msg, 'success');
-            await this.loadCloudSyncConfig();
-
-            if (json.pulledCount > 0) {
-                await this.loadData();
-                this.switchView(this.currentView || 'overview');
-            }
+            // 無論拉取多少筆，同步完成後立即刷新本機資料庫與當前視圖
+            await this.loadData();
+            this.switchView(this.currentView || 'overview');
         } catch (e) {
             this.showToast('同調失敗: ' + e.message, 'danger');
             await this.loadCloudSyncConfig();
@@ -969,17 +960,96 @@ class WorkbenchApp {
             const json = await res.json();
             if (json.success && json.config && json.config.autoSyncOnStart && json.config.gasUrl) {
                 console.log('[CloudSync] 偵測到啟動自動同步...');
-                fetch(`${this.getApiBaseUrl()}/api/cloud-sync/execute`, { method: 'POST' })
-                    .then(r => r.json())
-                    .then(result => {
-                        if (result.success && result.pulledCount > 0) {
-                            this.showToast(`☁️ 自動同調：已自手機拉取 ${result.pulledCount} 筆新記帳`, 'info');
-                            this.loadData().then(() => this.switchView(this.currentView || 'overview'));
-                        }
-                    })
-                    .catch(() => {});
+                const syncRes = await fetch(`${this.getApiBaseUrl()}/api/cloud-sync/execute`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({})
+                });
+                const result = await syncRes.json();
+                if (result.success && result.pulledCount > 0) {
+                    this.showToast(`☁️ 自動同調：已自手機拉取 ${result.pulledCount} 筆新記帳`, 'info');
+                    await this.loadData();
+                    this.switchView(this.currentView || 'overview');
+                }
             }
-        } catch (e) {}
+        } catch (e) {
+            console.warn('[CloudSync] 啟動自動同調失敗:', e);
+        }
+    }
+
+    startCloudSyncPolling(intervalSeconds = 180) {
+        if (this.cloudSyncTimer) clearInterval(this.cloudSyncTimer);
+
+        // 每 3 分鐘背景輪詢一次
+        this.cloudSyncTimer = setInterval(async () => {
+            try {
+                const configRes = await fetch(`${this.getApiBaseUrl()}/api/cloud-sync/config`);
+                const configJson = await configRes.json();
+                if (configJson.success && configJson.config && configJson.config.gasUrl) {
+                    const r = await fetch(`${this.getApiBaseUrl()}/api/cloud-sync/execute`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({})
+                    });
+                    const res = await r.json();
+                    if (res.success && res.pulledCount > 0) {
+                        this.showToast(`☁️ 背景同調：已自動同步手機 ${res.pulledCount} 筆新記帳`, 'info');
+                        await this.loadData();
+                        this.switchView(this.currentView || 'overview');
+                    }
+                }
+            } catch (err) {}
+        }, intervalSeconds * 1000);
+
+        // 喚醒補償：當休眠喚醒或切回工作台視窗時主動檢查
+        if (!this.hasBoundVisibilitySync) {
+            this.hasBoundVisibilitySync = true;
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'visible') {
+                    this.checkAutoCloudSync();
+                }
+            });
+        }
+    }
+
+    async executeForceCloudSync() {
+        await this.saveCloudSyncConfigOnly();
+        const btn = document.getElementById('btnForceSync');
+        if (btn) {
+            btn.disabled = true;
+            btn.textContent = '⏳ 正在全量補拉歷史...';
+        }
+
+        try {
+            const res = await fetch(`${this.getApiBaseUrl()}/api/cloud-sync/execute`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ forceAll: true })
+            });
+            const json = await res.json();
+            if (!json.success) {
+                throw new Error(json.error || json.message || '補拉失敗');
+            }
+
+            const count = json.pulledCount || 0;
+            const msg = count > 0 
+                ? `🎉 歷史補拉完成！已成功為您找回 ${count} 筆手機遺漏帳目。`
+                : `✨ 檢查完成：雲端與電腦端帳目一致，無任何遺漏紀錄。`;
+            this.showToast(msg, count > 0 ? 'success' : 'info');
+            await this.loadCloudSyncConfig();
+
+            // 無論補拉多少筆，點擊後一律刷新記憶體與視圖
+            await this.loadData();
+            this.switchView(this.currentView || 'overview');
+        } catch (e) {
+            this.showToast('補拉失敗: ' + e.message, 'danger');
+            await this.loadCloudSyncConfig();
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.textContent = '🔄 補拉歷史全部暫存';
+            }
+        }
     }
 
     // ==========================================

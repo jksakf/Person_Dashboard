@@ -1318,6 +1318,16 @@
                 <div id="syncStatusResultBox" style="margin-top:1rem; padding:0.75rem; border-radius:8px; background:rgba(0,0,0,0.2); font-size:0.8rem; color:var(--text-muted);">
                     上次同步狀態：<span id="syncLastStatusText">尚無紀錄</span>
                 </div>
+
+                <div style="margin-top:0.75rem; display:flex; justify-content:space-between; align-items:center; background:rgba(255,255,255,0.02); padding:0.6rem 0.8rem; border-radius:8px; border:1px dashed rgba(255,255,255,0.15);">
+                    <div style="font-size:0.8rem; color:var(--text-muted);">
+                        <span>若手機已記帳但電腦遺漏：</span>
+                    </div>
+                    <button type="button" class="wb-btn sm" id="btnForceSync" onclick="app.executeForceCloudSync()"
+                        style="color:#eab308; border-color:rgba(234,179,8,0.4);" title="向雲端索取所有暫存記錄，自動補入電腦缺漏之帳目">
+                        🔄 補拉歷史全部暫存
+                    </button>
+                </div>
             </div>
             <div class="wb-modal-footer" style="display:flex; justify-content:space-between; align-items:center;">
                 <a href="mobile/preview.html" target="_blank" class="wb-btn sm" style="text-decoration:none;">
@@ -1356,7 +1366,7 @@
     <script src="js/views/daily-ledger-view.js?v=20261002_v2"></script>
 
     <!-- 主調度控制器 -->
-    <script src="js/workbench-app.js?v=20261001_v2"></script>
+    <script src="js/workbench-app.js?v=20261011_v3"></script>
 </body>
 
 </html>

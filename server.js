@@ -234,6 +234,9 @@ function saveAllData(newData) {
     };
 }
 
+// 確保 cloudSyncService 具備安全落盤回呼
+cloudSyncService.setSaveAllDataFn(saveAllData);
+
 // ==========================================
 // 6. 全域資料庫歷史快照與時光機引擎 (Time Machine Snapshot Engine)
 // ==========================================
@@ -649,14 +652,19 @@ const server = http.createServer(async (req, res) => {
 
             // API 12: POST /api/cloud-sync/execute
             if (pathname === '/api/cloud-sync/execute' && req.method === 'POST') {
-                try {
-                    const syncResult = await cloudSyncService.executeSync(saveAllData);
-                    res.writeHead(200);
-                    res.end(JSON.stringify(syncResult));
-                } catch (err) {
-                    res.writeHead(500);
-                    res.end(JSON.stringify({ success: false, error: err.message }));
-                }
+                let body = '';
+                req.on('data', chunk => body += chunk);
+                req.on('end', async () => {
+                    try {
+                        const payload = JSON.parse(body || '{}');
+                        const syncResult = await cloudSyncService.executeSync(saveAllData, payload);
+                        res.writeHead(200);
+                        res.end(JSON.stringify(syncResult));
+                    } catch (err) {
+                        res.writeHead(500);
+                        res.end(JSON.stringify({ success: false, error: err.message }));
+                    }
+                });
                 return;
             }
 

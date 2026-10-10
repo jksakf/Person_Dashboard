@@ -50,4 +50,71 @@ const finalCfg = syncService.getConfig();
 delete finalCfg.testKey;
 syncService.saveConfig(finalCfg);
 
-console.log('🎉 所有雲端手機同步單元測試均順利通過！');
+// 3. 測試 saveAllData 回呼注入與背景推送安全防呆
+console.log('▶ [測試 3] saveAllDataFn 依賴注入與安全回呼');
+let injectedCalled = false;
+const mockSave = (d) => { injectedCalled = true; };
+const testService = new CloudSyncService(rootDir, mockSave);
+assert.strictEqual(typeof testService.saveAllDataFn, 'function', '建構時應正確注入 saveAllDataFn');
+testService.setSaveAllDataFn(mockSave);
+assert.strictEqual(typeof testService.saveAllDataFn, 'function', 'setSaveAllDataFn 應正確更新回呼');
+console.log('  ✅ saveAllData 依賴注入與防呆機制驗證通過！\n');
+
+// 4. 測試兩階段 ACK 協議與冪等性歷史補拉
+console.log('▶ [測試 4] 兩階段 ACK 協議與冪等歷史去重');
+const mockPostLogs = [];
+testService.httpsPostFollowRedirect = async (url, payload) => {
+    mockPostLogs.push(payload);
+    if (payload.action === 'desktop_sync') {
+        return {
+            statusCode: 200,
+            data: {
+                success: true,
+                syncedRecords: [
+                    { id: 'rec_mock_001', date: '2026/10/11', type: 'expense', category: '🍜 飲食', amount: 150, account: '現金', toAccount: '', note: '測試午餐' },
+                    { id: 'rec_mock_002', date: '2026/10/11', type: 'income', category: '💼 薪資', amount: 50000, account: '現金', toAccount: '', note: '測試獎金' }
+                ]
+            }
+        };
+    }
+    if (payload.action === 'desktop_ack') {
+        return {
+            statusCode: 200,
+            data: { success: true, ackedCount: payload.ackIds.length }
+        };
+    }
+    return { statusCode: 200, data: { success: true } };
+};
+
+(async () => {
+    const mockTempFile = path.join(__dirname, 'mock_assets_test.json');
+    try {
+        // 建立隔離的測試資料庫快照
+        fs.writeFileSync(mockTempFile, fs.readFileSync(assetsDataFile));
+        testService.assetsDataFile = mockTempFile;
+
+        const testSaveFn = (d) => {
+            const jsonStr = JSON.stringify(d, null, 2);
+            fs.writeFileSync(mockTempFile, Buffer.concat([Buffer.from([0xEF, 0xBB, 0xBF]), Buffer.from(jsonStr, 'utf8')]));
+        };
+        
+        // 第一次同調 (應成功寫入 2 筆並送出 ACK)
+        const result1 = await testService.executeSync(testSaveFn);
+        assert.strictEqual(result1.pulledCount, 2, '第一次拉取應新增 2 筆');
+        assert(mockPostLogs.some(p => p.action === 'desktop_ack' && p.ackIds.includes('rec_mock_001')), '落盤後必須送出 ACK');
+        console.log('  • 第一次同調：成功拉取 2 筆並送出 ACK 確認');
+
+        // 第二次同調模擬歷史補拉 (forceAll=true，但 ID 已存在於磁碟，冪等查重應為 0 筆新增)
+        mockPostLogs.length = 0;
+        const result2 = await testService.executeForceSync(testSaveFn);
+        assert.strictEqual(result2.pulledCount, 0, '重複的記錄應被冪等查重過濾，新增筆數應為 0');
+        console.log('  • 第二次補拉：冪等查重生效，重複帳目自動略過');
+
+        console.log('  ✅ 兩階段 ACK 協議與歷史補拉冪等性驗證通過！\n');
+        console.log('🎉 所有雲端手機雙向同步增強單元測試全數順利通過！');
+    } finally {
+        if (fs.existsSync(mockTempFile)) {
+            fs.unlinkSync(mockTempFile);
+        }
+    }
+})();

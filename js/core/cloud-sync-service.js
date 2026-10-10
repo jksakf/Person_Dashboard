@@ -13,10 +13,20 @@ const WorkbenchEngine = require('./workbench-engine.js');
 const engine = new WorkbenchEngine();
 
 class CloudSyncService {
-    constructor(rootDir) {
+    constructor(rootDir, saveAllDataFn) {
         this.rootDir = rootDir || path.resolve(__dirname, '../../');
         this.configFile = path.join(this.rootDir, 'cloud_sync_config.json');
         this.assetsDataFile = path.join(this.rootDir, 'assets_data.json');
+        this.saveAllDataFn = typeof saveAllDataFn === 'function' ? saveAllDataFn : null;
+    }
+
+    /**
+     * 設定安全落盤回呼函式
+     */
+    setSaveAllDataFn(fn) {
+        if (typeof fn === 'function') {
+            this.saveAllDataFn = fn;
+        }
     }
 
     /**
@@ -106,7 +116,7 @@ class CloudSyncService {
         this.autoPushTimer = setTimeout(() => {
             const config = this.getConfig();
             if (config && config.gasUrl) {
-                this.executeSync().catch(err => {
+                this.executeSync(this.saveAllDataFn).catch(err => {
                     console.warn('[CloudSync] 背景自動同步推送通知:', err.message);
                 });
             }
@@ -114,13 +124,15 @@ class CloudSyncService {
     }
 
     /**
-     * 執行雙向同步
+     * 執行雙向同步 (支援兩階段 ACK 與全量歷史補拉)
      */
-    async executeSync(saveAllDataFn) {
+    async executeSync(saveAllDataFn, options = {}) {
         if (this.isSyncing) {
             return { success: true, message: '同步進行中，略過重複呼叫' };
         }
         this.isSyncing = true;
+
+        const effectiveSaveFn = typeof saveAllDataFn === 'function' ? saveAllDataFn : this.saveAllDataFn;
 
         try {
             const config = this.getConfig();
@@ -135,101 +147,153 @@ class CloudSyncService {
             const rawContent = fs.readFileSync(this.assetsDataFile, 'utf8').replace(/^\uFEFF/, '');
             const data = JSON.parse(rawContent);
 
-        // 1. 組裝最新鏡像
-        const mirrorData = this.buildLatestMirror(data);
+            // 1. 組裝最新鏡像
+            const mirrorData = this.buildLatestMirror(data);
 
-        // 2. 向 GAS 發送同步請求
-        const requestPayload = {
-            action: 'desktop_sync',
-            token: config.syncToken,
-            mirrorData: mirrorData
-        };
+            // 2. 向 GAS 發送同步請求 (拉取未同步或全量補拉)
+            const requestPayload = {
+                action: 'desktop_sync',
+                token: config.syncToken,
+                mirrorData: mirrorData,
+                forceAll: !!options.forceAll
+            };
 
-        const response = await this.httpsPostFollowRedirect(config.gasUrl, requestPayload);
-        if (!response || !response.data || !response.data.success) {
-            const errMsg = response && response.data ? response.data.message : (response ? response.raw : '無效回應');
-            this.saveConfig({ lastSyncStatus: `失敗: ${errMsg}` });
-            throw new Error(`雲端同調失敗: ${errMsg}`);
-        }
+            const response = await this.httpsPostFollowRedirect(config.gasUrl, requestPayload);
+            if (!response || !response.data || !response.data.success) {
+                const errMsg = response && response.data ? response.data.message : (response ? response.raw : '無效回應');
+                this.saveConfig({ lastSyncStatus: `失敗: ${errMsg}` });
+                throw new Error(`雲端同調失敗: ${errMsg}`);
+            }
 
-        const gasRes = response.data;
-        const pendingRecords = gasRes.syncedRecords || [];
-        let newAddedCount = 0;
+            const gasRes = response.data;
+            const records = gasRes.syncedRecords || [];
+            let newAddedCount = 0;
+            const addedRecordIds = [];
 
-        // 3. 合併手機送來的記帳到本機 dailyRecords
-        if (pendingRecords.length > 0) {
-            data.dailyRecords = data.dailyRecords || [];
-            const existingIdMap = new Set(data.dailyRecords.map(r => r.id));
+            // 3. 冪等性查重並合併手機送來的記帳至本機 dailyRecords
+            if (records.length > 0) {
+                data.dailyRecords = data.dailyRecords || [];
+                const existingIdMap = new Set(data.dailyRecords.map(r => r.id));
 
-            // 尋找最新日期的銀行項目以便同步增減餘額
-            const dates = Array.from(new Set(data.bankAssets.map(b => b.date).filter(Boolean))).sort();
-            const latestDate = dates[dates.length - 1];
+                // 尋找最新日期的銀行項目以便同步增減餘額
+                const dates = Array.from(new Set(data.bankAssets.map(b => b.date).filter(Boolean))).sort();
+                const latestDate = dates[dates.length - 1];
 
-            for (const rec of pendingRecords) {
-                if (!existingIdMap.has(rec.id)) {
-                    data.dailyRecords.unshift({
-                        id: rec.id,
-                        date: rec.date,
-                        type: rec.type,
-                        category: rec.category,
-                        amount: Number(rec.amount) || 0,
-                        account: rec.account,
-                        toAccount: rec.toAccount || '',
-                        note: rec.note || ''
-                    });
-                    existingIdMap.add(rec.id);
-                    newAddedCount++;
+                for (const rec of records) {
+                    if (!existingIdMap.has(rec.id)) {
+                        data.dailyRecords.unshift({
+                            id: rec.id,
+                            date: this.normalizeDate(rec.date),
+                            type: rec.type,
+                            category: rec.category,
+                            amount: Number(rec.amount) || 0,
+                            account: rec.account,
+                            toAccount: rec.toAccount || '',
+                            note: rec.note || ''
+                        });
+                        existingIdMap.add(rec.id);
+                        addedRecordIds.push(rec.id);
+                        newAddedCount++;
 
-                    // 動態調整銀行活存餘額
-                    const amt = Number(rec.amount) || 0;
-                    if (rec.type === 'expense') {
-                        const targetBank = data.bankAssets.find(b => b.date === latestDate && b.bankName === rec.account);
-                        if (targetBank) {
-                            targetBank.twdAmount = (Number(targetBank.twdAmount) || 0) - amt;
-                            targetBank.originalAmount = (Number(targetBank.originalAmount) || 0) - amt;
+                        // 動態調整銀行活存餘額
+                        const amt = Number(rec.amount) || 0;
+                        if (rec.type === 'expense') {
+                            const targetBank = data.bankAssets.find(b => b.date === latestDate && b.bankName === rec.account);
+                            if (targetBank) {
+                                targetBank.twdAmount = (Number(targetBank.twdAmount) || 0) - amt;
+                                targetBank.originalAmount = (Number(targetBank.originalAmount) || 0) - amt;
+                            }
+                        } else if (rec.type === 'income') {
+                            const targetBank = data.bankAssets.find(b => b.date === latestDate && b.bankName === rec.account);
+                            if (targetBank) {
+                                targetBank.twdAmount = (Number(targetBank.twdAmount) || 0) + amt;
+                                targetBank.originalAmount = (Number(targetBank.originalAmount) || 0) + amt;
+                            }
+                        } else if (rec.type === 'transfer' && rec.toAccount) {
+                            const fromBank = data.bankAssets.find(b => b.date === latestDate && b.bankName === rec.account);
+                            const toBank = data.bankAssets.find(b => b.date === latestDate && b.bankName === rec.toAccount);
+                            if (fromBank) {
+                                fromBank.twdAmount = (Number(fromBank.twdAmount) || 0) - amt;
+                                fromBank.originalAmount = (Number(fromBank.originalAmount) || 0) - amt;
+                            }
+                            if (toBank) {
+                                toBank.twdAmount = (Number(toBank.twdAmount) || 0) + amt;
+                                toBank.originalAmount = (Number(toBank.originalAmount) || 0) + amt;
+                            }
                         }
-                    } else if (rec.type === 'income') {
-                        const targetBank = data.bankAssets.find(b => b.date === latestDate && b.bankName === rec.account);
-                        if (targetBank) {
-                            targetBank.twdAmount = (Number(targetBank.twdAmount) || 0) + amt;
-                            targetBank.originalAmount = (Number(targetBank.originalAmount) || 0) + amt;
+                    }
+                }
+
+                // 4. 原子化寫入磁碟落盤
+                if (newAddedCount > 0) {
+                    if (typeof effectiveSaveFn === 'function') {
+                        effectiveSaveFn(data);
+
+                        // 5. 兩階段確認 (ACK)：只有在本地落盤成功後，才通知 GAS 標記已同步
+                        const ackPayload = {
+                            action: 'desktop_ack',
+                            token: config.syncToken,
+                            ackIds: addedRecordIds
+                        };
+                        try {
+                            await this.httpsPostFollowRedirect(config.gasUrl, ackPayload);
+                        } catch (ackErr) {
+                            console.warn('[CloudSync] 發送 ACK 確認警告 (下次同步將自動補標記):', ackErr.message);
                         }
-                    } else if (rec.type === 'transfer' && rec.toAccount) {
-                        const fromBank = data.bankAssets.find(b => b.date === latestDate && b.bankName === rec.account);
-                        const toBank = data.bankAssets.find(b => b.date === latestDate && b.bankName === rec.toAccount);
-                        if (fromBank) {
-                            fromBank.twdAmount = (Number(fromBank.twdAmount) || 0) - amt;
-                            fromBank.originalAmount = (Number(fromBank.originalAmount) || 0) - amt;
-                        }
-                        if (toBank) {
-                            toBank.twdAmount = (Number(toBank.twdAmount) || 0) + amt;
-                            toBank.originalAmount = (Number(toBank.originalAmount) || 0) + amt;
-                        }
+                    } else {
+                        console.warn('[CloudSync] 警告：未傳入有效 saveAllData 函式，資料未持久化，放棄發送 ACK');
                     }
                 }
             }
 
-            // 若有新記帳，調用原子化安全寫入
-            if (newAddedCount > 0 && typeof saveAllDataFn === 'function') {
-                saveAllDataFn(data);
-            }
-        }
+            const nowIso = new Date().toLocaleString('zh-TW', { hour12: false });
+            const statusMsg = options.forceAll
+                ? `歷史補拉成功 (補入 ${newAddedCount} 筆，鏡像已更新)`
+                : `成功 (拉取 ${newAddedCount} 筆，鏡像已更新)`;
 
-        const nowIso = new Date().toLocaleString('zh-TW', { hour12: false });
-        this.saveConfig({
-            lastSyncTime: nowIso,
-            lastSyncStatus: `成功 (拉取 ${newAddedCount} 筆，鏡像已更新)`
-        });
+            this.saveConfig({
+                lastSyncTime: nowIso,
+                lastSyncStatus: statusMsg
+            });
 
             return {
                 success: true,
                 pulledCount: newAddedCount,
                 mirrorUpdated: true,
-                lastSyncTime: nowIso
+                lastSyncTime: nowIso,
+                statusMessage: statusMsg
             };
         } finally {
             this.isSyncing = false;
         }
+    }
+
+    /**
+     * 強制補拉雲端全部暫存歷史記帳 (一鍵修復)
+     */
+    async executeForceSync(saveAllDataFn) {
+        return this.executeSync(saveAllDataFn, { forceAll: true });
+    }
+
+    /**
+     * 正規化日期為 yyyy/MM/dd
+     */
+    normalizeDate(rawDate) {
+        if (!rawDate) {
+            const now = new Date();
+            const y = now.getFullYear();
+            const m = String(now.getMonth() + 1).padStart(2, '0');
+            const d = String(now.getDate()).padStart(2, '0');
+            return `${y}/${m}/${d}`;
+        }
+        const parsed = new Date(rawDate);
+        if (!isNaN(parsed.getTime())) {
+            const y = parsed.getFullYear();
+            const m = String(parsed.getMonth() + 1).padStart(2, '0');
+            const d = String(parsed.getDate()).padStart(2, '0');
+            return `${y}/${m}/${d}`;
+        }
+        return String(rawDate).replace(/-/g, '/').split('T')[0];
     }
 
     /**
