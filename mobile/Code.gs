@@ -403,7 +403,7 @@ function markLedgerRecordsAsSynced(idList) {
   var rows = sheet.getDataRange().getValues();
   for (var i = 1; i < rows.length; i++) {
     var recordId = String(rows[i][0]);
-    if (idSet[recordId]) {
+    if (idSet[recordId] && rows[i][9] !== true) {
       sheet.getRange(i + 1, 10).setValue(true);
     }
   }
