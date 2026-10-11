@@ -2,7 +2,7 @@
   "gasUrl": "https://script.google.com/macros/s/AKfycbzAiu85yYiHLLvBpelnRfgkd7MFIofiXE42qd4aty6oBNXZcMAchItqHLkG78WhOSd1tQ/exec",
   "syncToken": "money_sync_secret_token",
   "autoSyncOnStart": true,
-  "lastSyncTime": "2026/10/11 01:19:56",
+  "lastSyncTime": "2026/10/11 04:26:59",
   "lastSyncStatus": "歷史補拉成功 (補入 0 筆，鏡像已更新)",
   "testKey": "test_value"
 }

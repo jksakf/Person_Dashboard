@@ -99,21 +99,6 @@ function doPost(e) {
   }
 }
 
-/**
- * index.html 引入模組用 (具備防呆與容錯備援)
- */
-function include(filename) {
-  try {
-    return HtmlService.createHtmlOutputFromFile(filename).getContent();
-  } catch (e1) {
-    try {
-      return HtmlService.createHtmlOutputFromFile(filename + '.html').getContent();
-    } catch (e2) {
-      return '';
-    }
-  }
-}
-
 // ==========================================
 // 2. Client-Side RPC (供手機端瀏覽器呼叫)
 // ==========================================

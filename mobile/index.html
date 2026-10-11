@@ -1246,19 +1246,27 @@ function renderRecentLedger(records) {
     var sign = rec.type === 'income' ? '+' : (rec.type === 'expense' ? '-' : '');
     var colorClass = rec.type === 'income' ? 'substat-value up' : '';
 
+    var displayDate = String(rec.date || '').split('T')[0];
+    if (displayDate.length > 10) {
+      var pd = new Date(rec.date);
+      if (!isNaN(pd.getTime())) {
+        displayDate = pd.getFullYear() + '/' + String(pd.getMonth() + 1).padStart(2, '0') + '/' + String(pd.getDate()).padStart(2, '0');
+      }
+    }
+
     html += '<div class="list-item">' +
       '<div class="item-left">' +
-        '<div class="item-icon">' + (rec.type === 'transfer' ? '🔄' : (rec.type === 'income' ? '💰' : '🍜')) + '</div>' +
-        '<div class="item-details">' +
-          '<div class="item-title">' + escapeHtml(rec.category) + (rec.note ? ' <span style="font-size:12px;color:var(--text-dim);">(' + escapeHtml(rec.note) + ')</span>' : '') + '</div>' +
-          '<div class="item-subtitle">' + rec.date + ' ‧ ' + escapeHtml(rec.account) + '</div>' +
-        '</div>' +
+      '<div class="item-icon">' + (rec.type === 'transfer' ? '🔄' : (rec.type === 'income' ? '💰' : '🍜')) + '</div>' +
+      '<div class="item-details">' +
+      '<div class="item-title">' + escapeHtml(rec.category) + (rec.note ? ' <span style="font-size:12px;color:var(--text-dim);">(' + escapeHtml(rec.note) + ')</span>' : '') + '</div>' +
+      '<div class="item-subtitle">' + displayDate + ' ‧ ' + escapeHtml(rec.account) + '</div>' +
+      '</div>' +
       '</div>' +
       '<div class="item-right">' +
-        '<div class="item-amount maskable-num ' + colorClass + '">' + sign + '$' + Number(rec.amount).toLocaleString() + '</div>' +
-        '<div><span class="inbox-badge ' + badgeClass + '">' + badgeText + '</span></div>' +
+      '<div class="item-amount maskable-num ' + colorClass + '">' + sign + '$' + Number(rec.amount).toLocaleString() + '</div>' +
+      '<div><span class="inbox-badge ' + badgeClass + '">' + badgeText + '</span></div>' +
       '</div>' +
-    '</div>';
+      '</div>';
   });
   container.innerHTML = html;
 }
