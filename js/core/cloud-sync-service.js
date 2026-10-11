@@ -202,12 +202,16 @@ class CloudSyncService {
                             if (targetBank) {
                                 targetBank.twdAmount = (Number(targetBank.twdAmount) || 0) - amt;
                                 targetBank.originalAmount = (Number(targetBank.originalAmount) || 0) - amt;
+                            } else {
+                                console.warn(`[CloudSync] 找不到匹配帳戶 [${rec.account}] (最新日期: ${latestDate})，略過餘額扣除`);
                             }
                         } else if (rec.type === 'income') {
                             const targetBank = data.bankAssets.find(b => b.date === latestDate && b.bankName === rec.account);
                             if (targetBank) {
                                 targetBank.twdAmount = (Number(targetBank.twdAmount) || 0) + amt;
                                 targetBank.originalAmount = (Number(targetBank.originalAmount) || 0) + amt;
+                            } else {
+                                console.warn(`[CloudSync] 找不到匹配帳戶 [${rec.account}] (最新日期: ${latestDate})，略過餘額增加`);
                             }
                         } else if (rec.type === 'transfer' && rec.toAccount) {
                             const fromBank = data.bankAssets.find(b => b.date === latestDate && b.bankName === rec.account);
@@ -215,10 +219,14 @@ class CloudSyncService {
                             if (fromBank) {
                                 fromBank.twdAmount = (Number(fromBank.twdAmount) || 0) - amt;
                                 fromBank.originalAmount = (Number(fromBank.originalAmount) || 0) - amt;
+                            } else {
+                                console.warn(`[CloudSync] 轉帳轉出帳戶未匹配: [${rec.account}]`);
                             }
                             if (toBank) {
                                 toBank.twdAmount = (Number(toBank.twdAmount) || 0) + amt;
                                 toBank.originalAmount = (Number(toBank.originalAmount) || 0) + amt;
+                            } else {
+                                console.warn(`[CloudSync] 轉帳轉入帳戶未匹配: [${rec.toAccount}]`);
                             }
                         }
                     }

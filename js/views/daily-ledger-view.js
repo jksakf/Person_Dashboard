@@ -283,11 +283,27 @@ class DailyLedgerView {
         }
 
         if (dayRecords.length === 0) {
+            // 尋找最近一筆記帳日期提供捷徑
+            let recentTipHtml = '';
+            if (records && records.length > 0) {
+                const datesWithRecords = Array.from(new Set(records.map(r => r.date).filter(Boolean))).sort();
+                const latestDate = datesWithRecords[datesWithRecords.length - 1];
+                if (latestDate && latestDate !== this.selectedDate) {
+                    recentTipHtml = `
+                    <div style="margin-top:0.75rem;">
+                        <button type="button" class="wb-btn sm" onclick="app.selectLedgerDate('${latestDate}')" style="font-size:0.75rem; padding:0.25rem 0.6rem; border-color:var(--border-focus); color:var(--accent-blue);">
+                            📅 快速檢視前次記帳日 (${latestDate})
+                        </button>
+                    </div>`;
+                }
+            }
+
             feedEl.innerHTML = `
             <div class="wb-empty-state">
                 <div style="font-size:2rem; margin-bottom:0.5rem;">🎉</div>
                 <div>本日尚無任何收支紀錄</div>
                 <div style="font-size:0.75rem; margin-top:0.25rem;">享受無消費生活，或點擊下方按鈕開始記帳！</div>
+                ${recentTipHtml}
             </div>`;
             return;
         }
