@@ -719,6 +719,39 @@ console.log('\n▶ [測試 8] 月度資產結算總表與手動微調優先權')
     console.log('  ✅ 單一帳戶大字餘額、累計指標、各月收支轉帳與明細下鑽演算法 100% 精準！');
 }
 
+// 測試 17: 全量前端模組與後端核心 JavaScript 語法健全度防呆 (Syntax & Parsing Check)
+{
+    console.log('\n▶ [測試 17] 全量前端視圖模組與主調度控制器 JavaScript 語法健全度防呆 (Syntax Check)');
+    const { execSync } = require('child_process');
+    const jsFiles = [
+        'js/core/storage-service.js',
+        'js/core/workbench-engine.js',
+        'js/core/data-converter.js',
+        'js/core/cloud-sync-service.js',
+        'js/views/overview-view.js',
+        'js/views/bank-view.js',
+        'js/views/stock-view.js',
+        'js/views/history-view.js',
+        'js/views/pnl-view.js',
+        'js/views/drawer-view.js',
+        'js/views/daily-ledger-view.js',
+        'js/workbench-app.js',
+        'server.js'
+    ];
+
+    let passCount = 0;
+    jsFiles.forEach(relPath => {
+        const fullPath = path.join(__dirname, '..', relPath);
+        assert.ok(fs.existsSync(fullPath), `目標檔案不存在: ${relPath}`);
+        // 透過 node --check 執行嚴格 AST 語法檢驗，任何括號缺失或語法錯誤皆會即刻中斷並報錯
+        execSync(`node --check "${fullPath}"`, { stdio: 'pipe' });
+        passCount++;
+    });
+
+    console.log(`  • 已成功通過嚴格語法檢驗之核心與視圖檔案: 共 ${passCount} 個模組`);
+    console.log('  ✅ 全量前端視圖與主控控制器 100% 語法無瑕疵，括號遺漏防呆機制生效！');
+}
+
 console.log('\n🎉 所有金融運算與資料結構測試均通過！');
 
 
