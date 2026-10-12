@@ -1581,23 +1581,49 @@ function renderAccountLedgerDetails(accountName) {
     var isIncExpPositive = g.incExp >= 0;
     var isTransPositive = g.trans >= 0;
 
+    // 將記錄按日期倒序並計算逐筆餘額 (balanceAfter)
+    g.records.sort(function(a, b) { return String(b.date || '').localeCompare(String(a.date || '')); });
+    var runBal = bal;
+    g.records.forEach(function(r) {
+      r.balanceAfter = runBal;
+      var amt = Number(r.amount) || 0;
+      var delta = 0;
+      if (r.type === 'expense' && r.account === accountName) delta = -amt;
+      else if (r.type === 'income' && r.account === accountName) delta = amt;
+      else if (r.type === 'transfer') {
+        if (r.toAccount === accountName) delta += amt;
+        if (r.account === accountName) delta -= amt;
+      }
+      r.accountDelta = delta;
+      runBal -= delta;
+    });
+
     var detailsHtml = '';
     if (g.records.length === 0) {
       detailsHtml = '<div style="padding:12px; text-align:center; font-size:12px; color:var(--text-dim);">此月份尚無隨手記帳紀錄</div>';
     } else {
       g.records.forEach(function(r) {
+        var isTrans = r.type === 'transfer';
         var sign = r.type === 'income' ? '+' : (r.type === 'expense' ? '-' : '');
         var colorClass = r.type === 'income' ? 'substat-value up' : (r.type === 'expense' ? 'substat-value down' : '');
+        if (isTrans) {
+          if (r.accountDelta > 0) { sign = '+'; colorClass = 'substat-value up'; }
+          else if (r.accountDelta < 0) { sign = '-'; colorClass = 'substat-value down'; }
+        }
         var rAmt = Math.max(0, Number(r.reimbursableAmount) || 0);
         var rTip = rAmt > 0 ? ' <span class="inbox-badge pending" style="font-size:9px;">🤝代墊 $' + rAmt.toLocaleString() + '</span>' : '';
+        var balTip = (r.balanceAfter !== undefined) ? '<div style="font-size:10px; color:var(--text-dim); font-family:monospace; margin-top:2px;">餘額: $' + Number(r.balanceAfter).toLocaleString() + '</div>' : '';
         detailsHtml += '<div class="sub-record-item">' +
           '<div class="sub-record-left">' +
             '<div class="sub-record-info">' +
-              '<div class="sub-title">' + escapeHtml(r.category) + (r.note ? ' · ' + escapeHtml(r.note) : '') + rTip + '</div>' +
-              '<div class="sub-date">' + escapeHtml(r.date) + '</div>' +
+              '<div class="sub-title">' + escapeHtml(r.category || (isTrans ? '🔄 帳戶轉帳' : '收支')) + (r.note ? ' · ' + escapeHtml(r.note) : '') + rTip + '</div>' +
+              '<div class="sub-date">' + escapeHtml(r.date) + (isTrans && r.toAccount ? ' · ➔ ' + escapeHtml(r.toAccount) : '') + '</div>' +
             '</div>' +
           '</div>' +
-          '<div class="sub-record-amount ' + colorClass + '">' + sign + '$' + Number(r.amount).toLocaleString() + '</div>' +
+          '<div style="text-align:right;">' +
+            '<div class="sub-record-amount ' + colorClass + '">' + sign + '$' + Number(r.amount).toLocaleString() + '</div>' +
+            balTip +
+          '</div>' +
         '</div>';
       });
     }

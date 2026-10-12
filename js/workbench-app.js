@@ -1113,17 +1113,33 @@ class WorkbenchApp {
                     recordsHtml = m.records.map(r => {
                         const isInc = r.type === 'income';
                         const isExp = r.type === 'expense';
-                        const sign = isInc ? '+' : (isExp ? '-' : '');
-                        const color = isInc ? '#10b981' : (isExp ? 'var(--danger)' : 'var(--text-main)');
+                        const isTrans = r.type === 'transfer';
+                        let sign = isInc ? '+' : (isExp ? '-' : '');
+                        let color = isInc ? '#10b981' : (isExp ? 'var(--danger)' : 'var(--text-main)');
+                        if (isTrans) {
+                            if (r.accountDelta > 0) {
+                                sign = '+';
+                                color = '#10b981';
+                            } else if (r.accountDelta < 0) {
+                                sign = '-';
+                                color = 'var(--danger)';
+                            }
+                        }
                         const rAmt = Math.max(0, parseFloat(r.reimbursableAmount) || 0);
                         const rBadge = rAmt > 0 ? `<span class="wb-tag warning" style="font-size:0.7rem; margin-left:4px;">🤝代墊 $${Math.round(rAmt).toLocaleString()}</span>` : '';
+                        const balText = (r.balanceAfter !== undefined && !isNaN(r.balanceAfter))
+                            ? `<div style="font-size:0.72rem; color:var(--text-muted); font-family:monospace; margin-top:2px;">帳戶餘額: $${Math.round(r.balanceAfter).toLocaleString()}</div>`
+                            : '';
                         return `
-                        <div style="display:flex; justify-content:space-between; align-items:center; padding:0.5rem 0.75rem; border-bottom:1px solid rgba(255,255,255,0.04); font-size:0.82rem;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; padding:0.55rem 0.75rem; border-bottom:1px solid rgba(255,255,255,0.04); font-size:0.82rem;">
                             <div>
-                                <div style="font-weight:600; color:var(--text-main);">${r.category || '收支'} ${r.note ? `· <span style="color:var(--text-muted); font-size:0.75rem;">${r.note}</span>` : ''} ${rBadge}</div>
-                                <div style="font-size:0.72rem; color:var(--text-dim);">${r.date || ''}</div>
+                                <div style="font-weight:600; color:var(--text-main);">${r.category || (isTrans ? '🔄 帳戶轉帳' : '收支')} ${r.note ? `· <span style="color:var(--text-muted); font-size:0.75rem;">${r.note}</span>` : ''} ${rBadge}</div>
+                                <div style="font-size:0.72rem; color:var(--text-dim); margin-top:2px;">${r.date || ''}${isTrans && r.toAccount ? ` · ➔ ${r.toAccount}` : ''}</div>
                             </div>
-                            <div style="font-weight:700; color:${color}; font-family:monospace;">${sign}$${Math.round(r.amount).toLocaleString()}</div>
+                            <div style="text-align:right;">
+                                <div style="font-weight:700; color:${color}; font-family:monospace;">${sign}$${Math.round(r.amount).toLocaleString()}</div>
+                                ${balText}
+                            </div>
                         </div>`;
                     }).join('');
                 }
@@ -1140,7 +1156,7 @@ class WorkbenchApp {
                         </div>
                         <div style="display:flex; align-items:center; gap:0.5rem;">
                             <div style="font-size:1.05rem; font-weight:700; color:${balColor}; font-family:monospace;">
-                                餘額: $${Math.round(m.balance).toLocaleString()}
+                                月末結餘: $${Math.round(m.balance).toLocaleString()}
                             </div>
                             <span id="pc_arrow_${idx}" style="color:var(--text-dim); font-size:0.8rem; transition:transform 0.2s;">❯</span>
                         </div>
@@ -1153,15 +1169,27 @@ class WorkbenchApp {
             container.innerHTML = html;
         }
 
-        if (backdrop) backdrop.classList.add('active');
-        if (drawer) drawer.classList.add('active');
+        if (backdrop) {
+            backdrop.classList.add('open');
+            backdrop.classList.add('active');
+        }
+        if (drawer) {
+            drawer.classList.add('open');
+            drawer.classList.add('active');
+        }
     }
 
     closeAccountReconDrawer() {
         const backdrop = document.getElementById('accountReconBackdrop');
         const drawer = document.getElementById('accountReconDrawer');
-        if (backdrop) backdrop.classList.remove('active');
-        if (drawer) drawer.classList.remove('active');
+        if (backdrop) {
+            backdrop.classList.remove('open');
+            backdrop.classList.remove('active');
+        }
+        if (drawer) {
+            drawer.classList.remove('open');
+            drawer.classList.remove('active');
+        }
     }
 
     togglePcReconMonth(idx) {

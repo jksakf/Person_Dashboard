@@ -730,8 +730,32 @@ class WorkbenchEngine {
             cumTransfers += displayTrans;
             runningBalance = monthEndBal;
 
-            // 將當月流水依日期倒序排列
+            // 將當月流水依日期倒序排列（最新交易在前）
             group.records.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+
+            // 依月末結餘由新到舊倒推每筆交易完成後之「帳戶餘額 (balanceAfter)」
+            let currentCursorBal = monthEndBal;
+            group.records.forEach(r => {
+                const amt = parseFloat(r.amount) || 0;
+                let delta = 0;
+                const fromAcc = r.account || r.fromAccount;
+                if (r.type === 'expense' && isMatch(fromAcc)) {
+                    delta = -amt;
+                } else if (r.type === 'income' && isMatch(fromAcc)) {
+                    delta = amt;
+                } else if (r.type === 'transfer') {
+                    if (isMatch(r.toAccount)) {
+                        delta += amt;
+                    }
+                    if (isMatch(fromAcc)) {
+                        delta -= amt;
+                    }
+                }
+                r.accountDelta = delta;
+                r.balanceAfter = Math.round(currentCursorBal);
+                // 倒推前一筆交易發生前之餘額
+                currentCursorBal -= delta;
+            });
 
             const [year, monthNum] = m.split('/');
             monthlyLedger.push({

@@ -706,6 +706,11 @@ console.log('\n▶ [測試 8] 月度資產結算總表與手動微調優先權')
     assert.strictEqual(m09.monthNet, 10000, '2026/09 月淨變動應為 30000 - 5000 - 15000 = +10,000');
     assert.strictEqual(m09.records.length, 3, '2026/09 明細應有 3 筆');
 
+    // 驗證 2026/10 逐筆流水之 balanceAfter 交易後帳戶餘額
+    assert.strictEqual(m10.records[0].balanceAfter, 43368, '10/08 轉入 10000 完成後餘額應為 43,368');
+    assert.strictEqual(m10.records[1].balanceAfter, 33368, '10/05 支出 8000 完成後餘額應為 33,368');
+    assert.strictEqual(m10.records[2].balanceAfter, 41368, '10/02 收入 50000 完成後餘額應為 41,368');
+
     // 驗證 2026/08 月度歷史快照銜接
     const m08 = recon.months.find(m => m.monthKey === '2026/08');
     assert.ok(m08, '必須存在 2026/08 歷史快照月份數據');

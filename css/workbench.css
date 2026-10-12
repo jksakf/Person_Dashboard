@@ -522,7 +522,8 @@ header.wb-header {
     transition: opacity 0.25s ease;
 }
 
-.wb-drawer-backdrop.open {
+.wb-drawer-backdrop.open,
+.wb-drawer-backdrop.active {
     opacity: 1;
     pointer-events: auto;
 }
@@ -544,7 +545,8 @@ header.wb-header {
     flex-direction: column;
 }
 
-.wb-drawer.open {
+.wb-drawer.open,
+.wb-drawer.active {
     transform: translateX(0);
 }
 
