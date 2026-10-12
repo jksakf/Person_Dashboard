@@ -3710,7 +3710,7 @@
       "stockFeeRate": 0.001425,
       "stockTaxRate": 0.003
     },
-    "lastUpdated": "2026-10-12T07:32:06.738Z",
+    "lastUpdated": "2026-10-12T07:42:14.600Z",
     "version": "1.2.1",
     "accountList": [
       "富邦",
@@ -5947,7 +5947,8 @@
       "toAccount": "",
       "note": "佑詰還錢",
       "accountDelta": 10000,
-      "balanceAfter": 45595
+      "balanceAfter": 45595,
+      "reimbursableAmount": 10000
     },
     {
       "id": "rec_1791622755698_799",
@@ -6173,7 +6174,8 @@
       "amount": 10000,
       "account": "國泰證券交割戶",
       "toAccount": "",
-      "note": "佑詰還錢"
+      "note": "佑詰還錢",
+      "reimbursableAmount": 10000
     },
     {
       "id": "rec_1790922206205_832",
