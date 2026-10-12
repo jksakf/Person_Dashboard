@@ -62,7 +62,8 @@ class DailyLedgerView {
                 monthRecordCount++;
                 const amt = parseFloat(r.amount) || 0;
                 if (r.type === 'expense') {
-                    totalExpense += amt;
+                    const reimb = Math.min(amt, Math.max(0, parseFloat(r.reimbursableAmount) || 0));
+                    totalExpense += (amt - reimb);
                 } else if (r.type === 'income') {
                     totalIncome += amt;
                 }
@@ -136,7 +137,8 @@ class DailyLedgerView {
                 }
                 const amt = parseFloat(r.amount) || 0;
                 if (r.type === 'expense') {
-                    dailySummary[d].expense += amt;
+                    const reimb = Math.min(amt, Math.max(0, parseFloat(r.reimbursableAmount) || 0));
+                    dailySummary[d].expense += (amt - reimb);
                 } else if (r.type === 'income') {
                     dailySummary[d].income += amt;
                 } else if (r.type === 'transfer') {
@@ -332,15 +334,26 @@ class DailyLedgerView {
                 icon = match[0];
             }
 
+            const reimbAmount = Math.max(0, parseFloat(r.reimbursableAmount) || 0);
+            const personalExpense = Math.max(0, amt - reimbAmount);
+            const reimbBadge = reimbAmount > 0 
+                ? `<span class="wb-tag warning" style="font-size:0.7rem; padding:1px 6px; margin-left:6px;" title="代墊 $${Math.round(reimbAmount).toLocaleString()}，個人實支 $${Math.round(personalExpense).toLocaleString()}">🤝 代墊 $${Math.round(reimbAmount).toLocaleString()}</span>` 
+                : '';
+
             html += `
             <div class="wb-record-card">
                 <div class="wb-record-left">
                     <div class="wb-record-cat-icon">${icon}</div>
                     <div class="wb-record-info">
-                        <div class="wb-record-title">${r.category || '一般支出'} ${r.note ? `<span class="wb-record-note">· ${r.note}</span>` : ''}</div>
+                        <div class="wb-record-title">
+                            ${r.category || '一般支出'} 
+                            ${r.note ? `<span class="wb-record-note">· ${r.note}</span>` : ''}
+                            ${reimbBadge}
+                        </div>
                         <div class="wb-record-meta">
                             <span>💳 ${r.account || '未指定帳戶'}</span>
                             ${r.toAccount ? `<span>➔ ${r.toAccount}</span>` : ''}
+                            ${reimbAmount > 0 ? `<span style="color:var(--accent-blue);">實支 $${Math.round(personalExpense).toLocaleString()}</span>` : ''}
                         </div>
                     </div>
                 </div>

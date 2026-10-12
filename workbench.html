@@ -1343,6 +1343,44 @@
         </div>
     </div>
 
+    <!-- 帳戶月度對帳專屬抽屜 (Account Reconciliation Slide-over Drawer) -->
+    <div class="wb-drawer-backdrop" id="accountReconBackdrop" onclick="app.closeAccountReconDrawer()"></div>
+    <div class="wb-drawer" id="accountReconDrawer" style="max-width: 620px; width: 92%;">
+        <div class="wb-drawer-header">
+            <div>
+                <div class="wb-drawer-title" id="reconAccountTitle">🏦 銀行帳戶月度對帳</div>
+                <div class="wb-drawer-subtitle" id="reconAccountSubtitle">即時收支、轉帳與月末結餘檢視</div>
+            </div>
+            <button type="button" class="wb-drawer-close" onclick="app.closeAccountReconDrawer()">&times;</button>
+        </div>
+        <div class="wb-drawer-body" id="reconAccountBody" style="padding: 1.25rem;">
+            <!-- 頂部英雄指標看板 -->
+            <div style="background: rgba(15, 23, 42, 0.6); border: 1px solid var(--border-color); border-radius: 12px; padding: 1.25rem; text-align: center; margin-bottom: 1.25rem;">
+                <div style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 0.25rem;">即時當前餘額</div>
+                <div style="font-size: 2.2rem; font-weight: 800; color: #10b981; font-family: monospace;" id="reconHeroBalance">$0</div>
+                <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; margin-top: 1rem; padding-top: 0.75rem; border-top: 1px solid rgba(255,255,255,0.08); text-align: center;">
+                    <div>
+                        <div style="font-size: 1.05rem; font-weight: 700; color: var(--text-main);" id="reconHeroInitial">0</div>
+                        <div style="font-size: 0.75rem; color: var(--text-muted);">初始餘額</div>
+                    </div>
+                    <div>
+                        <div style="font-size: 1.05rem; font-weight: 700;" id="reconHeroIncExp">0</div>
+                        <div style="font-size: 0.75rem; color: var(--text-muted);">累計收支</div>
+                    </div>
+                    <div>
+                        <div style="font-size: 1.05rem; font-weight: 700;" id="reconHeroTrans">0</div>
+                        <div style="font-size: 0.75rem; color: var(--text-muted);">累計轉帳</div>
+                    </div>
+                </div>
+            </div>
+            <!-- 各月分組列表容器 -->
+            <div id="reconMonthsContainer"></div>
+        </div>
+        <div class="wb-drawer-footer">
+            <button type="button" class="wb-btn sm" onclick="app.closeAccountReconDrawer()">關閉</button>
+        </div>
+    </div>
+
     <!-- HTML5 Datalists 下拉候選清單 (支援打字模糊搜尋與快速點選) -->
     <datalist id="stockCodeList">
         <!-- 由 JavaScript 動態注入 stock_list 與交易標的 -->

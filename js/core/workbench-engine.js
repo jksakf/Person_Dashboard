@@ -604,6 +604,177 @@ class WorkbenchEngine {
             }
         };
     }
+
+    /**
+     * 聚合單一銀行帳戶之月度收支、轉帳與月末結餘流水對帳視圖
+     * @param {string} targetAccountName 帳戶名稱 (如 '富邦')
+     * @param {Object} data 包含 bankAssets 與 dailyRecords 之資產數據
+     * @returns {Object} 包含頂部指標 (當前餘額、初始餘額、累計收支、累計轉帳) 與各月明細清單
+     */
+    aggregateAccountLedger(targetAccountName, data = {}) {
+        if (!targetAccountName) return null;
+        const cleanTarget = targetAccountName.trim().toLowerCase();
+        const bankAssets = data.bankAssets || [];
+        const dailyRecords = data.dailyRecords || [];
+
+        // 帳戶比對輔助函式
+        const isMatch = (acc) => {
+            if (!acc) return false;
+            const c = acc.trim().toLowerCase();
+            return c === cleanTarget || c.includes(cleanTarget) || cleanTarget.includes(c);
+        };
+
+        // 1. 整理歷史月末快照 (bankAssets)
+        const matchedSnapshots = bankAssets.filter(b => isMatch(b.bankName || b.name));
+        const snapshotMap = {}; // '2026/08': balance
+        matchedSnapshots.forEach(b => {
+            const m = (b.date || '').slice(0, 7).replace('-', '/');
+            if (m) {
+                snapshotMap[m] = Math.round(parseFloat(b.twdAmount) || parseFloat(b.originalAmount) || 0);
+            }
+            // 若包含 history 歷史月度快照映射表，亦同步解析
+            if (b.history && typeof b.history === 'object') {
+                Object.entries(b.history).forEach(([hMonth, hVal]) => {
+                    const normMonth = hMonth.slice(0, 7).replace('-', '/');
+                    if (/^\d{4}\/\d{2}$/.test(normMonth)) {
+                        snapshotMap[normMonth] = Math.round(parseFloat(hVal) || 0);
+                    }
+                });
+            }
+        });
+
+        // 2. 篩選屬於該帳戶的逐筆流水 (支出扣款、收入存入、跨帳戶轉出/轉入)
+        const relevantRecords = dailyRecords.filter(r => {
+            const fromAcc = r.account || r.fromAccount;
+            if (isMatch(fromAcc)) return true;
+            if (r.type === 'transfer' && isMatch(r.toAccount)) return true;
+            return false;
+        });
+
+        // 按月份分組流水
+        const monthlyGroups = {};
+        relevantRecords.forEach(r => {
+            const m = (r.date || '').slice(0, 7).replace('-', '/');
+            if (!m) return;
+            if (!monthlyGroups[m]) {
+                monthlyGroups[m] = {
+                    income: 0,
+                    expense: 0,
+                    transferIn: 0,
+                    transferOut: 0,
+                    records: []
+                };
+            }
+            const amt = parseFloat(r.amount) || 0;
+            const fromAcc = r.account || r.fromAccount;
+            if (r.type === 'expense' && isMatch(fromAcc)) {
+                monthlyGroups[m].expense += amt;
+            } else if (r.type === 'income' && isMatch(fromAcc)) {
+                monthlyGroups[m].income += amt;
+            } else if (r.type === 'transfer') {
+                if (isMatch(r.toAccount)) {
+                    monthlyGroups[m].transferIn += amt;
+                }
+                if (isMatch(fromAcc)) {
+                    monthlyGroups[m].transferOut += amt;
+                }
+            }
+            monthlyGroups[m].records.push(r);
+        });
+
+        // 3. 收集所有出現過的月份並由舊到新時序排序
+        const allMonths = Array.from(new Set([
+            ...Object.keys(snapshotMap),
+            ...Object.keys(monthlyGroups)
+        ])).filter(m => /^\d{4}\/\d{2}$/.test(m)).sort();
+
+        let runningBalance = 0;
+        let initialBalance = 0;
+        if (allMonths.length > 0 && snapshotMap[allMonths[0]] !== undefined) {
+            initialBalance = snapshotMap[allMonths[0]];
+            runningBalance = initialBalance;
+        }
+
+        const monthlyLedger = [];
+        let cumIncomeExpense = 0;
+        let cumTransfers = 0;
+
+        allMonths.forEach((m, idx) => {
+            const group = monthlyGroups[m] || { income: 0, expense: 0, transferIn: 0, transferOut: 0, records: [] };
+            const inc = group.income;
+            const exp = group.expense;
+            const transIn = group.transferIn;
+            const transOut = group.transferOut;
+            const netIncExp = inc - exp;
+            const netTrans = transIn - transOut;
+
+            let monthEndBal = runningBalance;
+
+            // 若有實體快照，優先以此為基準點校正
+            if (snapshotMap[m] !== undefined) {
+                monthEndBal = snapshotMap[m];
+            } else {
+                monthEndBal = runningBalance + netIncExp + netTrans;
+            }
+
+            // 若為歷史無流水月份但有前後快照，倒推淨變動
+            let displayIncExp = netIncExp;
+            let displayTrans = netTrans;
+            if (group.records.length === 0 && idx > 0 && snapshotMap[allMonths[idx - 1]] !== undefined && snapshotMap[m] !== undefined) {
+                const diff = snapshotMap[m] - snapshotMap[allMonths[idx - 1]];
+                displayIncExp = diff;
+                displayTrans = 0;
+            }
+
+            cumIncomeExpense += displayIncExp;
+            cumTransfers += displayTrans;
+            runningBalance = monthEndBal;
+
+            // 將當月流水依日期倒序排列
+            group.records.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+
+            const [year, monthNum] = m.split('/');
+            monthlyLedger.push({
+                monthKey: m,
+                displayMonth: `${year}年${parseInt(monthNum, 10)}月`,
+                income: Math.round(inc),
+                expense: Math.round(exp),
+                transferIn: Math.round(transIn),
+                transferOut: Math.round(transOut),
+                incomeExpense: Math.round(displayIncExp),
+                monthNet: Math.round(displayIncExp + displayTrans),
+                transfer: Math.round(displayTrans),
+                transferNet: Math.round(displayTrans),
+                balance: Math.round(monthEndBal),
+                closingBalance: Math.round(monthEndBal),
+                records: group.records
+            });
+        });
+
+        // 倒序排列月份（最新月份在最前）
+        monthlyLedger.reverse();
+
+        const latestBalance = monthlyLedger.length > 0 ? monthlyLedger[0].balance : 0;
+
+        let totalInc = 0;
+        let totalExp = 0;
+        monthlyLedger.forEach(item => {
+            totalInc += item.income;
+            totalExp += item.expense;
+        });
+
+        return {
+            accountName: targetAccountName,
+            currentBalance: latestBalance,
+            initialBalance: Math.round(initialBalance),
+            totalIncome: Math.round(totalInc),
+            totalExpense: Math.round(totalExp),
+            totalIncomeExpense: Math.round(cumIncomeExpense),
+            totalTransfers: Math.round(cumTransfers),
+            totalTransferNet: Math.round(cumTransfers),
+            months: monthlyLedger
+        };
+    }
 }
 
 // 支援 Node.js CommonJS 環境與瀏覽器全域

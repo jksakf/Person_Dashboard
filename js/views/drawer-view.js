@@ -923,6 +923,14 @@ class DrawerView {
                         <input type="number" step="any" class="wb-input mono" id="drawer_daily_amount" value="${item.amount || ''}" placeholder="請輸入金額" style="font-size:1.15rem; font-weight:700;">
                     </div>
 
+                    <div class="wb-form-group col-full" id="group_daily_reimbursable" style="${item.type === 'expense' ? 'display:flex; flex-direction:column; gap:4px;' : 'display:none;'} background: rgba(56, 189, 248, 0.05); border: 1px dashed rgba(56, 189, 248, 0.3); border-radius: 8px; padding: 8px 12px;">
+                        <label class="wb-label" style="color:var(--accent-blue); display:flex; justify-content:space-between; margin:0;">
+                            <span>🤝 其中代墊 / 幫他人代付 (選填)</span>
+                            <span style="font-size:0.75rem; color:var(--text-dim);">個人生活支出將自動排除</span>
+                        </label>
+                        <input type="number" step="any" class="wb-input mono" id="drawer_daily_reimbursable" value="${item.reimbursableAmount || ''}" placeholder="0 (無代墊請留空)">
+                    </div>
+
                     <div class="wb-form-group ${item.type === 'transfer' ? '' : 'col-full'}" id="group_daily_account">
                         <label class="wb-label">${item.type === 'income' ? '入帳銀行帳戶' : (item.type === 'transfer' ? '轉出銀行帳戶' : '扣款銀行帳戶')}</label>
                         <select class="wb-select" id="drawer_daily_account" onchange="app.onDailyAccountSelectChange(this.value, 'drawer_daily_account')">
@@ -965,6 +973,10 @@ class DrawerView {
         const toAccGroup = document.getElementById('group_daily_to_account');
         if (toAccGroup) {
             toAccGroup.style.display = type === 'transfer' ? 'flex' : 'none';
+        }
+        const reimbGroup = document.getElementById('group_daily_reimbursable');
+        if (reimbGroup) {
+            reimbGroup.style.display = type === 'expense' ? 'flex' : 'none';
         }
         const accGroup = document.getElementById('group_daily_account');
         if (accGroup) {
@@ -1223,10 +1235,13 @@ class DrawerView {
                 }
             }
 
+            const reimbursableAmount = type === 'expense' ? (parseFloat(document.getElementById('drawer_daily_reimbursable')?.value) || 0) : 0;
+
             this.editingItem.date = date;
             this.editingItem.type = type;
             this.editingItem.category = category || (type === 'expense' ? '其他支出' : '其他收入');
             this.editingItem.amount = amount;
+            this.editingItem.reimbursableAmount = reimbursableAmount;
             this.editingItem.account = account;
             this.editingItem.toAccount = toAccount;
             this.editingItem.note = note;

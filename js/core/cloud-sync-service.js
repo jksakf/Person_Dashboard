@@ -187,6 +187,7 @@ class CloudSyncService {
                             type: rec.type,
                             category: rec.category,
                             amount: Number(rec.amount) || 0,
+                            reimbursableAmount: Number(rec.reimbursableAmount) || 0,
                             account: rec.account,
                             toAccount: rec.toAccount || '',
                             note: rec.note || ''

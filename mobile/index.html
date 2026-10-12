@@ -287,8 +287,21 @@ body::after {
 }
 
 .section-badge {
-  font-size: 12px;
+  font-size: 11px;
   color: var(--text-dim);
+  padding: 2px 8px;
+  border-radius: 12px;
+  transition: all 0.2s ease;
+}
+.section-badge.pending {
+  background: rgba(245, 158, 11, 0.15);
+  color: var(--accent-amber);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+}
+.section-badge.synced {
+  background: rgba(16, 185, 129, 0.15);
+  color: var(--accent-emerald);
+  border: 1px solid rgba(16, 185, 129, 0.3);
 }
 
 /* 列表卡片 */
@@ -715,6 +728,217 @@ body::after {
   filter: blur(6px);
   user-select: none;
 }
+
+/* ==========================================
+ * 單一帳戶月度異動視圖 (Account Ledger View)
+ * ========================================== */
+.account-ledger-view {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: var(--bg-primary);
+  z-index: 95;
+  transform: translateX(100%);
+  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+  overflow-y: auto;
+  padding: calc(var(--safe-top) + 12px) 16px calc(var(--safe-bottom) + 30px) 16px;
+  display: flex;
+  flex-direction: column;
+}
+.account-ledger-view.active {
+  transform: translateX(0);
+}
+
+.ledger-view-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.ledger-view-title {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+.ledger-btn-icon {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  cursor: pointer;
+}
+.ledger-btn-icon:active {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.account-hero-card {
+  text-align: center;
+  padding: 12px 12px 20px 12px;
+  margin-bottom: 16px;
+}
+.account-hero-period {
+  font-size: 13px;
+  color: var(--text-dim);
+  margin-bottom: 8px;
+  text-align: right;
+}
+.account-hero-balance {
+  font-size: 38px;
+  font-weight: 800;
+  color: var(--accent-emerald);
+  letter-spacing: -0.5px;
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 4px;
+}
+.account-hero-balance.down {
+  color: var(--accent-rose);
+}
+.account-hero-sublabel {
+  font-size: 13px;
+  color: var(--text-muted);
+  margin-bottom: 24px;
+}
+
+.account-hero-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  text-align: center;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+.stat-item .stat-val {
+  font-size: 17px;
+  font-weight: 700;
+  margin-bottom: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.stat-item .stat-val.inc {
+  color: var(--accent-emerald);
+}
+.stat-item .stat-val.exp {
+  color: var(--accent-rose);
+}
+.stat-item .stat-label {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+/* 月份卡片 */
+.month-group-card {
+  background: var(--bg-card);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--border-color);
+  border-radius: 16px;
+  margin-bottom: 14px;
+  overflow: hidden;
+  transition: all 0.2s ease;
+}
+.month-group-header {
+  padding: 12px 16px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-muted);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+  background: rgba(255, 255, 255, 0.02);
+}
+.month-group-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 16px;
+  cursor: pointer;
+}
+.month-group-row:active {
+  background: rgba(255, 255, 255, 0.04);
+}
+.month-left-flow {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+.month-flow-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.month-flow-line.inc {
+  color: var(--accent-emerald);
+}
+.month-flow-line.exp {
+  color: var(--accent-rose);
+}
+.month-right-balance {
+  text-align: right;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--accent-emerald);
+  font-variant-numeric: tabular-nums;
+}
+.month-right-balance.down {
+  color: var(--accent-rose);
+}
+.month-expand-arrow {
+  font-size: 13px;
+  color: var(--text-dim);
+  transition: transform 0.2s ease;
+}
+.month-expand-arrow.open {
+  transform: rotate(90deg);
+}
+
+.month-details-list {
+  display: none;
+  background: rgba(0, 0, 0, 0.25);
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  padding: 4px 0;
+}
+.month-details-list.open {
+  display: block;
+}
+.sub-record-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+}
+.sub-record-item:last-child {
+  border-bottom: none;
+}
+.sub-record-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sub-record-info .sub-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+.sub-record-info .sub-date {
+  font-size: 11px;
+  color: var(--text-dim);
+}
+.sub-record-amount {
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
 </style>
 
 </head>
@@ -854,7 +1078,7 @@ body::after {
       <div class="section-title">
         <span>📝</span> 最近隨手記帳 (收件匣)
       </div>
-      <span class="section-badge">待電腦同調</span>
+      <span class="section-badge" id="inboxSyncBadge">已就緒</span>
     </div>
     <div class="list-card" id="recentLedgerList">
       <div class="list-item" style="color: var(--text-dim); font-size: 13px; justify-content: center;">
@@ -905,6 +1129,27 @@ body::after {
         <div class="category-tags" id="categoryTagsContainer"></div>
       </div>
 
+      <!-- 🤝 代墊/幫他人代付分流控制 (僅在支出模式顯示) -->
+      <div class="form-group" id="reimbursableGroup" style="background: rgba(255, 255, 255, 0.03); border: 1px dashed rgba(56, 189, 248, 0.3); border-radius: 12px; padding: 10px 12px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; cursor: pointer;" onclick="toggleReimbursableCheckbox()">
+          <label class="form-label" style="margin: 0; cursor: pointer; display: flex; align-items: center; gap: 6px;">
+            <input type="checkbox" id="hasReimbursableCheckbox" onchange="handleReimbursableToggle(event)" style="accent-color: var(--accent-blue); width: 16px; height: 16px;">
+            <span style="font-weight: 600; color: var(--accent-blue);">🤝 含有代墊 / 幫他人代付</span>
+          </label>
+          <span style="font-size: 11px; color: var(--text-dim);" id="reimbursableTip">不計個人生活支出</span>
+        </div>
+        <div id="reimbursableSubWrap" style="display: none; margin-top: 10px;">
+          <label class="form-label" style="font-size: 11px; color: var(--text-muted); margin-bottom: 4px;">其中代墊金額 (TWD)</label>
+          <div class="amount-input-wrap" style="height: 40px;">
+            <span class="amount-prefix" style="font-size: 16px;">$</span>
+            <input type="number" id="reimbursableAmountInput" class="amount-input" style="font-size: 16px;" placeholder="0" inputmode="decimal" oninput="updatePersonalExpensePreview()">
+          </div>
+          <div id="personalExpensePreview" style="font-size: 11px; color: var(--accent-emerald); margin-top: 6px; font-weight: 600;">
+            • 個人實質支出預估: $0
+          </div>
+        </div>
+      </div>
+
       <div class="form-group">
         <label class="form-label">備註說明 (選填)</label>
         <input type="text" id="ledgerNoteInput" class="form-control" placeholder="例如：午餐便當、咖啡、超市採買">
@@ -949,6 +1194,39 @@ body::after {
         🔒 立即鎖定螢幕
       </button>
     </div>
+  </div>
+
+  <!-- 7. 單一帳戶月度異動視圖 (Account Ledger View) -->
+  <div class="account-ledger-view" id="accountLedgerView">
+    <div class="ledger-view-header">
+      <button class="ledger-btn-icon" onclick="closeAccountLedgerView()">✕</button>
+      <div class="ledger-view-title" id="accountLedgerTitle">富邦</div>
+      <button class="ledger-btn-icon" onclick="openLedgerDrawerForAccount()" title="記一筆">＋</button>
+    </div>
+
+    <div class="account-hero-card">
+      <div class="account-hero-period">全部期間</div>
+      <div class="account-hero-balance maskable-num" id="accountHeroBalance">$0</div>
+      <div class="account-hero-sublabel">餘額</div>
+      
+      <div class="account-hero-stats">
+        <div class="stat-item">
+          <div class="stat-val maskable-num" id="accountHeroInitial">0</div>
+          <div class="stat-label">初始餘額</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-val inc maskable-num" id="accountHeroIncExp">0</div>
+          <div class="stat-label">收支</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-val exp maskable-num" id="accountHeroTrans">0</div>
+          <div class="stat-label">轉帳</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 月度歷史列表容器 -->
+    <div id="accountMonthsList"></div>
   </div>
 
   <script>
@@ -1166,6 +1444,10 @@ function renderDashboard(mirror, recentInbox) {
   // 5. 最近記帳
   renderRecentLedger(recentInbox || []);
 
+  // 保存全域快照供對帳視圖即時運算
+  state.mirrorData = mirror;
+  state.recentInboxData = recentInbox || [];
+
   // 6. 更新下拉帳戶與分類選項
   updateAccountSelectOptions(mirror.bankAccounts || []);
   renderCategoryTags();
@@ -1184,20 +1466,170 @@ function renderBankAccounts(accounts) {
   accounts.forEach(function(acc) {
     var isNegative = acc.balance < 0;
     var icon = acc.type === '負債' ? '💳' : (acc.name.includes('證券') ? '📈' : '🏦');
-    html += '<div class="list-item">' +
+    html += '<div class="list-item" onclick="openAccountLedgerView(\'' + escapeHtml(acc.name) + '\')" style="cursor:pointer;" title="點擊檢視帳戶月度異動明細">' +
       '<div class="item-left">' +
         '<div class="item-icon">' + icon + '</div>' +
         '<div class="item-details">' +
           '<div class="item-title">' + escapeHtml(acc.name) + '</div>' +
-          '<div class="item-subtitle">' + escapeHtml(acc.type || '活存') + '</div>' +
+          '<div class="item-subtitle">' + escapeHtml(acc.type || '活存') + ' ‧ 📊 點擊對帳</div>' +
         '</div>' +
       '</div>' +
-      '<div class="item-right">' +
+      '<div class="item-right" style="display:flex; flex-direction:row; align-items:center; gap:8px;">' +
         '<div class="item-amount maskable-num ' + (isNegative ? 'substat-value down' : '') + '">' + formatCurrency(acc.balance) + '</div>' +
+        '<span style="color:var(--text-dim); font-size:12px;">❯</span>' +
       '</div>' +
     '</div>';
   });
   container.innerHTML = html;
+}
+
+// ==========================================
+// 帳戶月度異動專屬視圖控制器 (對齊使用者截圖)
+// ==========================================
+function openAccountLedgerView(accountName) {
+  state.selectedAccount = accountName;
+  var viewEl = document.getElementById('accountLedgerView');
+  document.getElementById('accountLedgerTitle').innerText = accountName;
+  renderAccountLedgerDetails(accountName);
+  viewEl.classList.add('active');
+}
+
+function closeAccountLedgerView() {
+  var viewEl = document.getElementById('accountLedgerView');
+  if (viewEl) viewEl.classList.remove('active');
+}
+
+function openLedgerDrawerForAccount() {
+  openLedgerDrawer();
+  if (state.selectedAccount) {
+    var sel = document.getElementById('ledgerAccountSelect');
+    if (sel) sel.value = state.selectedAccount;
+  }
+}
+
+function renderAccountLedgerDetails(accountName) {
+  var mirror = state.mirrorData || {};
+  var accounts = mirror.bankAccounts || [];
+  var currentAcc = accounts.find(function(a) { return a.name === accountName; }) || { balance: 0 };
+  var records = state.recentInboxData || [];
+
+  // 1. 篩選屬於該帳戶的流水
+  var matchedRecords = records.filter(function(r) {
+    return r.account === accountName || (r.type === 'transfer' && r.toAccount === accountName);
+  });
+
+  // 按月份分組流水
+  var groups = {};
+  matchedRecords.forEach(function(r) {
+    var m = String(r.date || '').slice(0, 7).replace('-', '/');
+    if (!m) m = '2026/10';
+    if (!groups[m]) {
+      groups[m] = { incExp: 0, trans: 0, records: [] };
+    }
+    var amt = Number(r.amount) || 0;
+    if (r.type === 'income' && r.account === accountName) {
+      groups[m].incExp += amt;
+    } else if (r.type === 'expense' && r.account === accountName) {
+      groups[m].incExp -= amt;
+    } else if (r.type === 'transfer') {
+      if (r.toAccount === accountName) groups[m].trans += amt;
+      if (r.account === accountName) groups[m].trans -= amt;
+    }
+    groups[m].records.push(r);
+  });
+
+  // 確保當前月份至少存在
+  var nowMonth = '2026/10';
+  if (!groups[nowMonth]) {
+    groups[nowMonth] = { incExp: 0, trans: 0, records: [] };
+  }
+
+  // 頂部巨幅餘額看板
+  var bal = Number(currentAcc.balance) || 0;
+  var heroBalEl = document.getElementById('accountHeroBalance');
+  heroBalEl.innerText = '$' + formatCurrency(bal);
+  heroBalEl.className = 'account-hero-balance maskable-num ' + (bal < 0 ? 'down' : '');
+
+  // 初始餘額與累計
+  var totalIncExp = 0;
+  var totalTrans = 0;
+  Object.keys(groups).forEach(function(m) {
+    totalIncExp += groups[m].incExp;
+    totalTrans += groups[m].trans;
+  });
+
+  document.getElementById('accountHeroInitial').innerText = formatCurrency(bal - totalIncExp - totalTrans);
+  var incExpEl = document.getElementById('accountHeroIncExp');
+  incExpEl.innerText = (totalIncExp >= 0 ? '+' : '') + formatCurrency(totalIncExp);
+  incExpEl.className = 'stat-val maskable-num ' + (totalIncExp >= 0 ? 'inc' : 'exp');
+
+  var transEl = document.getElementById('accountHeroTrans');
+  transEl.innerText = (totalTrans >= 0 ? '+' : '') + formatCurrency(totalTrans);
+  transEl.className = 'stat-val maskable-num ' + (totalTrans >= 0 ? 'inc' : 'exp');
+
+  // 渲染月度卡片清單
+  var container = document.getElementById('accountMonthsList');
+  var months = Object.keys(groups).sort().reverse();
+  var html = '';
+
+  months.forEach(function(m, idx) {
+    var g = groups[m];
+    var parts = m.split('/');
+    var yr = parts[0] || '2026';
+    var mo = parts[1] || '10';
+    var monthTitle = yr + '年' + parseInt(mo, 10) + '月';
+    var isIncExpPositive = g.incExp >= 0;
+    var isTransPositive = g.trans >= 0;
+
+    var detailsHtml = '';
+    if (g.records.length === 0) {
+      detailsHtml = '<div style="padding:12px; text-align:center; font-size:12px; color:var(--text-dim);">此月份尚無隨手記帳紀錄</div>';
+    } else {
+      g.records.forEach(function(r) {
+        var sign = r.type === 'income' ? '+' : (r.type === 'expense' ? '-' : '');
+        var colorClass = r.type === 'income' ? 'substat-value up' : (r.type === 'expense' ? 'substat-value down' : '');
+        var rAmt = Math.max(0, Number(r.reimbursableAmount) || 0);
+        var rTip = rAmt > 0 ? ' <span class="inbox-badge pending" style="font-size:9px;">🤝代墊 $' + rAmt.toLocaleString() + '</span>' : '';
+        detailsHtml += '<div class="sub-record-item">' +
+          '<div class="sub-record-left">' +
+            '<div class="sub-record-info">' +
+              '<div class="sub-title">' + escapeHtml(r.category) + (r.note ? ' · ' + escapeHtml(r.note) : '') + rTip + '</div>' +
+              '<div class="sub-date">' + escapeHtml(r.date) + '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="sub-record-amount ' + colorClass + '">' + sign + '$' + Number(r.amount).toLocaleString() + '</div>' +
+        '</div>';
+      });
+    }
+
+    html += '<div class="month-group-card">' +
+      '<div class="month-group-header">' + monthTitle + '</div>' +
+      '<div class="month-group-row" onclick="toggleMonthDetails(' + idx + ')">' +
+        '<div class="month-left-flow">' +
+          '<div class="month-flow-line ' + (isIncExpPositive ? 'inc' : 'exp') + '">收支: ' + (isIncExpPositive ? '+' : '') + formatCurrency(g.incExp) + '</div>' +
+          '<div class="month-flow-line ' + (isTransPositive ? 'inc' : 'exp') + '">轉帳: ' + (isTransPositive ? '+' : '') + formatCurrency(g.trans) + '</div>' +
+        '</div>' +
+        '<div class="month-right-balance ' + (bal < 0 ? 'down' : '') + '">' +
+          '餘額: ' + formatCurrency(bal) +
+          '<span class="month-expand-arrow" id="arrow_' + idx + '">❯</span>' +
+        '</div>' +
+      '</div>' +
+      '<div class="month-details-list" id="monthDetails_' + idx + '">' +
+        detailsHtml +
+      '</div>' +
+    '</div>';
+  });
+
+  container.innerHTML = html;
+}
+
+function toggleMonthDetails(idx) {
+  var list = document.getElementById('monthDetails_' + idx);
+  var arrow = document.getElementById('arrow_' + idx);
+  if (list) {
+    var isOpen = list.classList.toggle('open');
+    if (arrow) arrow.classList.toggle('open', isOpen);
+  }
 }
 
 function renderStockHoldings(holdings) {
@@ -1234,6 +1666,27 @@ function renderStockHoldings(holdings) {
 
 function renderRecentLedger(records) {
   var container = document.getElementById('recentLedgerList');
+  var badgeEl = document.getElementById('inboxSyncBadge');
+
+  if (badgeEl) {
+    if (!records || records.length === 0) {
+      badgeEl.innerText = '已就緒';
+      badgeEl.className = 'section-badge';
+    } else {
+      var pendingCount = 0;
+      records.forEach(function(r) {
+        if (!r.synced) pendingCount++;
+      });
+      if (pendingCount > 0) {
+        badgeEl.innerText = '🟡 待電腦同調 (' + pendingCount + ' 筆)';
+        badgeEl.className = 'section-badge pending';
+      } else {
+        badgeEl.innerText = '🟢 全數已同調';
+        badgeEl.className = 'section-badge synced';
+      }
+    }
+  }
+
   if (!records || records.length === 0) {
     container.innerHTML = '<div class="list-item" style="color:var(--text-dim); justify-content:center;">尚無手機暫存記帳</div>';
     return;
@@ -1254,11 +1707,14 @@ function renderRecentLedger(records) {
       }
     }
 
+    var reimbAmt = Math.max(0, Number(rec.reimbursableAmount) || 0);
+    var reimbBadge = reimbAmt > 0 ? ' <span class="inbox-badge pending" style="font-size:9px;">🤝代墊 $' + reimbAmt.toLocaleString() + '</span>' : '';
+
     html += '<div class="list-item">' +
       '<div class="item-left">' +
       '<div class="item-icon">' + (rec.type === 'transfer' ? '🔄' : (rec.type === 'income' ? '💰' : '🍜')) + '</div>' +
       '<div class="item-details">' +
-      '<div class="item-title">' + escapeHtml(rec.category) + (rec.note ? ' <span style="font-size:12px;color:var(--text-dim);">(' + escapeHtml(rec.note) + ')</span>' : '') + '</div>' +
+      '<div class="item-title">' + escapeHtml(rec.category) + (rec.note ? ' <span style="font-size:12px;color:var(--text-dim);">(' + escapeHtml(rec.note) + ')</span>' : '') + reimbBadge + '</div>' +
       '<div class="item-subtitle">' + displayDate + ' ‧ ' + escapeHtml(rec.account) + '</div>' +
       '</div>' +
       '</div>' +
@@ -1297,19 +1753,54 @@ function setLedgerType(type) {
 
   var toGroup = document.getElementById('toAccountGroup');
   var catGroup = document.getElementById('categoryGroup');
+  var reimbGroup = document.getElementById('reimbursableGroup');
   var accLabel = document.getElementById('ledgerAccountLabel');
 
   if (type === 'transfer') {
     toGroup.style.display = 'block';
     catGroup.style.display = 'none';
+    if (reimbGroup) reimbGroup.style.display = 'none';
     accLabel.innerText = '轉出扣款帳戶';
   } else {
     toGroup.style.display = 'none';
     catGroup.style.display = 'block';
+    if (reimbGroup) reimbGroup.style.display = type === 'expense' ? 'block' : 'none';
     accLabel.innerText = type === 'expense' ? '扣款帳戶' : '存入帳戶';
   }
 
   renderCategoryTags();
+}
+
+function handleReimbursableToggle(e) {
+  var checked = document.getElementById('hasReimbursableCheckbox').checked;
+  document.getElementById('reimbursableSubWrap').style.display = checked ? 'block' : 'none';
+  if (checked) {
+    document.getElementById('reimbursableAmountInput').focus();
+  }
+  updatePersonalExpensePreview();
+}
+
+function toggleReimbursableCheckbox() {
+  var cb = document.getElementById('hasReimbursableCheckbox');
+  if (cb) {
+    cb.checked = !cb.checked;
+    handleReimbursableToggle();
+  }
+}
+
+function updatePersonalExpensePreview() {
+  var total = Number(document.getElementById('ledgerAmountInput').value) || 0;
+  var hasReimb = document.getElementById('hasReimbursableCheckbox')?.checked;
+  var reimb = hasReimb ? (Number(document.getElementById('reimbursableAmountInput').value) || 0) : 0;
+  var personal = Math.max(0, total - reimb);
+  var previewEl = document.getElementById('personalExpensePreview');
+  if (previewEl) {
+    if (reimb > 0) {
+      previewEl.innerText = '• 個人實質支出預估: $' + personal.toLocaleString() + ' (代墊: $' + reimb.toLocaleString() + ')';
+    } else {
+      previewEl.innerText = '• 個人實質支出預估: $' + total.toLocaleString();
+    }
+  }
 }
 
 function updateAccountSelectOptions(accounts) {
@@ -1357,6 +1848,8 @@ function submitLedgerEntry() {
   var toAccount = state.currentType === 'transfer' ? document.getElementById('ledgerToAccountSelect').value : '';
   var note = document.getElementById('ledgerNoteInput').value.trim();
   var date = document.getElementById('ledgerDateInput').value.replace(/-/g, '/');
+  var hasReimb = state.currentType === 'expense' && document.getElementById('hasReimbursableCheckbox')?.checked;
+  var reimbursableAmount = hasReimb ? (Number(document.getElementById('reimbursableAmountInput').value) || 0) : 0;
 
   var record = {
     id: 'rec_' + new Date().getTime() + '_' + Math.floor(Math.random() * 1000),
@@ -1364,6 +1857,7 @@ function submitLedgerEntry() {
     type: state.currentType,
     category: state.currentType === 'transfer' ? '🔄 帳戶互轉' : state.currentCategory,
     amount: amount,
+    reimbursableAmount: reimbursableAmount,
     account: account,
     toAccount: toAccount,
     note: note

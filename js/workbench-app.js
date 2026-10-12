@@ -1061,8 +1061,116 @@ class WorkbenchApp {
         }
         // 當使用者直接以 file:/// 協定開啟時，指向本機背景服務
         return 'http://127.0.0.1:8080';
+    // ==========================================
+    // 銀行帳戶專屬月度對帳抽屜 (Account Reconciliation Drawer)
+    // ==========================================
+    openAccountReconDrawer(accountName) {
+        if (!accountName) return;
+        const res = this.engine.aggregateAccountLedger(accountName, this.data);
+        if (!res) return;
+
+        const backdrop = document.getElementById('accountReconBackdrop');
+        const drawer = document.getElementById('accountReconDrawer');
+        const titleEl = document.getElementById('reconAccountTitle');
+        const heroBal = document.getElementById('reconHeroBalance');
+        const heroInit = document.getElementById('reconHeroInitial');
+        const heroIncExp = document.getElementById('reconHeroIncExp');
+        const heroTrans = document.getElementById('reconHeroTrans');
+        const container = document.getElementById('reconMonthsContainer');
+
+        if (titleEl) titleEl.textContent = `🏦 ${accountName} - 月度收支與對帳流水`;
+        if (heroBal) {
+            heroBal.textContent = `$${Math.round(res.currentBalance).toLocaleString()}`;
+            heroBal.style.color = res.currentBalance < 0 ? 'var(--danger)' : '#10b981';
+        }
+        if (heroInit) heroInit.textContent = `$${Math.round(res.initialBalance).toLocaleString()}`;
+        if (heroIncExp) {
+            const sign = res.totalIncomeExpense >= 0 ? '+' : '';
+            heroIncExp.textContent = `${sign}$${Math.round(res.totalIncomeExpense).toLocaleString()}`;
+            heroIncExp.style.color = res.totalIncomeExpense >= 0 ? '#10b981' : 'var(--danger)';
+        }
+        if (heroTrans) {
+            const sign = res.totalTransfers >= 0 ? '+' : '';
+            heroTrans.textContent = `${sign}$${Math.round(res.totalTransfers).toLocaleString()}`;
+            heroTrans.style.color = res.totalTransfers >= 0 ? '#10b981' : 'var(--danger)';
+        }
+
+        if (container) {
+            let html = '';
+            res.months.forEach((m, idx) => {
+                const incExpSign = m.incomeExpense >= 0 ? '+' : '';
+                const incExpColor = m.incomeExpense >= 0 ? '#10b981' : 'var(--danger)';
+                const transSign = m.transfer >= 0 ? '+' : '';
+                const transColor = m.transfer >= 0 ? '#10b981' : 'var(--danger)';
+                const balColor = m.balance < 0 ? 'var(--danger)' : '#10b981';
+
+                let recordsHtml = '';
+                if (m.records.length === 0) {
+                    recordsHtml = '<div style="padding:0.75rem; text-align:center; font-size:0.8rem; color:var(--text-muted);">此月無逐筆記帳流水 (由資產快照倒推)</div>';
+                } else {
+                    recordsHtml = m.records.map(r => {
+                        const isInc = r.type === 'income';
+                        const isExp = r.type === 'expense';
+                        const sign = isInc ? '+' : (isExp ? '-' : '');
+                        const color = isInc ? '#10b981' : (isExp ? 'var(--danger)' : 'var(--text-main)');
+                        const rAmt = Math.max(0, parseFloat(r.reimbursableAmount) || 0);
+                        const rBadge = rAmt > 0 ? `<span class="wb-tag warning" style="font-size:0.7rem; margin-left:4px;">🤝代墊 $${Math.round(rAmt).toLocaleString()}</span>` : '';
+                        return `
+                        <div style="display:flex; justify-content:space-between; align-items:center; padding:0.5rem 0.75rem; border-bottom:1px solid rgba(255,255,255,0.04); font-size:0.82rem;">
+                            <div>
+                                <div style="font-weight:600; color:var(--text-main);">${r.category || '收支'} ${r.note ? `· <span style="color:var(--text-muted); font-size:0.75rem;">${r.note}</span>` : ''} ${rBadge}</div>
+                                <div style="font-size:0.72rem; color:var(--text-dim);">${r.date || ''}</div>
+                            </div>
+                            <div style="font-weight:700; color:${color}; font-family:monospace;">${sign}$${Math.round(r.amount).toLocaleString()}</div>
+                        </div>`;
+                    }).join('');
+                }
+
+                html += `
+                <div style="background:rgba(255,255,255,0.02); border:1px solid var(--border-color); border-radius:10px; margin-bottom:0.75rem; overflow:hidden;">
+                    <div style="padding:0.6rem 0.9rem; font-weight:700; font-size:0.85rem; color:var(--text-muted); background:rgba(255,255,255,0.03); border-bottom:1px solid rgba(255,255,255,0.04);">
+                        ${m.displayMonth}
+                    </div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; padding:0.75rem 0.9rem; cursor:pointer;" onclick="app.togglePcReconMonth(${idx})">
+                        <div style="font-size:0.82rem; line-height:1.5;">
+                            <div style="color:${incExpColor}; font-family:monospace;">收支: ${incExpSign}$${Math.round(m.incomeExpense).toLocaleString()}</div>
+                            <div style="color:${transColor}; font-family:monospace;">轉帳: ${transSign}$${Math.round(m.transfer).toLocaleString()}</div>
+                        </div>
+                        <div style="display:flex; align-items:center; gap:0.5rem;">
+                            <div style="font-size:1.05rem; font-weight:700; color:${balColor}; font-family:monospace;">
+                                餘額: $${Math.round(m.balance).toLocaleString()}
+                            </div>
+                            <span id="pc_arrow_${idx}" style="color:var(--text-dim); font-size:0.8rem; transition:transform 0.2s;">❯</span>
+                        </div>
+                    </div>
+                    <div id="pc_records_${idx}" style="display:none; background:rgba(0,0,0,0.25); border-top:1px solid rgba(255,255,255,0.05);">
+                        ${recordsHtml}
+                    </div>
+                </div>`;
+            });
+            container.innerHTML = html;
+        }
+
+        if (backdrop) backdrop.classList.add('active');
+        if (drawer) drawer.classList.add('active');
     }
 
+    closeAccountReconDrawer() {
+        const backdrop = document.getElementById('accountReconBackdrop');
+        const drawer = document.getElementById('accountReconDrawer');
+        if (backdrop) backdrop.classList.remove('active');
+        if (drawer) drawer.classList.remove('active');
+    }
+
+    togglePcReconMonth(idx) {
+        const list = document.getElementById(`pc_records_${idx}`);
+        const arrow = document.getElementById(`pc_arrow_${idx}`);
+        if (list) {
+            const isHidden = list.style.display === 'none' || !list.style.display;
+            list.style.display = isHidden ? 'block' : 'none';
+            if (arrow) arrow.style.transform = isHidden ? 'rotate(90deg)' : 'none';
+        }
+    }
 }
 
 

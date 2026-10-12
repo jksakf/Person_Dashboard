@@ -254,7 +254,8 @@ class BankView {
                 <td class="text-right mono">${item.exchangeRate || 1.0}</td>
                 <td class="text-right mono" style="font-weight:700; color:${amtColor};">${isNegative ? '-' : ''}$${Math.round(Math.abs(twdAmt)).toLocaleString()}</td>
                 <td style="color:var(--text-muted); font-size:0.82rem;">${item.note || ''}</td>
-                <td style="text-align:center;">
+                <td style="text-align:center; white-space:nowrap;">
+                    <button class="wb-btn sm primary" onclick="event.stopPropagation(); app.openAccountReconDrawer('${item.bankName}')" title="查看該帳戶月度收支、轉帳與結餘對帳流水">📊 對帳</button>
                     <button class="wb-btn sm" onclick="event.stopPropagation(); app.openBankDrawerForEdit('${item.id}')">✏️ 編輯</button>
                     <button class="wb-btn sm danger" onclick="event.stopPropagation(); app.deleteBankAsset('${item.id}')">🗑️</button>
                 </td>

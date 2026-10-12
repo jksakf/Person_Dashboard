@@ -155,7 +155,7 @@ function submitMobileLedger(pin, record) {
   var dateStr = record.date || Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy/MM/dd');
   var nowIso = new Date().toISOString();
 
-  // 寫入列: [ID, 日期, 類型, 分類, 金額, 帳戶, 轉入帳戶, 備註, 建立時間, 已同步]
+  // 寫入列: [ID, 日期, 類型, 分類, 金額, 帳戶, 轉入帳戶, 備註, 建立時間, 已同步, 代墊金額]
   sheet.appendRow([
     id,
     dateStr,
@@ -166,7 +166,8 @@ function submitMobileLedger(pin, record) {
     record.toAccount || '',
     record.note || '',
     nowIso,
-    false // synced
+    false, // synced
+    Number(record.reimbursableAmount) || 0
   ]);
 
   return {
@@ -331,6 +332,7 @@ function getPendingLedgerRecords() {
         toAccount: String(row[6] || ''),
         note: String(row[7] || ''),
         createdAt: String(row[8] || ''),
+        reimbursableAmount: Number(row[10]) || 0,
         rowIndex: i + 1
       });
     }
@@ -365,6 +367,7 @@ function getAllLedgerRecords(limit) {
         note: String(row[7] || ''),
         createdAt: String(row[8] || ''),
         synced: row[9] === true || String(row[9]).toLowerCase() === 'true',
+        reimbursableAmount: Number(row[10]) || 0,
         rowIndex: i + 1
       });
     }
@@ -418,7 +421,8 @@ function getRecentInboxRecords(limit) {
       account: String(row[5]),
       toAccount: String(row[6] || ''),
       note: String(row[7] || ''),
-      synced: row[9] === true || String(row[9]).toLowerCase() === 'true'
+      synced: row[9] === true || String(row[9]).toLowerCase() === 'true',
+      reimbursableAmount: Number(row[10]) || 0
     });
   }
   return records;

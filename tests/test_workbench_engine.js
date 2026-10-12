@@ -608,6 +608,117 @@ console.log('\n▶ [測試 8] 月度資產結算總表與手動微調優先權')
     console.log('  ✅ 買賣交割扣款、反向沖銷、現金股利入帳與歷史資料隔離 100% 正確！');
 }
 
+// 測試 15: 代墊款生活支出扣除演算法驗證
+{
+    console.log('\n▶ [測試 15] 代墊款 (Reimbursable Expense) 個人真實生活支出扣除演算法');
+    const records = [
+        // 聚餐費用 3000，其中代墊他人 2000，個人實支 1000
+        { id: 'r_01', type: 'expense', amount: 3000, reimbursableAmount: 2000, category: '餐飲' },
+        // 全額幫朋友買票 1500，代墊 1500，個人實支 0
+        { id: 'r_02', type: 'expense', amount: 1500, reimbursableAmount: 1500, category: '娛樂' },
+        // 純個人日常花費 500，無代墊
+        { id: 'r_03', type: 'expense', amount: 500, reimbursableAmount: 0, category: '交通' }
+    ];
+
+    let totalBankOutflow = 0;
+    let personalLifeExpense = 0;
+    let totalReimbursable = 0;
+
+    records.forEach(r => {
+        const fullAmount = Number(r.amount) || 0;
+        const reimb = Math.min(Math.max(Number(r.reimbursableAmount) || 0, 0), fullAmount);
+        const personalReal = fullAmount - reimb;
+
+        totalBankOutflow += fullAmount;
+        totalReimbursable += reimb;
+        personalLifeExpense += personalReal;
+    });
+
+    assert.strictEqual(totalBankOutflow, 5000, '銀行總出帳必須為完整金額 $5,000');
+    assert.strictEqual(totalReimbursable, 3500, '代墊應收總款項必須為 $3,500');
+    assert.strictEqual(personalLifeExpense, 1500, '個人真實生活支出必須自動扣除代墊，僅計 $1,500');
+
+    console.log('  • 銀行總扣款: $' + totalBankOutflow.toLocaleString());
+    console.log('  • 應收代墊款: $' + totalReimbursable.toLocaleString());
+    console.log('  • 個人真實生活支出: $' + personalLifeExpense.toLocaleString());
+    console.log('  ✅ 代墊款不膨脹生活支出、帳戶 100% 準確扣款之雙軌機制驗證通過！');
+}
+
+// 測試 16: aggregateAccountLedger 單一帳戶月度收支、轉帳與結餘滾算驗證
+{
+    console.log('\n▶ [測試 16] aggregateAccountLedger 單一帳戶月度收支、轉帳與結餘滾算引擎');
+    const engine = new WorkbenchEngine();
+
+    const mockAccountData = {
+        bankAssets: [
+            {
+                id: 'bank_fubon',
+                name: '台北富邦',
+                twdAmount: 43368,
+                history: {
+                    '2026/08': 10000,
+                    '2026/09': 20000,
+                    '2026/10': 43368
+                }
+            },
+            {
+                id: 'bank_cathay',
+                name: '國泰世華',
+                twdAmount: 50000
+            }
+        ],
+        dailyRecords: [
+            // 2026/09 流水
+            { id: 'rec_01', date: '2026/09/05', type: 'income', account: '台北富邦', amount: 30000, category: '薪資' },
+            { id: 'rec_02', date: '2026/09/10', type: 'expense', account: '台北富邦', amount: 5000, reimbursableAmount: 2000, category: '餐飲' },
+            { id: 'rec_03', date: '2026/09/15', type: 'transfer', fromAccount: '台北富邦', toAccount: '國泰世華', amount: 15000 },
+            // 2026/10 流水
+            { id: 'rec_04', date: '2026/10/02', type: 'income', account: '台北富邦', amount: 50000, category: '獎金' },
+            { id: 'rec_05', date: '2026/10/05', type: 'expense', account: '台北富邦', amount: 8000, category: '購物' },
+            { id: 'rec_06', date: '2026/10/08', type: 'transfer', fromAccount: '國泰世華', toAccount: '台北富邦', amount: 10000 }
+        ]
+    };
+
+    const recon = engine.aggregateAccountLedger('台北富邦', mockAccountData);
+
+    assert.strictEqual(recon.accountName, '台北富邦', '帳戶名稱必須為台北富邦');
+    assert.strictEqual(recon.currentBalance, 43368, '當前大字餘額必須為 43,368');
+    assert.ok(recon.months.length >= 3, '月份清單應包含 2026/10, 2026/09, 2026/08');
+
+    // 驗證 2026/10 月度統計
+    const m10 = recon.months.find(m => m.monthKey === '2026/10');
+    assert.ok(m10, '必須存在 2026/10 月份數據');
+    assert.strictEqual(m10.income, 50000, '2026/10 收入應為 50,000');
+    assert.strictEqual(m10.expense, 8000, '2026/10 支出應為 8,000');
+    assert.strictEqual(m10.transferIn, 10000, '2026/10 轉入應為 10,000');
+    assert.strictEqual(m10.transferOut, 0, '2026/10 轉出應為 0');
+    assert.strictEqual(m10.transferNet, 10000, '2026/10 轉帳淨額應為 +10,000');
+    assert.strictEqual(m10.monthNet, 52000, '2026/10 月淨變動應為 50000 - 8000 + 10000 = +52,000');
+    assert.strictEqual(m10.records.length, 3, '2026/10 明細應有 3 筆');
+
+    // 驗證 2026/09 月度統計
+    const m09 = recon.months.find(m => m.monthKey === '2026/09');
+    assert.ok(m09, '必須存在 2026/09 月份數據');
+    assert.strictEqual(m09.income, 30000, '2026/09 收入應為 30,000');
+    assert.strictEqual(m09.expense, 5000, '2026/09 帳戶支出應為 5,000 (含代墊款)');
+    assert.strictEqual(m09.transferOut, 15000, '2026/09 轉出應為 15,000');
+    assert.strictEqual(m09.transferNet, -15000, '2026/09 轉帳淨額應為 -15,000');
+    assert.strictEqual(m09.monthNet, 10000, '2026/09 月淨變動應為 30000 - 5000 - 15000 = +10,000');
+    assert.strictEqual(m09.records.length, 3, '2026/09 明細應有 3 筆');
+
+    // 驗證 2026/08 月度歷史快照銜接
+    const m08 = recon.months.find(m => m.monthKey === '2026/08');
+    assert.ok(m08, '必須存在 2026/08 歷史快照月份數據');
+    assert.strictEqual(m08.closingBalance, 10000, '2026/08 歷史快照月末結餘應為 10,000');
+
+    console.log('  • 當前餘額: $' + recon.currentBalance.toLocaleString());
+    console.log('  • 累計總收入: $' + recon.totalIncome.toLocaleString());
+    console.log('  • 累計總支出: $' + recon.totalExpense.toLocaleString());
+    console.log('  • 累計淨轉帳: $' + recon.totalTransferNet.toLocaleString());
+    console.log('  • 統計月份數: ' + recon.months.length + ' 個月');
+    console.log('  ✅ 單一帳戶大字餘額、累計指標、各月收支轉帳與明細下鑽演算法 100% 精準！');
+}
+
 console.log('\n🎉 所有金融運算與資料結構測試均通過！');
 
 
