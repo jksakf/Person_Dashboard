@@ -923,12 +923,12 @@ class DrawerView {
                         <input type="number" step="any" class="wb-input mono" id="drawer_daily_amount" value="${item.amount || ''}" placeholder="請輸入金額" style="font-size:1.15rem; font-weight:700;">
                     </div>
 
-                    <div class="wb-form-group col-full" id="group_daily_reimbursable" style="${item.type === 'expense' ? 'display:flex; flex-direction:column; gap:4px;' : 'display:none;'} background: rgba(56, 189, 248, 0.05); border: 1px dashed rgba(56, 189, 248, 0.3); border-radius: 8px; padding: 8px 12px;">
-                        <label class="wb-label" style="color:var(--accent-blue); display:flex; justify-content:space-between; margin:0;">
-                            <span>🤝 其中代墊 / 幫他人代付 (選填)</span>
-                            <span style="font-size:0.75rem; color:var(--text-dim);">個人生活支出將自動排除</span>
+                    <div class="wb-form-group col-full" id="group_daily_reimbursable" style="${item.type !== 'transfer' ? 'display:flex; flex-direction:column; gap:4px;' : 'display:none;'} background: rgba(56, 189, 248, 0.05); border: 1px dashed rgba(56, 189, 248, 0.3); border-radius: 8px; padding: 8px 12px;">
+                        <label class="wb-label" id="label_daily_reimbursable" style="color:var(--accent-blue); display:flex; justify-content:space-between; margin:0;">
+                            <span id="text_daily_reimbursable_title">${item.type === 'income' ? '🤝 屬於代墊款收回 / 他人還款 (選填)' : '🤝 其中代墊 / 幫他人代付 (選填)'}</span>
+                            <span style="font-size:0.75rem; color:var(--text-dim);" id="text_daily_reimbursable_tip">${item.type === 'income' ? '生活總收入將自動排除' : '個人生活支出將自動排除'}</span>
                         </label>
-                        <input type="number" step="any" class="wb-input mono" id="drawer_daily_reimbursable" value="${item.reimbursableAmount || ''}" placeholder="0 (無代墊請留空)">
+                        <input type="number" step="any" class="wb-input mono" id="drawer_daily_reimbursable" value="${item.reimbursableAmount || ''}" placeholder="${item.type === 'income' ? '輸入收回額度 (全額收回請填金額)' : '0 (無代墊請留空)'}">
                     </div>
 
                     <div class="wb-form-group ${item.type === 'transfer' ? '' : 'col-full'}" id="group_daily_account">
@@ -976,7 +976,19 @@ class DrawerView {
         }
         const reimbGroup = document.getElementById('group_daily_reimbursable');
         if (reimbGroup) {
-            reimbGroup.style.display = type === 'expense' ? 'flex' : 'none';
+            reimbGroup.style.display = (type === 'expense' || type === 'income') ? 'flex' : 'none';
+            const titleEl = document.getElementById('text_daily_reimbursable_title');
+            const tipEl = document.getElementById('text_daily_reimbursable_tip');
+            const inputEl = document.getElementById('drawer_daily_reimbursable');
+            if (titleEl) {
+                titleEl.textContent = type === 'income' ? '🤝 屬於代墊款收回 / 他人還款 (選填)' : '🤝 其中代墊 / 幫他人代付 (選填)';
+            }
+            if (tipEl) {
+                tipEl.textContent = type === 'income' ? '生活總收入將自動排除' : '個人生活支出將自動排除';
+            }
+            if (inputEl) {
+                inputEl.placeholder = type === 'income' ? '輸入收回額度 (全額收回請填金額)' : '0 (無代墊請留空)';
+            }
         }
         const accGroup = document.getElementById('group_daily_account');
         if (accGroup) {
@@ -1235,7 +1247,7 @@ class DrawerView {
                 }
             }
 
-            const reimbursableAmount = type === 'expense' ? (parseFloat(document.getElementById('drawer_daily_reimbursable')?.value) || 0) : 0;
+            const reimbursableAmount = (type === 'expense' || type === 'income') ? (parseFloat(document.getElementById('drawer_daily_reimbursable')?.value) || 0) : 0;
 
             this.editingItem.date = date;
             this.editingItem.type = type;

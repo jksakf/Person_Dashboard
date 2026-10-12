@@ -1734,7 +1734,14 @@ function renderRecentLedger(records) {
     }
 
     var reimbAmt = Math.max(0, Number(rec.reimbursableAmount) || 0);
-    var reimbBadge = reimbAmt > 0 ? ' <span class="inbox-badge pending" style="font-size:9px;">🤝代墊 $' + reimbAmt.toLocaleString() + '</span>' : '';
+    var reimbBadge = '';
+    if (reimbAmt > 0) {
+      if (rec.type === 'expense') {
+        reimbBadge = ' <span class="inbox-badge pending" style="font-size:9px;">🤝代墊 $' + reimbAmt.toLocaleString() + '</span>';
+      } else if (rec.type === 'income') {
+        reimbBadge = ' <span class="inbox-badge synced" style="font-size:9px; background:rgba(56,189,248,0.15); color:#38bdf8; border:1px solid rgba(56,189,248,0.3);">🤝代墊收回</span>';
+      }
+    }
 
     html += '<div class="list-item">' +
       '<div class="item-left">' +
@@ -1790,18 +1797,34 @@ function setLedgerType(type) {
   } else {
     toGroup.style.display = 'none';
     catGroup.style.display = 'block';
-    if (reimbGroup) reimbGroup.style.display = type === 'expense' ? 'block' : 'none';
+    if (reimbGroup) {
+      reimbGroup.style.display = 'block';
+      var reimbLabel = document.querySelector('#reimbursableGroup label span');
+      var reimbTip = document.getElementById('reimbursableTip');
+      if (reimbLabel) {
+        reimbLabel.innerText = type === 'income' ? '🤝 屬於代墊款收回 / 他人還款' : '🤝 含有代墊 / 幫他人代付';
+      }
+      if (reimbTip) {
+        reimbTip.innerText = type === 'income' ? '不計個人生活收入' : '不計個人生活支出';
+      }
+    }
     accLabel.innerText = type === 'expense' ? '扣款帳戶' : '存入帳戶';
   }
 
   renderCategoryTags();
+  updatePersonalExpensePreview();
 }
 
 function handleReimbursableToggle(e) {
   var checked = document.getElementById('hasReimbursableCheckbox').checked;
   document.getElementById('reimbursableSubWrap').style.display = checked ? 'block' : 'none';
   if (checked) {
-    document.getElementById('reimbursableAmountInput').focus();
+    var curAmt = document.getElementById('ledgerAmountInput').value;
+    var reimbInput = document.getElementById('reimbursableAmountInput');
+    if (state.currentType === 'income' && curAmt && !reimbInput.value) {
+      reimbInput.value = curAmt;
+    }
+    reimbInput.focus();
   }
   updatePersonalExpensePreview();
 }
@@ -1817,14 +1840,22 @@ function toggleReimbursableCheckbox() {
 function updatePersonalExpensePreview() {
   var total = Number(document.getElementById('ledgerAmountInput').value) || 0;
   var hasReimb = document.getElementById('hasReimbursableCheckbox')?.checked;
-  var reimb = hasReimb ? (Number(document.getElementById('reimbursableAmountInput').value) || 0) : 0;
+  var reimb = hasReimb ? (Number(document.getElementById('reimbursableAmountInput').value) || (state.currentType === 'income' ? total : 0)) : 0;
   var personal = Math.max(0, total - reimb);
   var previewEl = document.getElementById('personalExpensePreview');
   if (previewEl) {
-    if (reimb > 0) {
-      previewEl.innerText = '• 個人實質支出預估: $' + personal.toLocaleString() + ' (代墊: $' + reimb.toLocaleString() + ')';
+    if (state.currentType === 'income') {
+      if (hasReimb) {
+        previewEl.innerText = '• 個人實質收入預估: $' + personal.toLocaleString() + ' (代墊收回: $' + reimb.toLocaleString() + ')';
+      } else {
+        previewEl.innerText = '• 個人實質收入預估: $' + total.toLocaleString();
+      }
     } else {
-      previewEl.innerText = '• 個人實質支出預估: $' + total.toLocaleString();
+      if (reimb > 0) {
+        previewEl.innerText = '• 個人實質支出預估: $' + personal.toLocaleString() + ' (代墊: $' + reimb.toLocaleString() + ')';
+      } else {
+        previewEl.innerText = '• 個人實質支出預估: $' + total.toLocaleString();
+      }
     }
   }
 }

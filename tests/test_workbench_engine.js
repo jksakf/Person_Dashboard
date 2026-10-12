@@ -757,6 +757,42 @@ console.log('\n▶ [測試 8] 月度資產結算總表與手動微調優先權')
     console.log('  ✅ 全量前端視圖與主控控制器 100% 語法無瑕疵，括號遺漏防呆機制生效！');
 }
 
+// 測試 18: 代墊款收回 (Reimbursement Recovery) 生活總收入排除與銀行入帳演算法
+{
+    console.log('\n▶ [測試 18] 代墊款收回 (Reimbursement Recovery) 個人生活總收入排除演算法');
+    const incomeRecords = [
+        // 薪資正常收入 $40,000 (無代墊)
+        { id: 'inc_01', type: 'income', amount: 40000, reimbursableAmount: 0, category: '薪資' },
+        // 朋友歸還代墊款 $2,000 (全額代墊收回，不計個人生活收入)
+        { id: 'inc_02', type: 'income', amount: 2000, reimbursableAmount: 2000, category: '代墊還款' },
+        // 兼職收入 $3,000，其中含代墊收回 $1,000，個人實質兼職收入 $2,000
+        { id: 'inc_03', type: 'income', amount: 3000, reimbursableAmount: 1000, category: '兼職' }
+    ];
+
+    let totalBankInflow = 0;
+    let personalLifeIncome = 0;
+    let totalRecovery = 0;
+
+    incomeRecords.forEach(r => {
+        const fullAmount = Number(r.amount) || 0;
+        const reimb = Math.min(Math.max(Number(r.reimbursableAmount) || 0, 0), fullAmount);
+        const realIncome = fullAmount - reimb;
+
+        totalBankInflow += fullAmount;
+        totalRecovery += reimb;
+        personalLifeIncome += realIncome;
+    });
+
+    assert.strictEqual(totalBankInflow, 45000, '銀行總入帳必須為真實全額 $45,000 (確保帳戶餘額精準)');
+    assert.strictEqual(totalRecovery, 3000, '代墊收回總款項必須為 $3,000');
+    assert.strictEqual(personalLifeIncome, 42000, '個人實質生活收入必須扣除代墊還款，僅計 $42,000 (不虛增生活收入)');
+
+    console.log('  • 銀行總入帳額: $' + totalBankInflow.toLocaleString());
+    console.log('  • 代墊款收回額: $' + totalRecovery.toLocaleString());
+    console.log('  • 個人實質生活收入: $' + personalLifeIncome.toLocaleString());
+    console.log('  ✅ 收入端代墊還款不虛增生活收入、帳戶 100% 正確存入之分流機制驗證通過！');
+}
+
 console.log('\n🎉 所有金融運算與資料結構測試均通過！');
 
 

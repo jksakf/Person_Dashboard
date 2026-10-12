@@ -3710,7 +3710,7 @@
       "stockFeeRate": 0.001425,
       "stockTaxRate": 0.003
     },
-    "lastUpdated": "2026-10-12T07:10:37.080Z",
+    "lastUpdated": "2026-10-12T07:32:06.738Z",
     "version": "1.2.1",
     "accountList": [
       "富邦",
@@ -5909,7 +5909,9 @@
       "amount": 15000,
       "account": "國泰(青年子帳戶)",
       "toAccount": "國泰證券交割戶",
-      "note": ""
+      "note": "",
+      "accountDelta": -15000,
+      "balanceAfter": 29775
     },
     {
       "id": "rec_1791784780894_365",
@@ -5919,7 +5921,9 @@
       "amount": 50000,
       "account": "富邦",
       "toAccount": "元大CMA",
-      "note": ""
+      "note": "",
+      "accountDelta": 50000,
+      "balanceAfter": 37999
     },
     {
       "id": "rec_1791645815855_20",
@@ -5929,7 +5933,9 @@
       "amount": 820,
       "account": "國泰(青年子帳戶)",
       "toAccount": "",
-      "note": "居酒屋-冠偉聚"
+      "note": "居酒屋-冠偉聚",
+      "accountDelta": -820,
+      "balanceAfter": 44775
     },
     {
       "id": "rec_1791645793525_78",
@@ -5939,7 +5945,9 @@
       "amount": 10000,
       "account": "國泰(青年子帳戶)",
       "toAccount": "",
-      "note": "佑詰還錢"
+      "note": "佑詰還錢",
+      "accountDelta": 10000,
+      "balanceAfter": 45595
     },
     {
       "id": "rec_1791622755698_799",
@@ -5959,7 +5967,9 @@
       "amount": 6000,
       "account": "國泰(青年子帳戶)",
       "toAccount": "國泰保險金",
-      "note": "(固定排程) 保險"
+      "note": "(固定排程) 保險",
+      "accountDelta": -6000,
+      "balanceAfter": 35595
     },
     {
       "id": "rec_1791559375816_133",
@@ -5979,7 +5989,9 @@
       "amount": 41595,
       "account": "國泰證券交割戶",
       "toAccount": "國泰(青年子帳戶)",
-      "note": ""
+      "note": "",
+      "accountDelta": 41595,
+      "balanceAfter": 41595
     },
     {
       "id": "rec_1791449701139_787",
@@ -6089,7 +6101,9 @@
       "amount": 95,
       "account": "國泰(青年子帳戶)",
       "toAccount": "國泰證券交割戶",
-      "note": ""
+      "note": "",
+      "accountDelta": -95,
+      "balanceAfter": 0
     },
     {
       "id": "rec_1791033360282_170",

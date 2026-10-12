@@ -1126,7 +1126,14 @@ class WorkbenchApp {
                             }
                         }
                         const rAmt = Math.max(0, parseFloat(r.reimbursableAmount) || 0);
-                        const rBadge = rAmt > 0 ? `<span class="wb-tag warning" style="font-size:0.7rem; margin-left:4px;">🤝代墊 $${Math.round(rAmt).toLocaleString()}</span>` : '';
+                        let rBadge = '';
+                        if (rAmt > 0) {
+                            if (isExp) {
+                                rBadge = `<span class="wb-tag warning" style="font-size:0.7rem; margin-left:4px;">🤝代墊 $${Math.round(rAmt).toLocaleString()}</span>`;
+                            } else if (isInc) {
+                                rBadge = `<span class="wb-tag info" style="font-size:0.7rem; margin-left:4px; background:rgba(56,189,248,0.15); color:#38bdf8; border:1px solid rgba(56,189,248,0.3);">🤝代墊收回</span>`;
+                            }
+                        }
                         const balText = (r.balanceAfter !== undefined && !isNaN(r.balanceAfter))
                             ? `<div style="font-size:0.72rem; color:var(--text-muted); font-family:monospace; margin-top:2px;">帳戶餘額: $${Math.round(r.balanceAfter).toLocaleString()}</div>`
                             : '';

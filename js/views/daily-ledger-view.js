@@ -65,7 +65,8 @@ class DailyLedgerView {
                     const reimb = Math.min(amt, Math.max(0, parseFloat(r.reimbursableAmount) || 0));
                     totalExpense += (amt - reimb);
                 } else if (r.type === 'income') {
-                    totalIncome += amt;
+                    const reimb = Math.min(amt, Math.max(0, parseFloat(r.reimbursableAmount) || 0));
+                    totalIncome += (amt - reimb);
                 }
             }
         });
@@ -140,7 +141,8 @@ class DailyLedgerView {
                     const reimb = Math.min(amt, Math.max(0, parseFloat(r.reimbursableAmount) || 0));
                     dailySummary[d].expense += (amt - reimb);
                 } else if (r.type === 'income') {
-                    dailySummary[d].income += amt;
+                    const reimb = Math.min(amt, Math.max(0, parseFloat(r.reimbursableAmount) || 0));
+                    dailySummary[d].income += (amt - reimb);
                 } else if (r.type === 'transfer') {
                     dailySummary[d].hasTransfer = true;
                 }
@@ -336,9 +338,17 @@ class DailyLedgerView {
 
             const reimbAmount = Math.max(0, parseFloat(r.reimbursableAmount) || 0);
             const personalExpense = Math.max(0, amt - reimbAmount);
-            const reimbBadge = reimbAmount > 0 
-                ? `<span class="wb-tag warning" style="font-size:0.7rem; padding:1px 6px; margin-left:6px;" title="代墊 $${Math.round(reimbAmount).toLocaleString()}，個人實支 $${Math.round(personalExpense).toLocaleString()}">🤝 代墊 $${Math.round(reimbAmount).toLocaleString()}</span>` 
-                : '';
+            let reimbBadge = '';
+            let metaTip = '';
+            if (reimbAmount > 0) {
+                if (r.type === 'expense') {
+                    reimbBadge = `<span class="wb-tag warning" style="font-size:0.7rem; padding:1px 6px; margin-left:6px;" title="代墊 $${Math.round(reimbAmount).toLocaleString()}，個人實支 $${Math.round(personalExpense).toLocaleString()}">🤝 代墊 $${Math.round(reimbAmount).toLocaleString()}</span>`;
+                    metaTip = `<span style="color:var(--accent-blue);">實支 $${Math.round(personalExpense).toLocaleString()}</span>`;
+                } else if (r.type === 'income') {
+                    reimbBadge = `<span class="wb-tag info" style="font-size:0.7rem; padding:1px 6px; margin-left:6px; background:rgba(56,189,248,0.15); color:#38bdf8; border:1px solid rgba(56,189,248,0.3);" title="代墊款收回，不計入生活收入">🤝 代墊收回</span>`;
+                    metaTip = `<span style="color:var(--text-muted); font-size:0.75rem;">不計入生活收入</span>`;
+                }
+            }
 
             html += `
             <div class="wb-record-card">
@@ -346,14 +356,14 @@ class DailyLedgerView {
                     <div class="wb-record-cat-icon">${icon}</div>
                     <div class="wb-record-info">
                         <div class="wb-record-title">
-                            ${r.category || '一般支出'} 
+                            ${r.category || (r.type === 'income' ? '日常收入' : '一般支出')} 
                             ${r.note ? `<span class="wb-record-note">· ${r.note}</span>` : ''}
                             ${reimbBadge}
                         </div>
                         <div class="wb-record-meta">
                             <span>💳 ${r.account || '未指定帳戶'}</span>
                             ${r.toAccount ? `<span>➔ ${r.toAccount}</span>` : ''}
-                            ${reimbAmount > 0 ? `<span style="color:var(--accent-blue);">實支 $${Math.round(personalExpense).toLocaleString()}</span>` : ''}
+                            ${metaTip}
                         </div>
                     </div>
                 </div>
