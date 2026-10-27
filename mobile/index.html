@@ -1394,6 +1394,28 @@ body::after {
 // 🚀 PWA 升級模組：自建鍵盤、時段預測、離線發信匣
 // ==========================================
 
+const firebaseConfig = {
+  apiKey: "AIzaSyARafoeom9IhbbIQ7Nvd_FsvC8FZseHMz8",
+  authDomain: "dashboard-c434d.firebaseapp.com",
+  projectId: "dashboard-c434d",
+  storageBucket: "dashboard-c434d.firebasestorage.app",
+  messagingSenderId: "259127007006",
+  appId: "1:259127007006:web:6430dce6b1cbfbf9ed1b0f",
+  measurementId: "G-EKVSHPRVM3"
+};
+
+try {
+  if (typeof firebase !== 'undefined') {
+    if (!firebase.apps.length) {
+      firebase.initializeApp(firebaseConfig);
+    }
+    window.firestoreDb = firebase.firestore();
+    console.log('[Firebase] Firestore 雲端即時中轉已連線');
+  }
+} catch (e) {
+  console.warn('[Firebase] 初始化提醒:', e);
+}
+
 var currentReimbTarget = '家人';
 function setReimbTarget(target) {
   currentReimbTarget = target;

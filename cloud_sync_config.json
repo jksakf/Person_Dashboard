@@ -2,16 +2,17 @@
   "gasUrl": "https://script.google.com/macros/s/AKfycbzAiu85yYiHLLvBpelnRfgkd7MFIofiXE42qd4aty6oBNXZcMAchItqHLkG78WhOSd1tQ/exec",
   "syncToken": "money_sync_secret_token",
   "autoSyncOnStart": true,
-  "lastSyncTime": "2026/10/27 22:31:32",
+  "lastSyncTime": "2026/10/27 22:59:52",
   "lastSyncStatus": "歷史補拉成功 (補入 0 筆，鏡像已更新)",
   "syncProvider": "firebase",
   "firebaseConfig": {
-    "apiKey": "YOUR_FIREBASE_API_KEY",
-    "authDomain": "YOUR_PROJECT_ID.firebaseapp.com",
-    "projectId": "YOUR_PROJECT_ID",
-    "storageBucket": "YOUR_PROJECT_ID.firebasestorage.app",
-    "messagingSenderId": "YOUR_MESSAGING_SENDER_ID",
-    "appId": "YOUR_APP_ID"
+    "apiKey": "AIzaSyARafoeom9IhbbIQ7Nvd_FsvC8FZseHMz8",
+    "authDomain": "dashboard-c434d.firebaseapp.com",
+    "projectId": "dashboard-c434d",
+    "storageBucket": "dashboard-c434d.firebasestorage.app",
+    "messagingSenderId": "259127007006",
+    "appId": "1:259127007006:web:6430dce6b1cbfbf9ed1b0f",
+    "measurementId": "G-EKVSHPRVM3"
   },
   "secretToken": "money_sync_secret_token",
   "testKey": "test_value"
