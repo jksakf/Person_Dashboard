@@ -121,7 +121,7 @@ class WorkbenchApp {
         // 立即發送第一次心跳
         sendBeat();
 
-        // 每 5 秒定期心跳續約 (伺服器無心跳 30 分鐘自動退出)
+        // 每 5 秒定期心跳續約 (伺服器無心跳 5 分鐘自動安全退出)
         if (this.heartbeatInterval) clearInterval(this.heartbeatInterval);
         this.heartbeatInterval = setInterval(sendBeat, 5000);
 

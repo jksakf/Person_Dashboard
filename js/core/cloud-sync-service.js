@@ -280,7 +280,104 @@ class CloudSyncService {
     /**
      * 強制補拉雲端全部暫存歷史記帳 (一鍵修復)
      */
-    async executeForceSync(saveAllDataFn) {
+    async /**
+     * 【流量層即時中轉與自動落盤歸檔】(Rolling Buffer Archiver & GC)
+     * 接收手機端由 Firestore 送來之即時流水，執行冪等去重、動態更新活存餘額並落盤至本地 assets_data.json
+     * @param {Array} records 待落盤的流水陣列
+     * @param {Function} [saveFn] 自訂保存函式
+     * @returns {Object} 落盤結果
+     */
+    async archiveAndCleanLedger(records = [], saveFn) {
+        if (!Array.isArray(records) || records.length === 0) {
+            return { success: true, count: 0, addedRecordIds: [] };
+        }
+
+        const effectiveSaveFn = typeof saveFn === 'function' ? saveFn : this.saveAllDataFn;
+        if (typeof effectiveSaveFn !== 'function') {
+            throw new Error('未提供有效的落盤保存函式 (saveAllDataFn)');
+        }
+
+        if (!fs.existsSync(this.assetsDataFile)) {
+            throw new Error('找不到主要資料庫檔案 assets_data.json');
+        }
+
+        const rawContent = fs.readFileSync(this.assetsDataFile, 'utf8').replace(/^﻿/, '');
+        const data = JSON.parse(rawContent);
+
+        data.dailyRecords = data.dailyRecords || [];
+        const existingIdMap = new Set(data.dailyRecords.map(r => r.id));
+
+        // 尋找最新日期的銀行項目以便同步增減餘額
+        const dates = Array.from(new Set((data.bankAssets || []).map(b => b.date).filter(Boolean))).sort();
+        const latestDate = dates[dates.length - 1];
+
+        let newAddedCount = 0;
+        const addedRecordIds = [];
+
+        for (const rec of records) {
+            if (!rec || !rec.id) continue;
+            if (!existingIdMap.has(rec.id)) {
+                const newRecord = {
+                    id: rec.id,
+                    date: this.normalizeDate(rec.date),
+                    type: rec.type || 'expense',
+                    category: rec.category || '未分類',
+                    amount: Number(rec.amount) || 0,
+                    reimbursableAmount: Number(rec.reimbursableAmount) || 0,
+                    reimbursableTarget: rec.reimbursableTarget || '',
+                    account: rec.account || '現金',
+                    toAccount: rec.toAccount || '',
+                    note: rec.note || ''
+                };
+
+                data.dailyRecords.unshift(newRecord);
+                existingIdMap.add(rec.id);
+                addedRecordIds.push(rec.id);
+                newAddedCount++;
+
+                // 動態調整銀行活存餘額
+                const amt = Number(rec.amount) || 0;
+                if (data.bankAssets && latestDate) {
+                    if (rec.type === 'expense') {
+                        const targetBank = data.bankAssets.find(b => b.date === latestDate && b.bankName === rec.account);
+                        if (targetBank) {
+                            targetBank.twdAmount = (Number(targetBank.twdAmount) || 0) - amt;
+                            targetBank.originalAmount = (Number(targetBank.originalAmount) || 0) - amt;
+                        }
+                    } else if (rec.type === 'income') {
+                        const targetBank = data.bankAssets.find(b => b.date === latestDate && b.bankName === rec.account);
+                        if (targetBank) {
+                            targetBank.twdAmount = (Number(targetBank.twdAmount) || 0) + amt;
+                            targetBank.originalAmount = (Number(targetBank.originalAmount) || 0) + amt;
+                        }
+                    } else if (rec.type === 'transfer' && rec.toAccount) {
+                        const fromBank = data.bankAssets.find(b => b.date === latestDate && b.bankName === rec.account);
+                        const toBank = data.bankAssets.find(b => b.date === latestDate && b.bankName === rec.toAccount);
+                        if (fromBank) {
+                            fromBank.twdAmount = (Number(fromBank.twdAmount) || 0) - amt;
+                            fromBank.originalAmount = (Number(fromBank.originalAmount) || 0) - amt;
+                        }
+                        if (toBank) {
+                            toBank.twdAmount = (Number(toBank.twdAmount) || 0) + amt;
+                            toBank.originalAmount = (Number(toBank.originalAmount) || 0) + amt;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (newAddedCount > 0) {
+            effectiveSaveFn(data);
+        }
+
+        return {
+            success: true,
+            addedCount: newAddedCount,
+            addedRecordIds: addedRecordIds
+        };
+    }
+
+    executeForceSync(saveAllDataFn) {
         return this.executeSync(saveAllDataFn, { forceAll: true });
     }
 

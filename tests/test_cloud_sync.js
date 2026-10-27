@@ -111,6 +111,24 @@ testService.httpsPostFollowRedirect = async (url, payload) => {
         console.log('  • 第二次補拉：冪等查重生效，重複帳目自動略過');
 
         console.log('  ✅ 兩階段 ACK 協議與歷史補拉冪等性驗證通過！\n');
+
+        // 5. 測試 archiveAndCleanLedger 流量層即時落盤與清道夫
+        console.log('▶ [測試 5] archiveAndCleanLedger 流量層即時落盤與清道夫');
+        const testIncoming = [
+            { id: 'rec_firestore_001', date: '2026/10/27', type: 'expense', category: '🍱 午餐', amount: 120, account: '現金', note: '便當' },
+            { id: 'rec_firestore_002', date: '2026/10/27', type: 'expense', category: '☕ 飲料', amount: 65, reimbursableAmount: 65, reimbursableTarget: '同事', account: '現金', note: '[同事] 拿鐵' }
+        ];
+        const archiveRes = await testService.archiveAndCleanLedger(testIncoming, testSaveFn);
+        assert.strictEqual(archiveRes.addedCount, 2, '應成功新增 2 筆');
+        assert(archiveRes.addedRecordIds.includes('rec_firestore_001'), '應包含 rec_firestore_001');
+        assert(archiveRes.addedRecordIds.includes('rec_firestore_002'), '應包含 rec_firestore_002');
+
+        // 再次呼叫重複 ID 測試冪等性
+        const duplicateRes = await testService.archiveAndCleanLedger(testIncoming, testSaveFn);
+        assert.strictEqual(duplicateRes.addedCount, 0, '重複筆數應被查重過濾');
+        console.log('  • Firestore 即時流水落盤與去重查驗通過 (2 筆寫入，0 筆重複)');
+        console.log('  ✅ archiveAndCleanLedger 流量層即時落盤驗證通過！\n');
+
         console.log('🎉 所有雲端手機雙向同步增強單元測試全數順利通過！');
     } finally {
         if (fs.existsSync(mockTempFile)) {

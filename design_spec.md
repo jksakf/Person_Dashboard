@@ -838,8 +838,73 @@
 └──────────────────────────────┘
 ```
 
+---
 
+## 33. 🚀 專屬原生微型啟動器與伺服器生命週期優化規格 (Native Launcher & Server Lifecycle)
 
+### 33.1 需求總結 (Requirements Summary)
+1. **淘汰 Windows Script Host (VBScript)**：因應微軟官方宣告棄用 VBScript，全面移除專案中的 `Start-Workbench.vbs`。
+2. **建置原生微型啟動器 (`Start-Workbench.exe`)**：
+   - 使用 Windows 內建 C# 編譯器 (`csc.exe`) 編譯，免安裝任何外部 SDK 或 Visual Studio。
+   - 採用 WinExe 視窗子系統，雙擊執行保證 100% 無黑主控台視窗閃爍。
+   - 輕量化生命週期：檢查 Port 8080 $\rightarrow$ 背景喚起 `node server.js` $\rightarrow$ 預設瀏覽器開啟 `http://localhost:8080/workbench.html` $\rightarrow$ 啟動器行程立即自我退出，不佔用背景記憶體。
+3. **優化伺服器心跳逾時時間 (Auto-Shutdown)**：
+   - 將 `server.js` 中的無心跳逾時安全守護時間從 30 分鐘縮短至 **5 分鐘** (`INACTIVITY_TIMEOUT_MS = 5 * 60 * 1000`)。
+   - 關閉所有分頁後 5 分鐘內自動退出 Node.js 行程，更迅速釋放 Port 8080 及系統資源。
 
+### 33.2 正式假設 (Formal Assumptions)
+1. **[假設 1 - Windows .NET Framework 內建工具]**：使用者環境為 Windows 10/11，作業系統目錄必備 `C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe`（或對應 32 位元路徑），可原生編譯 C# 4.0+ 原始碼。
+2. **[假設 2 - Node.js 環境全域可用]**：使用者系統環境變數已具備 `node`，可在背景工作目錄直接呼叫 `node server.js`。
+3. **[假設 3 - 5 分鐘心跳緩衝]**：5 分鐘無心跳逾時足以容忍瀏覽器背景分頁暫時睡眠或使用者短暫切換應用程式，兼顧便利與資源釋放。
 
+### 33.3 決策紀錄 (Decision Log)
 
+| 決策項目 | 決策方案 | 評估考量與採納原因 |
+| :--- | :--- | :--- |
+| **1. 啟動器載體** | **方案 A：原生 C# WinExe 編譯產出 Start-Workbench.exe (Recommended)** | • 徹底消弭黑主控台視窗。<br>• 解決 Windows 預設禁止雙擊 `.ps1` 腳本的痛點。<br>• 原始碼 `Start-Workbench.cs` 開源透明，無安全性疑慮。 |
+| **2. 編譯依賴策略** | **Windows 內建 csc.exe 免安裝工具鏈** | • 奉行零外部依賴原則，不需要使用者安裝 Visual Studio 或 .NET SDK。<br>• 提供符合規範的 `build-launcher.ps1` 達成一鍵建置。 |
+| **3. 啟動器常駐模式** | **非同步自我終止 (Fire & Forget)** | • 啟動器完成伺服器拉起與瀏覽器呼叫後立即 `Environment.Exit(0)`。<br>• 避免右下角常駐多餘行程浪費記憶體。 |
+| **4. 服務端自動終止機制** | **縮短逾時至 5 分鐘** | • 避免分頁關閉後背景行程佔用 8080 端口長達半小時。<br>• 保留 `Stop-Workbench.bat` 作為手動立即終止工具。 |
+
+### 33.4 系統架構與組件規格
+
+```text
+┌─────────────────────────────────────────────────────────────┐
+│              使用者雙擊 Start-Workbench.exe                  │
+└──────────────────────────────┬──────────────────────────────┘
+                               │
+            ┌──────────────────┴──────────────────┐
+            ▼                                     ▼
+   [Port 8080 未監聽]                     [Port 8080 已在執行]
+            │                                     │
+            ▼                                     │
+┌──────────────────────────────┐                  │
+│ 背景隱藏啟動 node server.js  │                  │
+└───────────┬──────────────────┘                  │
+            │                                     │
+            └──────────────────┬──────────────────┘
+                               │ (等待 500ms)
+                               ▼
+            ┌─────────────────────────────────────┐
+            │ 預設瀏覽器開啟 workbench.html        │
+            └──────────────────┬──────────────────┘
+                               │
+                               ▼
+            ┌─────────────────────────────────────┐
+            │ Start-Workbench.exe 立即結束退出   │
+            └─────────────────────────────────────┘
+```
+
+#### 組件清單與規格定義：
+1. **`Start-Workbench.cs`**：
+   - 引用 `System.Diagnostics`, `System.Net.Sockets`, `System.Windows.Forms`。
+   - `[STAThread]` 進入點，編譯旗標 `/target:winexe`。
+   - 透過 TCP 測試 `127.0.0.1:8080`，未連線則 `Process.Start` 喚起 `node server.js`（`CreateNoWindow = true`, `WindowStyle = Hidden`）。
+   - 調用系統預設關聯瀏覽器開啟 `http://localhost:8080/workbench.html`。
+2. **`build-launcher.ps1`**：
+   - UTF-8 with BOM，PowerShell 5.1 相容。
+   - 自動解析 `Framework64` 與 `Framework` 目錄尋找 `csc.exe`。
+   - 執行命令產出 `Start-Workbench.exe`，並回報建置成果。
+3. **`server.js`**：
+   - 調整 `INACTIVITY_TIMEOUT_MS = 5 * 60 * 1000`。
+   - 每 5 秒接收心跳續約，5 分鐘無心跳調用 `process.exit(0)`。

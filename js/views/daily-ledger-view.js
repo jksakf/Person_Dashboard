@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 個人資產一體化工作台 - 天天記帳視圖模組 (DailyLedgerView: 收支月曆熱力圖、當日時間軸明細與雙軌銀行連動)
  * 編碼：UTF-8 with BOM
  */
@@ -16,6 +16,8 @@ class DailyLedgerView {
             transfer: ['🔄 帳戶互轉', '💳 繳信用卡費', '📉 證券交割存入', '💰 提領現金']
         };
         this.categoryChart = null;
+        this.selectedReimbIds = new Set();
+        this.reimbGroupCollapsed = {};
     }
 
     get data() {
@@ -110,6 +112,9 @@ class DailyLedgerView {
 
         // 7. 渲染當月支出分類結構分析圖與排行榜
         this.renderCategoryAnalytics(records, monthPrefix);
+
+        // 8. 渲染代墊款待核銷中心看板 (按對象分組折疊 ＋ 批次浮動結算條)
+        this.renderReimbursementCenter(records);
     }
 
     // ==========================================
@@ -923,7 +928,7 @@ class DailyLedgerView {
     }
 
     // ==========================================
-    // 支出分類結構分析圖表模組 (Expense Category Breakdown)
+    // 支出分類結構分析圖表模組 (Top 5 圓環圖 ＋ 其他 Others 聚合)
     // ==========================================
     renderCategoryAnalytics(records, monthPrefix) {
         const container = document.getElementById('dailyCategoryAnalytics');
@@ -945,40 +950,62 @@ class DailyLedgerView {
         });
 
         // 依金額降冪排序
-        const sortedCats = Object.entries(catMap)
+        const allSorted = Object.entries(catMap)
             .map(([cat, data]) => ({ cat, total: data.total, count: data.count }))
             .sort((a, b) => b.total - a.total);
 
+        // Top 5 規則：前 5 名獨立，第 6 名及以後聚合為「其他 (Others)」
+        let displayCats = [];
+        if (allSorted.length <= 5) {
+            displayCats = allSorted;
+        } else {
+            displayCats = allSorted.slice(0, 5);
+            let othersTotal = 0;
+            let othersCount = 0;
+            for (let i = 5; i < allSorted.length; i++) {
+                othersTotal += allSorted[i].total;
+                othersCount += allSorted[i].count;
+            }
+            displayCats.push({
+                cat: '📦 其他 (Others)',
+                total: othersTotal,
+                count: othersCount
+            });
+        }
+
+        // 精緻金融語義調色盤：翡翠綠、蔚藍、琥珀黃、珊瑚粉、紫羅蘭、冷灰
         const palette = [
-            '#f43f5e', '#ec4899', '#d946ef', '#a855f7', '#8b5cf6',
-            '#6366f1', '#3b82f6', '#0ea5e9', '#06b6d4', '#14b8a6',
-            '#10b981', '#f59e0b', '#f97316'
+            '#10b981', '#38bdf8', '#f59e0b', '#f43f5e', '#8b5cf6', '#64748b'
         ];
 
         // 構建右側排行列表 HTML
         let rankListHtml = '';
-        if (sortedCats.length === 0) {
+        if (displayCats.length === 0) {
             rankListHtml = `<div style="text-align:center; padding:2rem; color:var(--text-muted); font-size:0.85rem;">本月尚無支出紀錄</div>`;
         } else {
-            sortedCats.forEach((item, idx) => {
+            displayCats.forEach((item, idx) => {
                 const pct = totalExpense > 0 ? ((item.total / totalExpense) * 100).toFixed(1) : '0.0';
                 const color = palette[idx % palette.length];
                 rankListHtml += `
-                <div class="wb-category-rank-item">
+                <div class="wb-category-rank-item" 
+                     data-chart-idx="${idx}"
+                     onmouseenter="if(app.dailyView && app.dailyView.highlightChartSlice) app.dailyView.highlightChartSlice(${idx})"
+                     onmouseleave="if(app.dailyView && app.dailyView.resetChartSlice) app.dailyView.resetChartSlice()"
+                     style="cursor:pointer; transition:transform 0.15s ease;">
                     <div class="wb-category-rank-item-header">
                         <div style="display:flex; align-items:center; gap:0.45rem;">
                             <span class="mono" style="font-size:0.75rem; font-weight:700; color:var(--text-muted); width:18px;">#${idx + 1}</span>
-                            <span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:${color};"></span>
+                            <span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:${color};"></span>
                             <strong style="font-size:0.85rem;">${item.cat}</strong>
                             <span style="font-size:0.72rem; color:var(--text-muted); margin-left:0.2rem;">${item.count} 筆</span>
                         </div>
                         <div style="text-align:right;">
-                            <strong class="mono" style="font-size:0.88rem; color:var(--danger);">-$${Math.round(item.total).toLocaleString()}</strong>
+                            <strong class="mono" style="font-size:0.88rem; color:var(--danger);">-$Math.round(${item.total}).toLocaleString()</strong>
                             <span style="font-size:0.75rem; color:var(--text-muted); margin-left:0.35rem;">(${pct}%)</span>
                         </div>
                     </div>
-                    <div class="wb-category-rank-item-bar">
-                        <div style="width:${pct}%; height:100%; background:${color}; border-radius:2px;"></div>
+                    <div class="wb-category-rank-item-bar" style="height:6px; background:rgba(255,255,255,0.06); border-radius:3px; margin-top:4px; overflow:hidden;">
+                        <div style="width:${pct}%; height:100%; background:${color}; border-radius:3px;"></div>
                     </div>
                 </div>`;
             });
@@ -986,21 +1013,21 @@ class DailyLedgerView {
 
         container.innerHTML = `
         <div class="wb-category-analytics-card">
-            <div class="wb-section-title" style="margin-bottom:1rem;">
+            <div class="wb-section-title" style="margin-bottom:1rem; display:flex; justify-content:space-between; align-items:center;">
                 <div style="display:flex; align-items:center; gap:0.5rem;">
-                    <span>📊 當月支出結構與分類佔比分析</span>
-                    <span class="wb-tag" style="background:rgba(239,68,68,0.12); color:var(--danger);">當月總支出 -$${Math.round(totalExpense).toLocaleString()}</span>
+                    <span>📊 當月生活消費 Top 5 佔比分析</span>
+                    <span class="wb-tag" style="background:rgba(239,68,68,0.12); color:var(--danger); font-weight:700;">月開銷 -$Math.round(${totalExpense}).toLocaleString()</span>
                 </div>
                 <div style="font-size:0.75rem; color:var(--text-muted);">
-                    掌握資金流向，精準控制各類別開銷
+                    聚焦核心前 5 大開銷，其餘聚合為其他
                 </div>
             </div>
             <div class="wb-category-analytics-grid">
-                <!-- 左側：甜甜圈圓餅圖 -->
-                <div style="height:260px; position:relative; display:flex; justify-content:center; align-items:center;">
+                <!-- 左側：Top 5 甜甜圈圓餅圖 -->
+                <div style="height:270px; position:relative; display:flex; justify-content:center; align-items:center;">
                     <canvas id="dailyExpensePieChart"></canvas>
                 </div>
-                <!-- 右側：分類金額排行清單 -->
+                <!-- 右側：Top 5 雙向高亮排行清單 -->
                 <div class="wb-category-rank-list">
                     ${rankListHtml}
                 </div>
@@ -1008,7 +1035,7 @@ class DailyLedgerView {
         </div>`;
 
         // 繪製 Chart.js 甜甜圈圖
-        if (sortedCats.length > 0) {
+        if (displayCats.length > 0) {
             const canvas = document.getElementById('dailyExpensePieChart');
             if (canvas && typeof Chart !== 'undefined') {
                 if (this.categoryChart) {
@@ -1030,77 +1057,266 @@ class DailyLedgerView {
                         const chartArea = chart.chartArea;
                         const centerY = chartArea ? (chartArea.top + chartArea.bottom) / 2 : height / 2;
 
-                        ctx.font = '500 11px "Noto Sans TC", sans-serif';
+                        ctx.font = '500 12px "Noto Sans TC", sans-serif';
                         ctx.fillStyle = textColor;
-                        ctx.fillText('當月總支出', centerX, centerY - 11);
+                        ctx.fillText('當月生活總開銷', centerX, centerY - 14);
 
-                        ctx.font = '700 16px "Roboto Mono", monospace';
-                        ctx.fillStyle = '#ef4444';
-                        ctx.fillText(`-$${Math.round(totalExpense).toLocaleString()}`, centerX, centerY + 12);
+                        ctx.font = '700 20px "Roboto Mono", monospace';
+                        ctx.fillStyle = '#f43f5e';
+                        ctx.fillText(`-$Math.round(${totalExpense}).toLocaleString()`, centerX, centerY + 14);
                         ctx.restore();
                     }
                 };
 
-                const plugins = [centerPlugin];
-                if (typeof ChartDataLabels !== 'undefined') plugins.push(ChartDataLabels);
-
                 const ctx = canvas.getContext('2d');
                 this.categoryChart = new Chart(ctx, {
                     type: 'doughnut',
-                    plugins: plugins,
+                    plugins: [centerPlugin],
                     data: {
-                        labels: sortedCats.map(c => c.cat),
+                        labels: displayCats.map(c => c.cat),
                         datasets: [{
-                            data: sortedCats.map(c => Math.round(c.total)),
-                            backgroundColor: sortedCats.map((_, i) => palette[i % palette.length]),
+                            data: displayCats.map(c => Math.round(c.total)),
+                            backgroundColor: displayCats.map((_, i) => palette[i % palette.length]),
                             borderWidth: 2,
-                            borderColor: isDark ? '#1e293b' : '#ffffff'
+                            borderColor: isDark ? '#0f172a' : '#ffffff',
+                            hoverOffset: 6
                         }]
                     },
                     options: {
                         responsive: true,
                         maintainAspectRatio: false,
-                        cutout: '65%',
+                        cutout: '72%',
                         plugins: {
-                            legend: {
-                                display: true,
-                                position: 'bottom',
-                                labels: {
-                                    color: textColor,
-                                    font: { family: "'Noto Sans TC', sans-serif", size: 10 },
-                                    boxWidth: 8,
-                                    padding: 6
-                                }
-                            },
+                            legend: { display: false },
                             tooltip: {
                                 callbacks: {
                                     label: (context) => {
                                         const val = context.raw || 0;
                                         const pct = totalExpense > 0 ? ((val / totalExpense) * 100).toFixed(1) : 0;
-                                        return ` ${context.label}: $${val.toLocaleString()} (${pct}%)`;
+                                        return ` ${context.label}: ${val.toLocaleString()} (${pct}%)`;
                                     }
                                 }
-                            },
-                            datalabels: {
-                                display: (context) => {
-                                    const val = context.dataset.data[context.dataIndex] || 0;
-                                    const pct = totalExpense > 0 ? (val / totalExpense) * 100 : 0;
-                                    return pct >= 8;
-                                },
-                                color: '#ffffff',
-                                font: { weight: 'bold', size: 10, family: "'Roboto Mono', sans-serif" },
-                                formatter: (val) => {
-                                    const pct = totalExpense > 0 ? ((val / totalExpense) * 100).toFixed(0) : 0;
-                                    return `${pct}%`;
-                                },
-                                textShadowBlur: 3,
-                                textShadowColor: 'rgba(0,0,0,0.7)'
                             }
                         }
                     }
                 });
             }
         }
+    }
+
+    highlightChartSlice(index) {
+        if (!this.categoryChart) return;
+        this.categoryChart.setActiveElements([{ datasetIndex: 0, index: index }]);
+        this.categoryChart.update();
+    }
+
+    resetChartSlice() {
+        if (!this.categoryChart) return;
+        this.categoryChart.setActiveElements([]);
+        this.categoryChart.update();
+    }
+
+    // ==========================================
+    // 代墊款待核銷中心模組 (Reimbursement Center)
+    // ==========================================
+    renderReimbursementCenter(records) {
+        let centerEl = document.getElementById('reimbursementCenterSection');
+        if (!centerEl) {
+            const parent = document.getElementById('dailyCategoryAnalytics');
+            if (parent && parent.parentNode) {
+                centerEl = document.createElement('div');
+                centerEl.id = 'reimbursementCenterSection';
+                parent.parentNode.insertBefore(centerEl, parent.nextSibling);
+            }
+        }
+        if (!centerEl) return;
+
+        // 篩選所有未結清之代墊款
+        const pendingReimbs = records.filter(r => {
+            const hasAmt = parseFloat(r.reimbursableAmount) > 0;
+            const hasTarget = !!r.reimbursableTarget || (r.note && r.note.includes('[') && r.note.includes(']'));
+            return (hasAmt || hasTarget) && !r.reimbursed;
+        });
+
+        if (pendingReimbs.length === 0) {
+            centerEl.innerHTML = `
+            <div class="wb-reimb-center-card" style="text-align:center; padding:1.5rem; color:var(--text-muted);">
+                <div style="font-size:1.5rem; margin-bottom:0.5rem;">💳</div>
+                <strong>目前尚無待核銷的代墊款項</strong>
+                <div style="font-size:0.75rem; margin-top:0.25rem;">手機記帳勾選「含有代墊」時，將自動按對象在此歸集</div>
+            </div>`;
+            this.updateFloatingReimbBar();
+            return;
+        }
+
+        // 按對象分組 (家人, 同事, 朋友, 其他)
+        const groups = {};
+        pendingReimbs.forEach(r => {
+            let target = r.reimbursableTarget;
+            if (!target && r.note) {
+                const match = r.note.match(/\[(.*?)\]/);
+                if (match) target = match[1];
+            }
+            if (!target) target = '待指名對象';
+
+            if (!groups[target]) {
+                groups[target] = { target, totalReimb: 0, items: [] };
+            }
+            const rAmt = parseFloat(r.reimbursableAmount) || parseFloat(r.amount) || 0;
+            groups[target].totalReimb += rAmt;
+            groups[target].items.push(r);
+        });
+
+        let groupsHtml = '';
+        Object.values(groups).forEach(g => {
+            const isCollapsed = !!this.reimbGroupCollapsed[g.target];
+            const itemsHtml = g.items.map(r => {
+                const isChecked = this.selectedReimbIds.has(r.id);
+                const rAmt = parseFloat(r.reimbursableAmount) || parseFloat(r.amount) || 0;
+                return `
+                <div class="wb-reimb-item" id="reimb_row_${r.id}">
+                    <div class="wb-reimb-item-left">
+                        <input type="checkbox" 
+                               ${isChecked ? 'checked' : ''} 
+                               onchange="app.dailyView.toggleReimbSelect('${r.id}')"
+                               style="width:16px; height:16px; cursor:pointer; accent-color:var(--warning);">
+                        <div>
+                            <div style="font-weight:600; font-size:0.85rem; color:var(--text-main);">
+                                ${r.category} ${r.note ? '· ' + r.note : ''}
+                            </div>
+                            <div style="font-size:0.72rem; color:var(--text-muted);">
+                                ${r.date} · 由 ${r.account} 扣款
+                            </div>
+                        </div>
+                    </div>
+                    <div style="text-align:right;">
+                        <strong class="mono" style="color:var(--warning); font-size:0.9rem;">
+                            ${Math.round(rAmt).toLocaleString()}
+                        </strong>
+                        <div style="font-size:0.7rem; color:var(--text-muted);">代墊款</div>
+                    </div>
+                </div>`;
+            }).join('');
+
+            groupsHtml += `
+            <div class="wb-reimb-group">
+                <div class="wb-reimb-group-header" onclick="app.dailyView.toggleReimbGroup('${g.target}')">
+                    <div style="display:flex; align-items:center; gap:0.5rem;">
+                        <span>🤝 ${g.target}</span>
+                        <span class="wb-tag" style="background:rgba(245,158,11,0.15); color:var(--warning);">
+                            待結清 ${g.items.length} 筆
+                        </span>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:0.75rem;">
+                        <strong class="mono" style="color:var(--warning);">
+                            ${Math.round(g.totalReimb).toLocaleString()}
+                        </strong>
+                        <span style="font-size:0.8rem; transform:${isCollapsed ? 'rotate(-90deg)' : 'rotate(0)'}; transition:transform 0.2s;">▾</span>
+                    </div>
+                </div>
+                <div style="display:${isCollapsed ? 'none' : 'block'};">
+                    ${itemsHtml}
+                </div>
+            </div>`;
+        });
+
+        centerEl.innerHTML = `
+        <div class="wb-reimb-center-card">
+            <div class="wb-section-title" style="margin-bottom:1rem; display:flex; justify-content:space-between; align-items:center;">
+                <div style="display:flex; align-items:center; gap:0.5rem;">
+                    <span>💳 代墊款待核銷中心 (按對象分組)</span>
+                    <span class="wb-tag" style="background:rgba(245,158,11,0.15); color:var(--warning); font-weight:700;">
+                        共 ${pendingReimbs.length} 筆待結
+                    </span>
+                </div>
+                <div style="font-size:0.75rem; color:var(--text-muted);">
+                    勾選多個項目可啟用批次一鍵核銷落盤
+                </div>
+            </div>
+            ${groupsHtml}
+        </div>`;
+
+        this.updateFloatingReimbBar();
+    }
+
+    toggleReimbGroup(target) {
+        this.reimbGroupCollapsed[target] = !this.reimbGroupCollapsed[target];
+        this.renderDailyLedger();
+    }
+
+    toggleReimbSelect(id) {
+        if (this.selectedReimbIds.has(id)) {
+            this.selectedReimbIds.delete(id);
+        } else {
+            this.selectedReimbIds.add(id);
+        }
+        this.updateFloatingReimbBar();
+    }
+
+    updateFloatingReimbBar() {
+        let bar = document.getElementById('floatingReimbActionBar');
+        if (!bar) {
+            bar = document.createElement('div');
+            bar.id = 'floatingReimbActionBar';
+            bar.className = 'wb-floating-action-bar';
+            document.body.appendChild(bar);
+        }
+
+        const count = this.selectedReimbIds.size;
+        if (count === 0) {
+            bar.classList.remove('active');
+            return;
+        }
+
+        const records = this.data.dailyRecords || [];
+        let totalAmt = 0;
+        this.selectedReimbIds.forEach(id => {
+            const r = records.find(x => x.id === id);
+            if (r) {
+                totalAmt += (parseFloat(r.reimbursableAmount) || parseFloat(r.amount) || 0);
+            }
+        });
+
+        bar.innerHTML = `
+        <div style="color:#ffffff; font-size:0.9rem; font-weight:600; display:flex; align-items:center; gap:0.5rem;">
+            <span>💳 已選取 <strong>${count}</strong> 筆代墊款</span>
+            <span class="mono" style="color:#10b981; font-size:1.1rem; font-weight:700;">共 ${Math.round(totalAmt).toLocaleString()}</span>
+        </div>
+        <button type="button" class="btn-settle" onclick="app.dailyView.settleSelectedReimbursements()">
+            ⚡ 一鍵結清落盤
+        </button>`;
+        bar.classList.add('active');
+    }
+
+    async settleSelectedReimbursements() {
+        if (this.selectedReimbIds.size === 0) return;
+        const count = this.selectedReimbIds.size;
+        const records = this.data.dailyRecords || [];
+        const app = this.app || (typeof window !== 'undefined' ? window.app : this);
+
+        let totalSettled = 0;
+        this.selectedReimbIds.forEach(id => {
+            const r = records.find(x => x.id === id);
+            if (r) {
+                r.reimbursed = true;
+                totalSettled += (parseFloat(r.reimbursableAmount) || parseFloat(r.amount) || 0);
+                const rowEl = document.getElementById('reimb_row_' + id);
+                if (rowEl) rowEl.classList.add('clearing');
+            }
+        });
+
+        // 儲存資料庫並原子化落盤
+        if (typeof app.saveData === 'function') {
+            app.saveData();
+        }
+
+        setTimeout(() => {
+            this.selectedReimbIds.clear();
+            this.renderDailyLedger();
+            if (typeof app.showToast === 'function') {
+                app.showToast(`🎉 已成功結清 ${count} 筆代墊款 (共 ${Math.round(totalSettled).toLocaleString()}) 並落盤！`, 'success');
+            }
+        }, 300);
     }
 }
 

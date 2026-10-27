@@ -7,6 +7,9 @@
   <meta name="theme-color" content="#090d16">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <!-- Firebase Compat SDK for PWA -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
   <style>
 /* ==========================================
  * 個人資產戰情室 - 手機端專用高質感暗黑玻璃擬態樣式
@@ -939,6 +942,122 @@ body::after {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
+
+/* ==========================================
+ * 自建等寬數字計算小鍵盤與時段預測 (Numpad & Auto-predict)
+ * ========================================== */
+.custom-numpad {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-top: 10px;
+  margin-bottom: 10px;
+}
+.numpad-key {
+  height: 48px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: var(--text-main);
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform 0.08s ease, background 0.08s ease;
+}
+.numpad-key:active {
+  transform: scale(0.94);
+  background: rgba(255, 255, 255, 0.16);
+}
+.numpad-key.op-key {
+  background: rgba(56, 189, 248, 0.12);
+  border-color: rgba(56, 189, 248, 0.25);
+  color: var(--accent-blue);
+  font-size: 20px;
+}
+.numpad-key.op-key:active {
+  background: rgba(56, 189, 248, 0.25);
+}
+.numpad-key.ok-key {
+  background: linear-gradient(135deg, var(--accent-emerald) 0%, #059669 100%);
+  border: none;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 16px;
+  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.35);
+}
+.numpad-key.ok-key:active {
+  transform: scale(0.92);
+  box-shadow: 0 2px 6px rgba(16, 185, 129, 0.2);
+}
+.calc-formula-preview {
+  font-size: 12px;
+  color: var(--accent-blue);
+  font-family: monospace;
+  min-height: 18px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.predict-badge {
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(56, 189, 248, 0.2);
+  color: var(--accent-blue);
+  font-weight: 600;
+}
+.reimb-tags {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+.reimb-tag {
+  padding: 4px 12px;
+  border-radius: 14px;
+  font-size: 11px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border-color);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.reimb-tag.active {
+  background: rgba(245, 158, 11, 0.2);
+  border-color: var(--accent-amber);
+  color: var(--accent-amber);
+  font-weight: 600;
+}
+.toast-notice {
+  position: fixed;
+  top: calc(var(--safe-top) + 20px);
+  left: 50%;
+  transform: translateX(-50%) translateY(-20px);
+  background: rgba(16, 185, 129, 0.95);
+  backdrop-filter: blur(8px);
+  color: #ffffff;
+  padding: 8px 18px;
+  border-radius: 20px;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+  z-index: 2000;
+  opacity: 0;
+  pointer-events: none;
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.toast-notice.show {
+  transform: translateX(-50%) translateY(0);
+  opacity: 1;
+}
+
 </style>
 
 </head>
@@ -1091,46 +1210,79 @@ body::after {
   <!-- 4. 浮動記帳按鈕 -->
   <button class="fab-btn" onclick="openLedgerDrawer()" title="隨手記一筆">➕</button>
 
-  <!-- 5. 天天隨手記帳彈窗 -->
+  <!-- 5. 天天隨手記帳彈窗 (PWA Bottom Sheet ＋ 自建等寬計算小鍵盤) -->
   <div class="drawer-overlay" id="ledgerDrawer" onclick="handleDrawerOverlayClick(event)">
-    <div class="drawer-content">
+    <div class="drawer-content" style="max-height: 85vh; overflow-y: auto;">
       <div class="drawer-handle"></div>
-      <div class="drawer-title">
-        <span>隨手記一筆</span>
+      <div class="drawer-title" style="margin-bottom: 10px;">
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <span>隨手記一筆</span>
+          <span class="predict-badge" id="timePredictBadge">時段推薦</span>
+        </div>
         <button class="icon-btn" style="width: 30px; height: 30px;" onclick="closeLedgerDrawer()">✕</button>
       </div>
 
-      <div class="type-tabs">
+      <!-- 類型切換 Tabs -->
+      <div class="type-tabs" style="margin-bottom: 10px;">
         <button class="type-tab expense active" id="tabExpense" onclick="setLedgerType('expense')">支出</button>
         <button class="type-tab income" id="tabIncome" onclick="setLedgerType('income')">收入</button>
         <button class="type-tab" id="tabTransfer" onclick="setLedgerType('transfer')">轉帳</button>
       </div>
 
-      <div class="form-group">
-        <label class="form-label">金額 (TWD)</label>
-        <div class="amount-input-wrap">
-          <span class="amount-prefix">$</span>
-          <input type="number" id="ledgerAmountInput" class="amount-input" placeholder="0" inputmode="decimal">
-        </div>
-      </div>
-
-      <div class="form-group">
-        <label class="form-label" id="ledgerAccountLabel">扣款帳戶</label>
-        <select id="ledgerAccountSelect" class="form-control"></select>
-      </div>
-
-      <div class="form-group" id="toAccountGroup" style="display: none;">
-        <label class="form-label">轉入目標帳戶</label>
-        <select id="ledgerToAccountSelect" class="form-control"></select>
-      </div>
-
-      <div class="form-group" id="categoryGroup">
-        <label class="form-label">支出類別</label>
+      <!-- 分類標籤 (含智慧時段推薦高亮) -->
+      <div class="form-group" id="categoryGroup" style="margin-bottom: 8px;">
+        <label class="form-label" style="margin-bottom: 4px;">類別選擇</label>
         <div class="category-tags" id="categoryTagsContainer"></div>
       </div>
 
+      <!-- 金額與算式預覽 (readonly 阻斷原生鍵盤破版) -->
+      <div class="form-group" style="margin-bottom: 8px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+          <label class="form-label" style="margin: 0;">金額 (TWD)</label>
+          <div id="numpadFormula" class="calc-formula-preview"></div>
+        </div>
+        <div class="amount-input-wrap">
+          <span class="amount-prefix">$</span>
+          <input type="text" id="ledgerAmountInput" class="amount-input" placeholder="0" readonly>
+        </div>
+      </div>
+
+      <!-- 3x4 扁平等寬數字計算小鍵盤 -->
+      <div class="custom-numpad">
+        <button type="button" class="numpad-key" onclick="Numpad.press('1')">1</button>
+        <button type="button" class="numpad-key" onclick="Numpad.press('2')">2</button>
+        <button type="button" class="numpad-key" onclick="Numpad.press('3')">3</button>
+        <button type="button" class="numpad-key op-key" onclick="Numpad.press('backspace')">⌫</button>
+
+        <button type="button" class="numpad-key" onclick="Numpad.press('4')">4</button>
+        <button type="button" class="numpad-key" onclick="Numpad.press('5')">5</button>
+        <button type="button" class="numpad-key" onclick="Numpad.press('6')">6</button>
+        <button type="button" class="numpad-key op-key" onclick="Numpad.press('+')">+</button>
+
+        <button type="button" class="numpad-key" onclick="Numpad.press('7')">7</button>
+        <button type="button" class="numpad-key" onclick="Numpad.press('8')">8</button>
+        <button type="button" class="numpad-key" onclick="Numpad.press('9')">9</button>
+        <button type="button" class="numpad-key op-key" onclick="Numpad.press('-')">-</button>
+
+        <button type="button" class="numpad-key" onclick="Numpad.press('.')">.</button>
+        <button type="button" class="numpad-key" onclick="Numpad.press('0')">0</button>
+        <button type="button" class="numpad-key" onclick="Numpad.press('00')">00</button>
+        <button type="button" class="numpad-key ok-key" id="numpadOkBtn" onclick="Numpad.press('ok')">OK</button>
+      </div>
+
+      <!-- 帳戶選擇 -->
+      <div class="form-group" style="margin-top: 8px; margin-bottom: 8px;">
+        <label class="form-label" id="ledgerAccountLabel" style="margin-bottom: 4px;">扣款帳戶</label>
+        <select id="ledgerAccountSelect" class="form-control"></select>
+      </div>
+
+      <div class="form-group" id="toAccountGroup" style="display: none; margin-bottom: 8px;">
+        <label class="form-label" style="margin-bottom: 4px;">轉入目標帳戶</label>
+        <select id="ledgerToAccountSelect" class="form-control"></select>
+      </div>
+
       <!-- 🤝 代墊/幫他人代付分流控制 (僅在支出模式顯示) -->
-      <div class="form-group" id="reimbursableGroup" style="background: rgba(255, 255, 255, 0.03); border: 1px dashed rgba(56, 189, 248, 0.3); border-radius: 12px; padding: 10px 12px;">
+      <div class="form-group" id="reimbursableGroup" style="background: rgba(255, 255, 255, 0.03); border: 1px dashed rgba(56, 189, 248, 0.3); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px;">
         <div style="display: flex; justify-content: space-between; align-items: center; cursor: pointer;" onclick="toggleReimbursableCheckbox()">
           <label class="form-label" style="margin: 0; cursor: pointer; display: flex; align-items: center; gap: 6px;">
             <input type="checkbox" id="hasReimbursableCheckbox" onchange="handleReimbursableToggle(event)" style="accent-color: var(--accent-blue); width: 16px; height: 16px;">
@@ -1138,11 +1290,16 @@ body::after {
           </label>
           <span style="font-size: 11px; color: var(--text-dim);" id="reimbursableTip">不計個人生活支出</span>
         </div>
-        <div id="reimbursableSubWrap" style="display: none; margin-top: 10px;">
-          <label class="form-label" style="font-size: 11px; color: var(--text-muted); margin-bottom: 4px;">其中代墊金額 (TWD)</label>
-          <div class="amount-input-wrap" style="height: 40px;">
-            <span class="amount-prefix" style="font-size: 16px;">$</span>
-            <input type="number" id="reimbursableAmountInput" class="amount-input" style="font-size: 16px;" placeholder="0" inputmode="decimal" oninput="updatePersonalExpensePreview()">
+        <div id="reimbursableSubWrap" style="display: none; margin-top: 8px;">
+          <div style="font-size: 11px; color: var(--text-muted); margin-bottom: 4px;">選擇代墊對象：</div>
+          <div class="reimb-tags" id="reimbTagsContainer">
+            <button type="button" class="reimb-tag active" onclick="setReimbTarget('家人')">家人</button>
+            <button type="button" class="reimb-tag" onclick="setReimbTarget('同事')">同事</button>
+            <button type="button" class="reimb-tag" onclick="setReimbTarget('朋友')">朋友</button>
+          </div>
+          <div class="amount-input-wrap" style="height: 38px; margin-top: 8px;">
+            <span class="amount-prefix" style="font-size: 15px;">$</span>
+            <input type="number" id="reimbursableAmountInput" class="amount-input" style="font-size: 15px;" placeholder="代墊金額 (預設全額)" inputmode="decimal" oninput="updatePersonalExpensePreview()">
           </div>
           <div id="personalExpensePreview" style="font-size: 11px; color: var(--accent-emerald); margin-top: 6px; font-weight: 600;">
             • 個人實質支出預估: $0
@@ -1150,21 +1307,19 @@ body::after {
         </div>
       </div>
 
-      <div class="form-group">
-        <label class="form-label">備註說明 (選填)</label>
-        <input type="text" id="ledgerNoteInput" class="form-control" placeholder="例如：午餐便當、咖啡、超市採買">
+      <div class="form-group" style="margin-bottom: 8px;">
+        <label class="form-label" style="margin-bottom: 4px;">備註說明 (選填)</label>
+        <input type="text" id="ledgerNoteInput" class="form-control" placeholder="例如：好市多採買、星巴克">
       </div>
 
-      <div class="form-group">
-        <label class="form-label">記帳日期</label>
+      <div class="form-group" style="margin-bottom: 12px;">
+        <label class="form-label" style="margin-bottom: 4px;">記帳日期</label>
         <input type="date" id="ledgerDateInput" class="form-control">
       </div>
-
-      <button class="submit-btn" id="submitLedgerBtn" onclick="submitLedgerEntry()">
-        🚀 立即儲存 (待電腦同步)
-      </button>
     </div>
   </div>
+
+  <div id="toastNotice" class="toast-notice">記帳成功 ✓</div>
 
   <!-- 6. 設定彈窗 -->
   <div class="drawer-overlay" id="settingsDrawer" onclick="handleSettingsOverlayClick(event)">
@@ -1234,6 +1389,204 @@ body::after {
  * 個人資產戰情室 - 手機端核心互動腳本 (js.html)
  */
 
+
+// ==========================================
+// 🚀 PWA 升級模組：自建鍵盤、時段預測、離線發信匣
+// ==========================================
+
+var currentReimbTarget = '家人';
+function setReimbTarget(target) {
+  currentReimbTarget = target;
+  var tags = document.querySelectorAll('.reimb-tag');
+  tags.forEach(function(t) {
+    if (t.innerText === target) t.classList.add('active');
+    else t.classList.remove('active');
+  });
+}
+
+// 1. 自建等寬數字計算小鍵盤 (Numpad Controller)
+var Numpad = {
+  rawExpr: '',
+  displayVal: '0',
+  press: function(key) {
+    // 觸覺微震動回饋 (若硬體支援)
+    if (navigator.vibrate) {
+      try { navigator.vibrate(10); } catch(e){}
+    }
+
+    if (key === 'ok') {
+      submitLedgerEntry();
+      return;
+    }
+
+    if (key === 'backspace') {
+      if (this.rawExpr.length > 0) {
+        this.rawExpr = this.rawExpr.slice(0, -1);
+      }
+    } else if (key === '+' || key === '-') {
+      if (this.rawExpr.length === 0) {
+        if (key === '-') this.rawExpr = '-';
+      } else {
+        var lastChar = this.rawExpr.slice(-1);
+        if (['+', '-'].includes(lastChar)) {
+          this.rawExpr = this.rawExpr.slice(0, -1) + key;
+        } else {
+          this.rawExpr += key;
+        }
+      }
+    } else if (key === '.') {
+      var parts = this.rawExpr.split(/[+-]/);
+      var curPart = parts[parts.length - 1];
+      if (!curPart.includes('.')) {
+        this.rawExpr += (curPart === '' ? '0.' : '.');
+      }
+    } else {
+      // 數字鍵
+      this.rawExpr += key;
+    }
+
+    this.updateDisplay();
+  },
+  evalCurrent: function() {
+    if (!this.rawExpr || this.rawExpr === '-') return 0;
+    try {
+      var sanitized = this.rawExpr.replace(/[^0-9.+ -]/g, '');
+      var last = sanitized.slice(-1);
+      if (['+', '-'].includes(last)) sanitized = sanitized.slice(0, -1);
+      if (!sanitized) return 0;
+      var total = Function('"use strict";return (' + sanitized + ')')();
+      return isNaN(total) ? 0 : Math.round(total * 100) / 100;
+    } catch(e) {
+      return 0;
+    }
+  },
+  updateDisplay: function() {
+    var val = this.evalCurrent();
+    var input = document.getElementById('ledgerAmountInput');
+    var formula = document.getElementById('numpadFormula');
+    if (input) {
+      input.value = val === 0 && !this.rawExpr ? '' : String(val);
+    }
+    if (formula) {
+      formula.innerText = this.rawExpr.includes('+') || this.rawExpr.includes('-') ? (this.rawExpr + ' = ' + val) : '';
+    }
+    updatePersonalExpensePreview();
+  },
+  reset: function() {
+    this.rawExpr = '';
+    this.updateDisplay();
+  }
+};
+
+// 2. 時段智慧預測 (Time-based Category Predictor)
+function predictCategoryByTime() {
+  var hour = new Date().getHours();
+  var badge = document.getElementById('timePredictBadge');
+  var predicted = '🍜 飲食';
+  var badgeText = '時段推薦';
+
+  if (hour >= 5 && hour < 10) {
+    predicted = '🍳 早餐';
+    badgeText = '早晨時段';
+  } else if (hour >= 10 && hour < 14) {
+    predicted = '🍱 午餐';
+    badgeText = '午間時段';
+  } else if (hour >= 14 && hour < 17) {
+    predicted = '☕ 飲料';
+    badgeText = '午後飲品';
+  } else if (hour >= 17 && hour < 21) {
+    predicted = '🍲 晚餐';
+    badgeText = '傍晚時段';
+  } else {
+    predicted = '🌙 宵夜';
+    badgeText = '夜間時段';
+  }
+
+  if (badge) badge.innerText = badgeText;
+  return predicted;
+}
+
+// 3. 離線發信匣 (IndexedDB Outbox Queue)
+var OutboxQueue = {
+  db: null,
+  init: function() {
+    var self = this;
+    return new Promise(function(resolve) {
+      if (!window.indexedDB) return resolve(false);
+      var req = indexedDB.open('PersonLedgerOutbox', 1);
+      req.onupgradeneeded = function(e) {
+        var db = e.target.result;
+        if (!db.objectStoreNames.contains('transactions')) {
+          db.createObjectStore('transactions', { keyPath: 'id' });
+        }
+      };
+      req.onsuccess = function(e) {
+        self.db = e.target.result;
+        self.syncAll();
+        resolve(true);
+      };
+      req.onerror = function() { resolve(false); };
+    });
+  },
+  add: function(record) {
+    var self = this;
+    return new Promise(function(resolve) {
+      if (!self.db) return resolve(false);
+      var tx = self.db.transaction('transactions', 'readwrite');
+      tx.objectStore('transactions').put(record);
+      tx.oncomplete = function() { resolve(true); };
+      tx.onerror = function() { resolve(false); };
+    });
+  },
+  getAll: function() {
+    var self = this;
+    return new Promise(function(resolve) {
+      if (!self.db) return resolve([]);
+      var tx = self.db.transaction('transactions', 'readonly');
+      var req = tx.objectStore('transactions').getAll();
+      req.onsuccess = function() { resolve(req.result || []); };
+      req.onerror = function() { resolve([]); };
+    });
+  },
+  remove: function(id) {
+    var self = this;
+    return new Promise(function(resolve) {
+      if (!self.db) return resolve(false);
+      var tx = self.db.transaction('transactions', 'readwrite');
+      tx.objectStore('transactions').delete(id);
+      tx.oncomplete = function() { resolve(true); };
+      tx.onerror = function() { resolve(false); };
+    });
+  },
+  syncAll: async function() {
+    if (!navigator.onLine || !window.firestoreDb) return;
+    var list = await this.getAll();
+    for (var i = 0; i < list.length; i++) {
+      var item = list[i];
+      try {
+        await window.firestoreDb.collection('ledger_transactions').doc(item.id).set(item);
+        await this.remove(item.id);
+      } catch(err) {
+        console.warn('離線補送失敗，留待下次重試:', err);
+      }
+    }
+  }
+};
+
+window.addEventListener('online', function() {
+  OutboxQueue.syncAll();
+});
+
+// 4. Toast 提示
+function showToast(msg) {
+  var t = document.getElementById('toastNotice');
+  if (t) {
+    t.innerText = msg || '記帳成功 ✓';
+    t.classList.add('show');
+    setTimeout(function() { t.classList.remove('show'); }, 1800);
+  }
+}
+
 // 全域狀態
 var state = {
   currentPin: '',
@@ -1251,6 +1604,7 @@ var state = {
 // 1. 初始化與生命週期
 // ==========================================
 window.addEventListener('DOMContentLoaded', function() {
+  OutboxQueue.init();
   // 設定今日預設日期
   var todayStr = new Date().toISOString().split('T')[0];
   var dateInput = document.getElementById('ledgerDateInput');
@@ -1765,7 +2119,12 @@ function renderRecentLedger(records) {
 // ==========================================
 function openLedgerDrawer() {
   document.getElementById('ledgerDrawer').classList.add('active');
-  document.getElementById('ledgerAmountInput').focus();
+  Numpad.reset();
+  var predicted = predictCategoryByTime();
+  if (!state.currentCategory || state.currentCategory === '🍜 飲食') {
+    state.currentCategory = predicted;
+  }
+  renderCategoryTags();
 }
 
 function closeLedgerDrawer() {
@@ -1895,18 +2254,19 @@ function selectCategory(cat) {
 }
 
 function submitLedgerEntry() {
-  var amount = Number(document.getElementById('ledgerAmountInput').value);
+  var amount = Numpad.evalCurrent();
   if (!amount || amount <= 0) {
     alert('請輸入有效金額');
     return;
   }
 
-  var account = document.getElementById('ledgerAccountSelect').value;
+  var account = document.getElementById('ledgerAccountSelect').value || '現金';
   var toAccount = state.currentType === 'transfer' ? document.getElementById('ledgerToAccountSelect').value : '';
   var note = document.getElementById('ledgerNoteInput').value.trim();
-  var date = document.getElementById('ledgerDateInput').value.replace(/-/g, '/');
+  var date = (document.getElementById('ledgerDateInput').value || new Date().toISOString().split('T')[0]).replace(/-/g, '/');
   var hasReimb = state.currentType === 'expense' && document.getElementById('hasReimbursableCheckbox')?.checked;
-  var reimbursableAmount = hasReimb ? (Number(document.getElementById('reimbursableAmountInput').value) || 0) : 0;
+  var reimbursableAmount = hasReimb ? (Number(document.getElementById('reimbursableAmountInput').value) || amount) : 0;
+  var reimbTarget = hasReimb ? currentReimbTarget : '';
 
   var record = {
     id: 'rec_' + new Date().getTime() + '_' + Math.floor(Math.random() * 1000),
@@ -1915,47 +2275,50 @@ function submitLedgerEntry() {
     category: state.currentType === 'transfer' ? '🔄 帳戶互轉' : state.currentCategory,
     amount: amount,
     reimbursableAmount: reimbursableAmount,
+    reimbursableTarget: reimbTarget,
     account: account,
     toAccount: toAccount,
-    note: note
+    note: note ? (reimbTarget ? '[' + reimbTarget + '] ' + note : note) : (reimbTarget ? '[' + reimbTarget + ']' : ''),
+    secretToken: 'money_sync_secret_token',
+    createdAt: new Date().toISOString(),
+    synced: false
   };
 
-  var submitBtn = document.getElementById('submitLedgerBtn');
-  submitBtn.disabled = true;
-  submitBtn.innerText = '⏳ 正在寫入雲端收件匣...';
+  // 1. 觸發微震動回饋
+  if (navigator.vibrate) {
+    try { navigator.vibrate(15); } catch(e){}
+  }
 
-  if (typeof google !== 'undefined' && google.script && google.script.run) {
+  // 2. 樂觀更新 (Optimistic UI)：立即寫入本機列表並關閉抽屜
+  if (!state.recentInboxData) state.recentInboxData = [];
+  state.recentInboxData.unshift(record);
+  renderRecentLedgerList(state.recentInboxData);
+  closeLedgerDrawer();
+  showToast('記帳成功 ✓ 待電腦落盤');
+
+  // 3. 寫入離線發信匣 (Outbox)
+  OutboxQueue.add(record);
+
+  // 4. 背景異步同步至 Firestore
+  if (window.firestoreDb) {
+    window.firestoreDb.collection('ledger_transactions').doc(record.id).set(record)
+      .then(function() {
+        OutboxQueue.remove(record.id);
+        record.synced = true;
+        renderRecentLedgerList(state.recentInboxData);
+      })
+      .catch(function(err) {
+        console.warn('雲端推播稍後重試:', err);
+      });
+  } else if (typeof google !== 'undefined' && google.script && google.script.run) {
     google.script.run
       .withSuccessHandler(function(res) {
-        submitBtn.disabled = false;
-        submitBtn.innerText = '🚀 立即儲存 (待電腦同步)';
         if (res.success) {
-          // 清空欄位並關閉彈窗
-          document.getElementById('ledgerAmountInput').value = '';
-          document.getElementById('ledgerNoteInput').value = '';
-          closeLedgerDrawer();
-          refreshDashboardData();
-        } else {
-          alert('儲存失敗：' + res.message);
+          record.synced = true;
+          renderRecentLedgerList(state.recentInboxData);
         }
       })
-      .withFailureHandler(function(err) {
-        submitBtn.disabled = false;
-        submitBtn.innerText = '🚀 立即儲存 (待電腦同步)';
-        alert('網路連線失敗，請檢查網路連線');
-      })
       .submitMobileLedger(state.currentPin, record);
-  } else {
-    // 預覽展示模擬
-    setTimeout(function() {
-      submitBtn.disabled = false;
-      submitBtn.innerText = '🚀 立即儲存 (待電腦同步)';
-      document.getElementById('ledgerAmountInput').value = '';
-      document.getElementById('ledgerNoteInput').value = '';
-      closeLedgerDrawer();
-      alert('【預覽模式】記帳成功！待電腦端連線時自動同調。\n' + JSON.stringify(record, null, 2));
-      refreshDashboardData();
-    }, 400);
   }
 }
 

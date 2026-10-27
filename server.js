@@ -449,9 +449,9 @@ function restoreSnapshot(filename) {
 }
 
 // ==========================================
-// 30 分鐘無心跳自動終止守護邏輯 (Graceful Auto-Shutdown)
+// 5 分鐘無心跳自動終止守護邏輯 (Graceful Auto-Shutdown)
 // ==========================================
-const INACTIVITY_TIMEOUT_MS = 30 * 60 * 1000; // 30 分鐘 (避免背景分頁計時器節流導致誤關閉)
+const INACTIVITY_TIMEOUT_MS = 5 * 60 * 1000; // 5 分鐘無心跳即自動安全關閉，迅速釋放資源與端口
 let inactivityTimer = null;
 
 function resetInactivityTimer() {
@@ -660,6 +660,25 @@ const server = http.createServer(async (req, res) => {
                         const syncResult = await cloudSyncService.executeSync(saveAllData, payload);
                         res.writeHead(200);
                         res.end(JSON.stringify(syncResult));
+                    } catch (err) {
+                        res.writeHead(500);
+                        res.end(JSON.stringify({ success: false, error: err.message }));
+                    }
+                });
+                return;
+            }
+
+            // API 13: POST /api/cloud-sync/archive-ledger (接收手機 Firestore 即時流水落盤)
+            if (pathname === '/api/cloud-sync/archive-ledger' && req.method === 'POST') {
+                let body = '';
+                req.on('data', chunk => body += chunk);
+                req.on('end', async () => {
+                    try {
+                        const payload = JSON.parse(body || '{}');
+                        const records = Array.isArray(payload.records) ? payload.records : (payload.record ? [payload.record] : []);
+                        const result = await cloudSyncService.archiveAndCleanLedger(records, saveAllData);
+                        res.writeHead(200);
+                        res.end(JSON.stringify(result));
                     } catch (err) {
                         res.writeHead(500);
                         res.end(JSON.stringify({ success: false, error: err.message }));

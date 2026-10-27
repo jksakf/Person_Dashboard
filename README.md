@@ -171,10 +171,12 @@ person_dashboard/
 ├── cloud_sync_config.json      # 手機雲端同步金鑰與網址組態
 ├── account_list.txt            # 銀行帳戶預設種子名單
 ├── stock_list.txt              # 股票標的預設種子名單
-├── Start-Workbench.vbs         # 零黑窗極簡啟動器 (Windows 靜默背景載入)
+├── Start-Workbench.exe         # 原生極簡微型啟動器 (100% 零黑視窗背景載入)
+├── Start-Workbench.cs          # 啟動器 C# 原始碼 (開源安全透明)
+├── build-launcher.ps1          # 啟動器一鍵編譯腳本 (使用 Windows 內建 csc.exe)
 ├── Start-Workbench.bat         # 備用命令列啟動批次檔
 ├── Stop-Workbench.bat          # 一鍵停止背景服務釋放 Port 8080
-├── server.js                   # 原生 Node.js 地端微服務 (含自動雲端推播與 30 分鐘心跳休眠)
+├── server.js                   # 原生 Node.js 地端微服務 (含自動雲端推播與 5 分鐘心跳休眠)
 ├── workbench.html              # 主工作台單頁應用 (SPA 骨架佈局，含手機同步彈窗)
 │
 ├── mobile/                     # 📱 手機雲端中繼套件 (Google Apps Script 無伺服器端)
@@ -228,11 +230,11 @@ person_dashboard/
 ### 一鍵啟動電腦端工作台
 
 * **🚀 日常極簡無痕啟動（推薦）**：
-  直接雙擊專案根目錄的 **`Start-Workbench.vbs`**。完全不彈出黑底命令提示字元視窗，純背景喚醒 Node.js 並自動開啟瀏覽器。
+  直接雙擊專案根目錄的 **`Start-Workbench.exe`**。完全不彈出黑底命令提示字元視窗，純背景喚醒 Node.js 並自動開啟預設瀏覽器（若需重新編譯可執行 `build-launcher.ps1`）。
 * **⚡ 備用命令列啟動**：
   雙擊 **`Start-Workbench.bat`**。
 * **🛑 自動優雅休眠與手動停止**：
-  * **自動休眠**：關閉所有工作台網頁分頁後，背景伺服器若超過 **30 分鐘**未收到前端心跳續約，將自動釋放 Port 8080 並安全退出。
+  * **自動休眠**：關閉所有工作台網頁分頁後，背景伺服器若超過 **5 分鐘**未收到前端心跳續約，將自動釋放 Port 8080 並安全退出。
   * **手動停止**：隨時點擊 **`Stop-Workbench.bat`** 立即強制關閉。
 
 瀏覽器預設訪問位址：  

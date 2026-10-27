@@ -1,0 +1,26 @@
+﻿rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // 【流量層暫存區】：僅允許操作 ledger_transactions 集合
+    match /ledger_transactions/{transactionId} {
+      
+      // 讀取與即時監聽：允許讀取未歸檔暫存流水
+      allow read: if true;
+      
+      // 寫入/新增：行動端寫入時必須夾帶正確的 secretToken
+      allow create: if request.resource.data.secretToken == 'money_sync_secret_token';
+      
+      // 更新：必須夾帶正確的 secretToken
+      allow update: if request.resource.data.secretToken == 'money_sync_secret_token';
+      
+      // 刪除：桌機端落盤至本地 assets_data.json 後執行雲端自動清道夫 (GC)
+      allow delete: if true;
+    }
+    
+    // 預設阻擋其他任何未授權集合存取
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
