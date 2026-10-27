@@ -1000,7 +1000,7 @@ class DailyLedgerView {
                             <span style="font-size:0.72rem; color:var(--text-muted); margin-left:0.2rem;">${item.count} 筆</span>
                         </div>
                         <div style="text-align:right;">
-                            <strong class="mono" style="font-size:0.88rem; color:var(--danger);">-$Math.round(${item.total}).toLocaleString()</strong>
+                            <strong class="mono" style="font-size:0.88rem; color:var(--danger);">-$${Math.round(item.total).toLocaleString()}</strong>
                             <span style="font-size:0.75rem; color:var(--text-muted); margin-left:0.35rem;">(${pct}%)</span>
                         </div>
                     </div>
@@ -1016,7 +1016,7 @@ class DailyLedgerView {
             <div class="wb-section-title" style="margin-bottom:1rem; display:flex; justify-content:space-between; align-items:center;">
                 <div style="display:flex; align-items:center; gap:0.5rem;">
                     <span>📊 當月生活消費 Top 5 佔比分析</span>
-                    <span class="wb-tag" style="background:rgba(239,68,68,0.12); color:var(--danger); font-weight:700;">月開銷 -$Math.round(${totalExpense}).toLocaleString()</span>
+                    <span class="wb-tag" style="background:rgba(239,68,68,0.12); color:var(--danger); font-weight:700;">月開銷 -$${Math.round(totalExpense).toLocaleString()}</span>
                 </div>
                 <div style="font-size:0.75rem; color:var(--text-muted);">
                     聚焦核心前 5 大開銷，其餘聚合為其他
@@ -1061,9 +1061,9 @@ class DailyLedgerView {
                         ctx.fillStyle = textColor;
                         ctx.fillText('當月生活總開銷', centerX, centerY - 14);
 
-                        ctx.font = '700 20px "Roboto Mono", monospace';
+                        ctx.font = '700 18px "Roboto Mono", monospace';
                         ctx.fillStyle = '#f43f5e';
-                        ctx.fillText(`-$Math.round(${totalExpense}).toLocaleString()`, centerX, centerY + 14);
+                        ctx.fillText(`-$${Math.round(totalExpense).toLocaleString()}`, centerX, centerY + 14);
                         ctx.restore();
                     }
                 };
@@ -1280,7 +1280,7 @@ class DailyLedgerView {
         bar.innerHTML = `
         <div style="color:#ffffff; font-size:0.9rem; font-weight:600; display:flex; align-items:center; gap:0.5rem;">
             <span>💳 已選取 <strong>${count}</strong> 筆代墊款</span>
-            <span class="mono" style="color:#10b981; font-size:1.1rem; font-weight:700;">共 ${Math.round(totalAmt).toLocaleString()}</span>
+            <span class="mono" style="color:#10b981; font-size:1.1rem; font-weight:700;">共 $${Math.round(totalAmt).toLocaleString()}</span>
         </div>
         <button type="button" class="btn-settle" onclick="app.dailyView.settleSelectedReimbursements()">
             ⚡ 一鍵結清落盤
