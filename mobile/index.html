@@ -15,6 +15,7 @@
  * 個人資產戰情室 - 手機端專用高質感暗黑玻璃擬態樣式
  * ========================================== */
 :root {
+  color-scheme: dark;
   --bg-primary: #090d16;
   --bg-secondary: #0f172a;
   --bg-card: rgba(30, 41, 59, 0.7);
@@ -572,9 +573,23 @@ body::after {
   font-size: 14px;
   color: #ffffff;
   outline: none;
+  color-scheme: dark;
 }
 .form-control:focus {
   border-color: var(--accent-blue);
+}
+
+select.form-control {
+  background-color: #0f172a;
+  color: #f8fafc;
+  color-scheme: dark;
+  cursor: pointer;
+}
+
+select.form-control option {
+  background-color: #0f172a;
+  color: #f8fafc;
+  padding: 10px 14px;
 }
 
 .category-tags {
