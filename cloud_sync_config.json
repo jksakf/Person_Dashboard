@@ -2,8 +2,8 @@
   "gasUrl": "https://script.google.com/macros/s/AKfycbzAiu85yYiHLLvBpelnRfgkd7MFIofiXE42qd4aty6oBNXZcMAchItqHLkG78WhOSd1tQ/exec",
   "syncToken": "money_sync_secret_token",
   "autoSyncOnStart": true,
-  "lastSyncTime": "2026/10/27 22:59:52",
-  "lastSyncStatus": "歷史補拉成功 (補入 0 筆，鏡像已更新)",
+  "lastSyncTime": "2026/10/27 23:23:06",
+  "lastSyncStatus": "成功 (拉取 0 筆，鏡像已更新)",
   "syncProvider": "firebase",
   "firebaseConfig": {
     "apiKey": "AIzaSyARafoeom9IhbbIQ7Nvd_FsvC8FZseHMz8",
