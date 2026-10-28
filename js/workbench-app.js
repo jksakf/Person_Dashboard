@@ -99,6 +99,7 @@ class WorkbenchApp {
         this.checkDailySnapshot();
         this.checkAutoCloudSync();
         this.startCloudSyncPolling();
+        this.initFirebase();
         this.switchView('overview');
         this.showToast('個人資產工作台 PRO v2.0 就緒', 'success');
     }
@@ -864,8 +865,119 @@ class WorkbenchApp {
     }
 
     // ==========================================
-    // 雲端手機雙向同步功能 (Cloud Mobile Sync)
+    // 雲端手機雙向同步與真實鏡像推送 (Cloud & Mirror Push)
     // ==========================================
+    initFirebase() {
+        const firebaseConfig = {
+            apiKey: "AIzaSyARafoeom9IhbbIQ7Nvd_FsvC8FZseHMz8",
+            authDomain: "dashboard-c434d.firebaseapp.com",
+            projectId: "dashboard-c434d",
+            storageBucket: "dashboard-c434d.firebasestorage.app",
+            messagingSenderId: "259127007006",
+            appId: "1:259127007006:web:6430dce6b1cbfbf9ed1b0f",
+            measurementId: "G-EKVSHPRVM3"
+        };
+        try {
+            if (typeof firebase !== 'undefined') {
+                if (!firebase.apps.length) {
+                    firebase.initializeApp(firebaseConfig);
+                }
+                window.firestoreDb = firebase.firestore();
+                console.log('[Firebase] 桌面端 Firestore 鏡像通道就緒');
+            }
+        } catch (e) {
+            console.warn('[Firebase] 初始化桌面端失敗:', e);
+        }
+
+        // 讀取上次推播時間
+        const lastPush = localStorage.getItem('ASSET_LAST_MIRROR_PUSH_TIME');
+        const badgeText = document.getElementById('mirrorSyncText');
+        if (badgeText && lastPush) {
+            badgeText.textContent = `上次推播: ${lastPush}`;
+        }
+    }
+
+    /**
+     * 🚀 一鍵將電腦真實資產、14家銀行帳戶與股票 FIFO 庫存推送到手機 Firestore 鏡像
+     */
+    async pushRealMirrorToPhone() {
+        const btn = document.getElementById('pushMirrorBtn');
+        const badgeText = document.getElementById('mirrorSyncText');
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '⏳ 正在推播至手機...';
+        }
+
+        try {
+            if (!window.firestoreDb) {
+                this.initFirebase();
+            }
+            if (!window.firestoreDb) {
+                throw new Error('Firebase 連線未就緒，請檢查網路連線');
+            }
+
+            // 1. 組裝最新真實資產鏡像
+            const metrics = this.engine.computeAssetMetrics(this.data, this.data.latestPrices || {});
+
+            // 最新銀行帳戶
+            const dates = Array.from(new Set((this.data.bankAssets || []).map(b => b.date).filter(Boolean))).sort();
+            const latestDate = dates[dates.length - 1];
+            const latestBankAssets = (this.data.bankAssets || []).filter(b => b.date === latestDate);
+
+            const bankAccounts = latestBankAssets.map(b => ({
+                name: b.bankName,
+                balance: Math.round(Number(b.twdAmount) || Number(b.originalAmount) || 0),
+                type: b.accountType || '活存',
+                includeInTotal: b.includeInTotal !== false
+            }));
+
+            // 股票最新持倉
+            const stockHoldings = (metrics.holdings || []).map(h => ({
+                code: h.symbol,
+                name: h.name,
+                shares: h.shares,
+                currentPrice: h.currentPrice,
+                unrealizedPnL: Math.round(h.unrealizedPnL || 0),
+                pnlPercent: Number(h.unrealizedRate || 0)
+            }));
+
+            const nowStr = new Date().toLocaleString('zh-TW', { hour12: false });
+            const mirrorPayload = {
+                updatedAt: nowStr,
+                totalNetWorth: Math.round(metrics.netWorth || 0),
+                totalStockValue: Math.round(metrics.stockMarketValue || 0),
+                unrealizedPnL: Math.round(metrics.stockUnrealizedPnL || 0),
+                unrealizedPnLPercent: metrics.stockTotalCost > 0 
+                    ? Number(((metrics.stockUnrealizedPnL / metrics.stockTotalCost) * 100).toFixed(2)) 
+                    : 0,
+                totalBankCash: Math.round(metrics.bankTotalTwd || 0),
+                bankAccounts: bankAccounts,
+                stockHoldings: stockHoldings,
+                expenseCategories: ['🍜 飲食', '🚌 交通', '🛍️ 購物', '☕ 飲品', '🏠 居住', '🎬 娛樂', '🩺 醫療', '📚 學習', '📦 其他支出']
+            };
+
+            // 2. 推送至 Firestore 集合 dashboard_mirror 中的 latest 文件
+            await window.firestoreDb.collection('dashboard_mirror').doc('latest').set({
+                mirror: mirrorPayload,
+                updatedAt: new Date().toISOString()
+            });
+
+            const shortTime = new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
+            localStorage.setItem('ASSET_LAST_MIRROR_PUSH_TIME', shortTime);
+            if (badgeText) badgeText.textContent = `上次推播: ${shortTime}`;
+
+            this.showToast(`🎉 真實資產鏡像推播成功！手機端開啟即可查看 ${bankAccounts.length} 帳戶與 ${stockHoldings.length} 檔持股。`, 'success');
+        } catch (err) {
+            console.error('[CloudSync] 推播鏡像失敗:', err);
+            this.showToast(`推播失敗: ${err.message}`, 'danger');
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = '🚀 推送真實數據至手機';
+            }
+        }
+    }
+
     async openCloudSyncModal() {
         const modal = document.getElementById('modalCloudSync');
         if (modal) modal.classList.add('active');
