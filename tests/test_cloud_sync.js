@@ -63,6 +63,10 @@ console.log('  ✅ saveAllData 依賴注入與防呆機制驗證通過！\n');
 // 4. 測試兩階段 ACK 協議與冪等性歷史補拉
 console.log('▶ [測試 4] 兩階段 ACK 協議與冪等歷史去重');
 const mockPostLogs = [];
+testService.getConfig = () => ({
+    gasUrl: 'https://script.google.com/macros/s/mock_test_url/exec',
+    syncToken: 'mock_sync_token'
+});
 testService.httpsPostFollowRedirect = async (url, payload) => {
     mockPostLogs.push(payload);
     if (payload.action === 'desktop_sync') {
