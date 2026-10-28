@@ -16,6 +16,17 @@ const path = require('path');
 const PORT = process.env.PORT || 8080;
 const ROOT_DIR = __dirname;
 const ASSETS_DATA_FILE = path.join(ROOT_DIR, 'assets_data.json');
+const ASSETS_DATA_TEMPLATE_FILE = path.join(ROOT_DIR, 'assets_data.template.json');
+
+// 若本地 assets_data.json 不存在，自動從 template 初始化
+if (!fs.existsSync(ASSETS_DATA_FILE) && fs.existsSync(ASSETS_DATA_TEMPLATE_FILE)) {
+    try {
+        fs.copyFileSync(ASSETS_DATA_TEMPLATE_FILE, ASSETS_DATA_FILE);
+        console.log('[server.js] 已從 assets_data.template.json 初始化本地資料庫');
+    } catch (e) {
+        console.warn('[server.js] 初始化 template 失敗:', e.message);
+    }
+}
 
 const MIME_TYPES = {
     '.html': 'text/html; charset=utf-8',

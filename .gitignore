@@ -1,4 +1,4 @@
-# ============================================================
+﻿# ============================================================
 # Git Ignore Rules for Personal Asset Workbench
 # ============================================================
 
@@ -22,6 +22,12 @@ logs/
 *.backup.json
 snapshots/
 
-# 敏感設定檔
+# 敏感設定檔與個人真實資產資料庫 (保留框架 template，保護個人隱私)
+assets_data.json
+assets_data.*.json
+!assets_data.template.json
+cloud_sync_config.json
+!cloud_sync_config.template.json
 config.local.json
 .firebase/
+scratch/

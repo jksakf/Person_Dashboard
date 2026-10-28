@@ -1,0 +1,135 @@
+﻿{
+  "bankAssets": [
+    {
+      "date": "2026-10-01",
+      "bankName": "富邦",
+      "accountType": "活存",
+      "originalCurrency": "TWD",
+      "originalAmount": 50000,
+      "exchangeRate": 1,
+      "twdAmount": 50000,
+      "note": "範例活存帳戶",
+      "includeInTotal": true
+    },
+    {
+      "date": "2026-10-01",
+      "bankName": "元大CMA",
+      "accountType": "證券交割",
+      "originalCurrency": "TWD",
+      "originalAmount": 100000,
+      "exchangeRate": 1,
+      "twdAmount": 100000,
+      "note": "範例交割帳戶",
+      "includeInTotal": true
+    },
+    {
+      "date": "2026-10-01",
+      "bankName": "富邦信用卡(負債)",
+      "accountType": "信用卡",
+      "originalCurrency": "TWD",
+      "originalAmount": -3500,
+      "exchangeRate": 1,
+      "twdAmount": -3500,
+      "note": "範例信用卡帳單",
+      "includeInTotal": true
+    }
+  ],
+  "transactions": [
+    {
+      "id": "tx_template_001",
+      "date": "2026-10-02",
+      "symbol": "006208",
+      "name": "富邦台50",
+      "action": "BUY",
+      "shares": 1000,
+      "price": 100,
+      "fee": 142,
+      "tax": 0,
+      "totalAmount": 100142,
+      "settlementAccount": "元大CMA",
+      "note": "範例定額投資"
+    }
+  ],
+  "meta": {
+    "feeRates": {
+      "minFee": 20,
+      "stockFeeRate": 0.001425,
+      "stockTaxRate": 0.003
+    },
+    "lastUpdated": "2026-10-28T15:32:41.081Z",
+    "version": "1.2.1",
+    "accountList": [
+      "富邦",
+      "元大CMA",
+      "元大",
+      "國泰證券交割戶",
+      "將來",
+      "台新Richart",
+      "ipass",
+      "國泰(青年子帳戶)",
+      "LINEPAY",
+      "休閒金",
+      "富邦信用卡(負債)",
+      "台新信用卡(負債)",
+      "國泰保險金",
+      "現金"
+    ],
+    "stockDict": [
+      {
+        "market": "ETF",
+        "name": "富邦台50",
+        "symbol": "006208"
+      },
+      {
+        "market": "ETF",
+        "name": "元大台灣50",
+        "symbol": "0050"
+      },
+      {
+        "market": "台股",
+        "name": "台積電",
+        "symbol": "2330"
+      }
+    ],
+    "lastSnapshotUpdate": "2026-10-28T15:32:41.081Z",
+    "monthlyBudget": 30000,
+    "defaultSettlementBank": "元大CMA"
+  },
+  "realizedPnL": [],
+  "monthlySnapshots": {},
+  "latestPrices": {
+    "006208": {
+      "symbol": "006208",
+      "name": "富邦台50",
+      "price": 105.5,
+      "previousClose": 104.2,
+      "rawStatus": "closed"
+    }
+  },
+  "dailyRecords": [
+    {
+      "id": "rec_template_001",
+      "date": "2026/10/05",
+      "type": "expense",
+      "category": "🍜 飲食",
+      "amount": 120,
+      "reimbursableAmount": 0,
+      "reimbursableTarget": "",
+      "account": "富邦",
+      "toAccount": "",
+      "note": "範例生活支出"
+    }
+  ],
+  "recurringRules": [
+    {
+      "id": "rule_template_001",
+      "name": "範例定期定額",
+      "type": "expense",
+      "category": "📈 投資收益",
+      "amount": 5000,
+      "account": "富邦",
+      "dayOfMonth": 6,
+      "enabled": true
+    }
+  ]
+}

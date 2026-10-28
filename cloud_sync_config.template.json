@@ -1,0 +1,7 @@
+﻿{
+  "gasUrl": "",
+  "syncToken": "YOUR_CUSTOM_SECRET_SYNC_TOKEN",
+  "autoSyncOnStart": false,
+  "lastSyncTime": null,
+  "lastSyncStatus": "未同步"
+}

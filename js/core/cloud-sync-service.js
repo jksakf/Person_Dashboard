@@ -281,9 +281,6 @@ class CloudSyncService {
     }
 
     /**
-     * 強制補拉雲端全部暫存歷史記帳 (一鍵修復)
-     */
-    async /**
      * 【流量層即時中轉與自動落盤歸檔】(Rolling Buffer Archiver & GC)
      * 接收手機端由 Firestore 送來之即時流水，執行冪等去重、動態更新活存餘額並落盤至本地 assets_data.json
      * @param {Array} records 待落盤的流水陣列
