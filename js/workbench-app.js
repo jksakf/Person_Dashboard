@@ -895,6 +895,99 @@ class WorkbenchApp {
         if (badgeText && lastPush) {
             badgeText.textContent = `上次推播: ${lastPush}`;
         }
+        this.listenMobileLedger();
+    }
+
+    /**
+     * 監聽手機端待歸檔記帳流水
+     */
+    listenMobileLedger() {
+        if (!window.firestoreDb) return;
+        try {
+            window.firestoreDb.collection('ledger_transactions').onSnapshot(snapshot => {
+                const count = snapshot.size;
+                const btn = document.getElementById('pullLedgerBtn');
+                const badge = document.getElementById('pullLedgerCountBadge');
+                if (btn && badge) {
+                    if (count > 0) {
+                        btn.style.display = 'inline-flex';
+                        badge.textContent = count;
+                    } else {
+                        btn.style.display = 'none';
+                    }
+                }
+            }, err => {
+                console.warn('[Firestore] 監聽手機記帳通知:', err.message);
+            });
+        } catch (e) {
+            console.warn('[Firestore] 初始化監聽失敗:', e);
+        }
+    }
+
+    /**
+     * 📥 從手機雲端拉取記帳流水並一鍵落盤
+     */
+    async pullAndArchiveMobileLedger() {
+        const btn = document.getElementById('pullLedgerBtn');
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '⏳ 正在接收落盤...';
+        }
+
+        try {
+            if (!window.firestoreDb) {
+                this.initFirebase();
+            }
+            if (!window.firestoreDb) {
+                throw new Error('Firebase 連線未就緒');
+            }
+
+            const snapshot = await window.firestoreDb.collection('ledger_transactions').get();
+            if (snapshot.empty) {
+                this.showToast('目前雲端沒有待接收的記帳紀錄', 'info');
+                if (btn) btn.style.display = 'none';
+                return;
+            }
+
+            const records = [];
+            const docIds = [];
+            snapshot.forEach(doc => {
+                const d = doc.data();
+                d.id = doc.id;
+                records.push(d);
+                docIds.push(doc.id);
+            });
+
+            const res = await fetch(`${this.getApiBaseUrl()}/api/cloud-sync/archive-ledger`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ records })
+            });
+            const json = await res.json();
+            if (!json.success) {
+                throw new Error(json.error || '後端落盤失敗');
+            }
+
+            const batch = window.firestoreDb.batch();
+            docIds.forEach(id => {
+                const ref = window.firestoreDb.collection('ledger_transactions').doc(id);
+                batch.delete(ref);
+            });
+            await batch.commit();
+
+            await this.loadData();
+            this.switchView(this.currentView || 'daily');
+
+            this.showToast(`🎉 成功接收 ${json.archivedCount} 筆手機記帳，銀行帳戶餘額已自動扣減！`, 'success');
+        } catch (err) {
+            console.error('[CloudSync] 接收手機記帳失敗:', err);
+            this.showToast(`接收失敗: ${err.message}`, 'danger');
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = '📥 接收手機記帳 <span class="wb-badge" id="pullLedgerCountBadge" style="background:#0284c7; color:#fff; padding:1px 6px; border-radius:10px; font-size:11px; margin-left:4px;">0</span>';
+            }
+        }
     }
 
     /**

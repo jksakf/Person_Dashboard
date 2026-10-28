@@ -59,6 +59,13 @@
                     style="border-color: rgba(16, 185, 129, 0.4); color: #10b981; font-weight: 600;">
                     🚀 推送真實數據至手機
                 </button>
+
+                <!-- 一鍵接收手機記帳流水並落盤 -->
+                <button type="button" class="wb-btn sm outline" id="pullLedgerBtn"
+                    onclick="app.pullAndArchiveMobileLedger()" title="從手機雲端接收隨手記帳流水並落盤至本機"
+                    style="display: none; border-color: rgba(56, 189, 248, 0.5); color: #38bdf8; font-weight: 600;">
+                    📥 接收手機記帳 <span class="wb-badge" id="pullLedgerCountBadge" style="background:#0284c7; color:#fff; padding:1px 6px; border-radius:10px; font-size:11px; margin-left:4px;">0</span>
+                </button>
                 <div class="wb-sync-badge-pill" id="mirrorSyncBadge" style="display: inline-flex;" title="手機 PWA 最新鏡像推送時間">
                     <span class="sync-dot" style="background: #10b981;"></span>
                     <span class="sync-text" id="mirrorSyncText" style="font-size: 0.75rem;">鏡像待推播</span>

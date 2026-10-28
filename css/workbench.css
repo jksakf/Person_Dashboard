@@ -1748,3 +1748,65 @@ header.wb-header {
     transform: scale(1.04);
 }
 
+
+
+/* ==========================================
+ * 金融級數字等寬與排版規範 (Financial Tabular Typography PRO)
+ * ========================================== */
+.wb-kpi-val,
+.wb-metric-num,
+.wb-metric-val,
+.wb-table td,
+.wb-table th,
+.cal-metric-val,
+.wb-day-hero-net,
+.wb-hairline-exp,
+.wb-hairline-inc,
+.substat-value,
+.item-amount,
+.metric-number,
+.amount-input,
+.tx-amount,
+#topNetWorth,
+.wb-kpi-summary-pill .wb-kpi-val,
+.wb-batch-badge,
+.reimb-kpi-val {
+    font-variant-numeric: tabular-nums !important;
+    font-feature-settings: "tnum" 1, "cv01" 1;
+    letter-spacing: -0.2px;
+}
+
+/* 深色模式精緻發光邊界與卡片陰影 (Fintech Dark Slate Glow) */
+[data-theme="dark"] .wb-card,
+[data-theme="dark"] .wb-kpi-card,
+[data-theme="dark"] .wb-stat-box {
+    box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+[data-theme="dark"] .wb-card:hover {
+    border-color: rgba(56, 189, 248, 0.28);
+    box-shadow: 0 8px 25px -4px rgba(0, 0, 0, 0.55), 0 0 14px rgba(56, 189, 248, 0.08);
+}
+
+/* 互動按鈕微回饋 */
+.wb-btn:active {
+    transform: scale(0.96);
+    transition: transform 0.08s ease;
+}
+
+/* 雲端即時流水同步按鈕與徽章動態脈衝 */
+.wb-pulse-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #38bdf8;
+    box-shadow: 0 0 8px #38bdf8;
+    animation: pulseSync 1.8s infinite;
+}
+
+@keyframes pulseSync {
+    0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.7); }
+    70% { transform: scale(1.15); box-shadow: 0 0 0 6px rgba(56, 189, 248, 0); }
+    100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(56, 189, 248, 0); }
+}
