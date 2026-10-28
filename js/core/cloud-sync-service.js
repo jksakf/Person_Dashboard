@@ -89,6 +89,9 @@ class CloudSyncService {
             name: h.name,
             shares: h.shares,
             currentPrice: h.currentPrice,
+            avgCost: Math.round((h.avgCost || 0) * 100) / 100,
+            marketValue: Math.round(h.marketValue || 0),
+            totalCost: Math.round(h.totalCost || 0),
             unrealizedPnL: Math.round(h.unrealizedPnL || 0),
             pnlPercent: Number(h.unrealizedRate || 0)
         }));
