@@ -316,11 +316,11 @@ class WorkbenchEngine {
      * @param {Object} data 包括 bankAssets, transactions, realizedPnL
      * @returns {Object} 全域指標統計
      */
-    computeAssetMetrics(data = {}, priceMap = {}) {
+    computeAssetMetrics(data = {}, priceMap = null) {
         const bankAssets = data.bankAssets || [];
         const transactions = data.transactions || [];
         const manualPnL = data.realizedPnL || [];
-        const effectivePriceMap = priceMap || data.latestPrices || {};
+        const effectivePriceMap = (priceMap && Object.keys(priceMap).length > 0) ? priceMap : (data.latestPrices || {});
 
         // 1. 銀行總資產折合台幣 (若存在多個歷史月份快照，以最新月份快照計入當前淨值)
         let activeBankAssets = bankAssets;
@@ -405,7 +405,7 @@ class WorkbenchEngine {
             return txDate <= normTarget;
         });
 
-        const { holdings, fifoQueues } = this.computeFifoHoldings(filteredTx);
+        const { holdings, fifoQueues } = this.computeFifoHoldings(filteredTx, priceMap);
 
         // 若有傳入 priceMap，以此計算月末市值；若無則以該持股 lastPrice，若仍無則以平均成本保底
         let totalCost = 0;
@@ -571,7 +571,7 @@ class WorkbenchEngine {
                 if (monthlyStockLegacy[m] != null && monthlyStockLegacy[m] > 0) {
                     stockTotal = Math.round(monthlyStockLegacy[m]);
                 } else {
-                    const hist = this.computeHoldingsAtDate(transactions || [], reconDate);
+                    const hist = this.computeHoldingsAtDate(transactions || [], reconDate, latestPrices || {});
                     stockTotal = Math.round(hist.totalMarketValue || 0);
                 }
                 bankTotal = pureBank;

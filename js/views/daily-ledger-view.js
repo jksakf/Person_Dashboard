@@ -16,7 +16,7 @@ class DailyLedgerView {
             transfer: ['🔄 帳戶互轉', '💳 繳信用卡費', '📉 證券交割存入', '💰 提領現金']
         };
         this.categoryChart = null;
-        this.selectedCategoryFilter = null;
+        this.selectedCategoryFilter = '__ALL__';
         this.selectedReimbIds = new Set();
         this.reimbGroupCollapsed = {};
     }
@@ -236,12 +236,29 @@ class DailyLedgerView {
                 amountHtml = `<div class="wb-day-transfer-tag">🔄 轉帳</div>`;
             }
 
+            // 計算熱力階層 (Heatmap Tier)
+            let heatClass = 'heat-zero';
+            let noSpendDot = '';
+            if (hasInc && !hasExp) {
+                heatClass = 'heat-income';
+            } else if (exp >= 2000) {
+                heatClass = 'heat-high';
+            } else if (exp >= 500) {
+                heatClass = 'heat-med';
+            } else if (exp > 0) {
+                heatClass = 'heat-low';
+            } else if (fullDateStr <= todayStr && !hasInc && !summary.hasTransfer) {
+                // 已過去的無消費日，加上無消費綠點成就
+                noSpendDot = `<span class="wb-no-spend-dot" title="無消費日 🌱"></span>`;
+            }
+
             html += `
-            <div class="wb-calendar-day ${isSelected ? 'selected' : ''} ${isToday ? 'today' : ''}" 
+            <div class="wb-calendar-day ${isSelected ? 'selected' : ''} ${isToday ? 'today' : ''} ${heatClass}" 
+                 id="cal_cell_${fullDateStr.replace(/\//g, '_')}"
                  onclick="app.selectLedgerDate('${fullDateStr}')"
                  title="${titleText}">
                 <div class="wb-day-header">
-                    <span class="wb-day-number">${day}</span>
+                    <span class="wb-day-number">${day}${noSpendDot}</span>
                 </div>
                 <div class="wb-day-body">
                     ${amountHtml}
@@ -378,6 +395,17 @@ class DailyLedgerView {
                 }
                 dayTotalEl.innerHTML = parts.map(p => `<span>${p}</span>`).join(' <span style="opacity:0.4;">｜</span> ');
             }
+
+            filterBannerHtml = `
+            <div class="wb-feed-filter-banner">
+                <div style="display:flex; align-items:center; gap:0.4rem;">
+                    <span>🎯 檢視焦點：<strong>${this.selectedDate} (${weekdayStr})</strong></span>
+                    <span class="wb-tag" style="background:rgba(56,189,248,0.12); color:#38bdf8;">共 ${dayRecords.length} 筆</span>
+                </div>
+                <button type="button" class="wb-btn xs primary" onclick="(app.dailyLedgerView || app.dailyView).onCategoryPillClick('__ALL__')" style="font-size:0.75rem;">
+                    📋 展開全月明細串流
+                </button>
+            </div>`;
         }
 
         if (dayRecords.length === 0) {
@@ -387,80 +415,146 @@ class DailyLedgerView {
                     <div style="font-size:2rem; margin-bottom:0.5rem;">🔍</div>
                     <div>本月尚無任何 ${filterCat} 紀錄</div>
                 </div>` : `
+                ${filterBannerHtml}
                 <div class="wb-empty-state">
-                    <div style="font-size:2rem; margin-bottom:0.5rem;">🎉</div>
-                    <div>本日尚無任何收支紀錄</div>
-                    <div style="font-size:0.75rem; margin-top:0.25rem;">享受無消費生活，或點擊下方按鈕開始記帳！</div>
+                    <div style="font-size:2rem; margin-bottom:0.5rem;">🌱</div>
+                    <div>本日尚無任何收支紀錄（無消費日）</div>
+                    <div style="font-size:0.75rem; margin-top:0.25rem;">享受無消費生活，或點擊下方「＋ 新增記帳」記錄開銷！</div>
                 </div>`;
             feedEl.innerHTML = emptyHtml;
             return;
         }
 
         let html = filterBannerHtml;
+
+        // 將明細按日期聚合為日期群組 (Date Groups)
+        const dateGroups = {};
+        const dateOrder = [];
         dayRecords.forEach(r => {
-            const amt = parseFloat(r.amount) || 0;
-            let icon = '💵';
-            let amtClass = 'expense';
-            let amtPrefix = '-$';
-
-            if (r.type === 'income') {
-                amtClass = 'income';
-                amtPrefix = '+$';
-                icon = '💰';
-            } else if (r.type === 'transfer') {
-                amtClass = 'transfer';
-                amtPrefix = '$';
-                icon = '🔄';
+            const d = r.date || '未知日期';
+            if (!dateGroups[d]) {
+                dateGroups[d] = [];
+                dateOrder.push(d);
             }
+            dateGroups[d].push(r);
+        });
 
-            // 提取分類圖示
-            const catStr = r.category || '';
-            const match = catStr.match(/^(\p{Emoji_Presentation}|\p{Extended_Pictographic})/u);
-            if (match) {
-                icon = match[0];
-            }
+        const weekdays = ['日', '一', '二', '三', '四', '五', '六'];
 
-            const reimbAmount = Math.max(0, parseFloat(r.reimbursableAmount) || 0);
-            const personalExpense = Math.max(0, amt - reimbAmount);
-            let reimbBadge = '';
-            let metaTip = '';
-            if (reimbAmount > 0) {
-                if (r.type === 'expense') {
-                    reimbBadge = `<span class="wb-tag warning" style="font-size:0.7rem; padding:1px 6px; margin-left:6px;" title="代墊 $${Math.round(reimbAmount).toLocaleString()}，個人實支 $${Math.round(personalExpense).toLocaleString()}">🤝 代墊 $${Math.round(reimbAmount).toLocaleString()}</span>`;
-                    metaTip = `<span style="color:var(--accent-blue);">實支 $${Math.round(personalExpense).toLocaleString()}</span>`;
-                } else if (r.type === 'income') {
-                    reimbBadge = `<span class="wb-tag info" style="font-size:0.7rem; padding:1px 6px; margin-left:6px; background:rgba(56,189,248,0.15); color:#38bdf8; border:1px solid rgba(56,189,248,0.3);" title="代墊款收回，不計入生活收入">🤝 代墊收回</span>`;
-                    metaTip = `<span style="color:var(--text-muted); font-size:0.75rem;">不計入生活收入</span>`;
+        dateOrder.forEach(dateStr => {
+            const items = dateGroups[dateStr];
+            let groupExp = 0, groupInc = 0;
+            items.forEach(r => {
+                const amt = parseFloat(r.amount) || 0;
+                const reimb = Math.min(amt, Math.max(0, parseFloat(r.reimbursableAmount) || 0));
+                if (r.type === 'expense') groupExp += (amt - reimb);
+                else if (r.type === 'income') groupInc += (amt - reimb);
+            });
+
+            // 計算星期幾
+            let weekdayText = '';
+            try {
+                const parts = dateStr.split(/[\/\-]/).map(n => parseInt(n, 10));
+                if (parts.length >= 3) {
+                    const dObj = new Date(parts[0], parts[1] - 1, parts[2]);
+                    weekdayText = `(${weekdays[dObj.getDay()] || ''})`;
                 }
-            }
+            } catch (e) {}
 
-            const dateBadge = filterCat && r.date 
-                ? `<span class="wb-tag bank" style="font-size:0.7rem; padding:1px 6px; margin-right:4px; font-family:var(--font-mono);">${r.date.slice(5)}</span>` 
-                : '';
+            let groupSubTotals = [];
+            if (groupExp > 0) groupSubTotals.push(`<span style="color:var(--danger); font-weight:700;">實支 -$${Math.round(groupExp).toLocaleString()}</span>`);
+            if (groupInc > 0) groupSubTotals.push(`<span style="color:var(--success); font-weight:700;">收入 +$${Math.round(groupInc).toLocaleString()}</span>`);
+            if (groupSubTotals.length === 0) groupSubTotals.push(`<span>平帳</span>`);
 
             html += `
-            <div class="wb-record-card">
-                <div class="wb-record-left">
-                    <div class="wb-record-cat-icon">${icon}</div>
-                    <div class="wb-record-info">
-                        <div class="wb-record-title">
-                            ${dateBadge}${r.category || (r.type === 'income' ? '日常收入' : '一般支出')} 
-                            ${r.note ? `<span class="wb-record-note">· ${r.note}</span>` : ''}
-                            ${reimbBadge}
-                        </div>
-                        <div class="wb-record-meta">
-                            <span>💳 ${r.account || '未指定帳戶'}</span>
-                            ${r.toAccount ? `<span>➔ ${r.toAccount}</span>` : ''}
-                            ${metaTip}
-                        </div>
+            <div class="wb-feed-date-group" id="date_anchor_${dateStr.replace(/[\/\-]/g, '_')}">
+                <div class="wb-feed-date-header">
+                    <div class="wb-feed-date-header-left">
+                        <span>📅 <strong>${dateStr}</strong> <span style="font-size:0.75rem; color:var(--text-muted); font-weight:normal;">${weekdayText}</span></span>
+                        <span class="wb-tag" style="background:rgba(255,255,255,0.06); font-size:0.7rem; padding:1px 6px;">${items.length} 筆明細</span>
+                    </div>
+                    <div class="wb-feed-date-header-right">
+                        ${groupSubTotals.join('<span style="opacity:0.3;">｜</span>')}
                     </div>
                 </div>
-                <div class="wb-record-right">
-                    <div class="wb-record-amount ${amtClass}">${amtPrefix}${Math.round(amt).toLocaleString()}</div>
-                    <div class="wb-record-actions">
-                        <button type="button" class="wb-btn xs" onclick="app.openDailyDrawerForEdit('${r.id}')" title="編輯此筆記帳">✏️</button>
-                        <button type="button" class="wb-btn xs danger" onclick="app.deleteDailyRecord('${r.id}')" title="刪除此筆記帳">🗑️</button>
+                <div style="display:flex; flex-direction:column; gap:0.5rem;">
+            `;
+
+            items.forEach(r => {
+                const amt = parseFloat(r.amount) || 0;
+                let icon = '💵';
+                let amtClass = 'expense';
+                let amtPrefix = '-$';
+
+                if (r.type === 'income') {
+                    amtClass = 'income';
+                    amtPrefix = '+$';
+                    icon = '💰';
+                } else if (r.type === 'transfer') {
+                    amtClass = 'transfer';
+                    amtPrefix = '$';
+                    icon = '🔄';
+                }
+
+                // 提取分類圖示
+                const catStr = r.category || '';
+                const match = catStr.match(/^(\p{Emoji_Presentation}|\p{Extended_Pictographic})/u);
+                if (match) {
+                    icon = match[0];
+                }
+
+                const reimbAmount = Math.max(0, parseFloat(r.reimbursableAmount) || 0);
+                const personalExpense = Math.max(0, amt - reimbAmount);
+                let reimbBadge = '';
+                let metaTip = '';
+                if (reimbAmount > 0) {
+                    if (r.type === 'expense') {
+                        reimbBadge = `<span class="wb-tag warning" style="font-size:0.7rem; padding:1px 6px; margin-left:6px;" title="代墊 $${Math.round(reimbAmount).toLocaleString()}，個人實支 $${Math.round(personalExpense).toLocaleString()}">🤝 代墊 $${Math.round(reimbAmount).toLocaleString()}</span>`;
+                        metaTip = `<span style="color:var(--accent-blue); font-size:0.72rem;">實支自付 $${Math.round(personalExpense).toLocaleString()}</span>`;
+                    } else if (r.type === 'income') {
+                        reimbBadge = `<span class="wb-tag info" style="font-size:0.7rem; padding:1px 6px; margin-left:6px; background:rgba(56,189,248,0.15); color:#38bdf8; border:1px solid rgba(56,189,248,0.3);" title="代墊款收回，不計入生活收入">🤝 代墊收回</span>`;
+                        metaTip = `<span style="color:var(--text-muted); font-size:0.72rem;">不計入生活收入</span>`;
+                    }
+                }
+
+                // 帳戶與支付管道判斷 (如果是信用卡加上特殊標記)
+                const accName = r.account || '未指定帳戶';
+                const isCard = accName.includes('卡') || accName.includes('負債');
+                const accountBadge = `<span class="wb-account-pill ${isCard ? 'credit-card' : ''}">💳 ${accName}</span>`;
+                const transferTarget = r.toAccount ? `<span class="wb-account-pill">➔ ${r.toAccount}</span>` : '';
+
+                // 強化 Note 與 Title 呈現
+                const primaryTitle = r.note 
+                    ? `<span style="color:var(--text-main); font-weight:600;">${r.note}</span> <span style="font-size:0.75rem; color:var(--text-muted); font-weight:normal;">(${r.category || '未分類'})</span>`
+                    : `<span>${r.category || (r.type === 'income' ? '日常收入' : '一般支出')}</span>`;
+
+                html += `
+                <div class="wb-record-card" onclick="app.openDailyDrawerForEdit('${r.id}')" style="cursor:pointer;" title="點擊編輯此筆記帳明細">
+                    <div class="wb-record-left">
+                        <div class="wb-record-cat-icon">${icon}</div>
+                        <div class="wb-record-info">
+                            <div class="wb-record-title">
+                                ${primaryTitle}
+                                ${reimbBadge}
+                            </div>
+                            <div class="wb-record-meta">
+                                ${accountBadge}
+                                ${transferTarget}
+                                ${metaTip}
+                            </div>
+                        </div>
                     </div>
+                    <div class="wb-record-right">
+                        <div class="wb-record-amount ${amtClass}">${amtPrefix}${Math.round(amt).toLocaleString()}</div>
+                        <div class="wb-record-actions" onclick="event.stopPropagation();">
+                            <button type="button" class="wb-btn xs" onclick="app.openDailyDrawerForEdit('${r.id}')" title="編輯此筆記帳">✏️</button>
+                            <button type="button" class="wb-btn xs danger" onclick="app.deleteDailyRecord('${r.id}')" title="刪除此筆記帳">🗑️</button>
+                        </div>
+                    </div>
+                </div>`;
+            });
+
+            html += `
                 </div>
             </div>`;
         });
@@ -473,7 +567,23 @@ class DailyLedgerView {
     // ==========================================
     selectLedgerDate(dateStr) {
         this.selectedDate = dateStr;
-        // 點擊日曆任意日期時，自動解除分類下鑽過濾，秒級切回該日專屬流水清單
+
+        // 若目前正在全量模式，且該日期錨點存在，執行平滑滾動與呼吸高亮
+        const anchor = document.getElementById('date_anchor_' + dateStr.replace(/[\/\-]/g, '_'));
+        if (anchor && this.selectedCategoryFilter === '__ALL__') {
+            anchor.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            anchor.classList.remove('pulsing');
+            void anchor.offsetWidth;
+            anchor.classList.add('pulsing');
+
+            // 同步更新日曆選中狀態視覺
+            document.querySelectorAll('.wb-calendar-day').forEach(el => el.classList.remove('selected'));
+            const cell = document.getElementById('cal_cell_' + dateStr.replace(/[\/\-]/g, '_'));
+            if (cell) cell.classList.add('selected');
+            return;
+        }
+
+        // 點擊日曆任意日期時，切回該日專屬流水清單
         this.selectedCategoryFilter = null;
         this.renderDailyLedger();
     }
