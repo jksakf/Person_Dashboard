@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 個人資產一體化工作台 - 總覽儀表板視圖模組 (OverviewView: 核心指標、趨勢折線圖、水庫防守模型、月度結算總表)
  * 編碼：UTF-8 with BOM
  */
@@ -12,6 +12,9 @@ class OverviewView {
     // 核心指標計算 (Metrics)
     // ==========================================
     renderMetrics() {
+        // 自動檢查並為已完結之歷史月份建立月末凍結快照 (Auto-Snapshot)
+        this.autoSnapshotCompletedHistoricalMonths();
+
         // 核心指標取自最新結算基準日（避免盤中即時波動與月度結算割裂）
         const ledgerRes = this.engine.generateMonthlySettlementLedger(
             this.data.bankAssets || [],
@@ -775,6 +778,60 @@ class OverviewView {
         this.renderCharts();
         this.renderMetrics();
         this.showToast(`↩️ 已還原 ${month} 為系統自動計算！`, 'info');
+    }
+
+    async saveData() {
+        if (this.app && typeof this.app.saveData === 'function') {
+            await this.app.saveData();
+        } else if (typeof window !== 'undefined' && window.app && typeof window.app.saveData === 'function') {
+            await window.app.saveData();
+        }
+    }
+
+    autoSnapshotCompletedHistoricalMonths() {
+        if (!this.data) return false;
+        this.data.monthlySnapshots = this.data.monthlySnapshots || {};
+
+        const now = new Date();
+        const curY = now.getFullYear();
+        const curM = String(now.getMonth() + 1).padStart(2, '0');
+        const ongoingMonth = `${curY}/${curM}`;
+
+        const res = this.engine.generateMonthlySettlementLedger(
+            this.data.bankAssets || [],
+            this.data.transactions || [],
+            this.data.monthlySnapshots || {},
+            this.data.latestPrices || {}
+        );
+
+        let createdCount = 0;
+        (res.ledger || []).forEach(item => {
+            const m = (item.month || '').replace('-', '/');
+            // 僅針對已結束之歷史月份且尚未封存快照者建立自動快照
+            if (m && m < ongoingMonth && !this.data.monthlySnapshots[m]) {
+                this.data.monthlySnapshots[m] = {
+                    month: m,
+                    bankTotal: Math.round(item.bankTotal || 0),
+                    stockTotal: Math.round(item.stockTotal || 0),
+                    totalNetWorth: Math.round(item.totalNetWorth || 0),
+                    isManualOverride: false,
+                    isAutoSnapshot: true,
+                    asOfDate: item.date,
+                    note: '月末自動結算封存快照',
+                    createdAt: new Date().toISOString()
+                };
+                createdCount++;
+            }
+        });
+
+        if (createdCount > 0) {
+            console.log(`[Auto-Snapshot] 已自動為 ${createdCount} 個歷史完結月份建立月末凍結快照`);
+            if (this.app && typeof this.app.saveData === 'function') {
+                this.app.saveData();
+            }
+            return true;
+        }
+        return false;
     }
 }
 

@@ -533,11 +533,13 @@ class DailyLedgerView {
                     <div class="wb-record-left">
                         <div class="wb-record-cat-icon">${icon}</div>
                         <div class="wb-record-info">
-                            <div class="wb-record-title">
-                                ${primaryTitle}
-                                ${reimbBadge}
+                            <div class="wb-record-main-col">
+                                <div class="wb-record-title">
+                                    ${primaryTitle}
+                                    ${reimbBadge}
+                                </div>
                             </div>
-                            <div class="wb-record-meta">
+                            <div class="wb-record-meta-col">
                                 ${accountBadge}
                                 ${transferTarget}
                                 ${metaTip}

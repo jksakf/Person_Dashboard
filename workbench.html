@@ -958,9 +958,9 @@
             <!-- 當月支出分類互動式膠囊濾鏡條 (Category Filter Deck) -->
             <div id="dailyCategoryAnalytics" style="margin-bottom: 0.85rem;"></div>
 
-            <!-- 月曆熱力圖 (左) 與 當日時間軸側欄 (右) -->
+            <!-- 月曆熱力圖 (上方) 與 全寬消費流水明細區 (下方) -->
             <div class="wb-ledger-container">
-                <!-- 左側：月曆熱力圖卡片 -->
+                <!-- 上方：月曆熱力圖卡片 -->
                 <div class="wb-card" style="padding:1.25rem;">
                     <div class="wb-calendar-grid" style="margin-bottom:0.5rem;">
                         <div class="wb-calendar-weekday">日</div>
@@ -975,20 +975,21 @@
                         <!-- 由 JavaScript 動態注入日曆格子 -->
                     </div>
                     <div
-                        style="margin-top:0.85rem; display:flex; justify-content:space-between; align-items:center; font-size:0.75rem; color:var(--text-muted);">
-                        <div style="display:flex; align-items:center; gap:0.85rem;">
+                        style="margin-top:0.85rem; display:flex; justify-content:space-between; align-items:center; font-size:0.75rem; color:var(--text-muted); flex-wrap:wrap; gap:0.5rem;">
+                        <div style="display:flex; align-items:center; gap:0.85rem; flex-wrap:wrap;">
                             <span>收支說明:</span>
                             <span style="color:#10b981; font-weight:600;">+ 綠色: 收入 / 淨正額</span>
                             <span style="color:#f87171; font-weight:600;">- 紅色: 當日支出</span>
                             <span style="color:var(--text-muted);">🔄 轉帳</span>
+                            <span>🌱 綠點: 無消費日</span>
                         </div>
                         <div style="font-size:0.72rem; opacity:0.75;">
-                            <span>💡 點選任一日期可於右側檢視明細並快速記帳</span>
+                            <span>💡 點選任一日期可直接平滑滾動定位至下方明細</span>
                         </div>
                     </div>
                 </div>
 
-                <!-- 右側：選中日期的時間軸消費流水 -->
+                <!-- 下方：全寬消費流水明細卡片 -->
                 <div class="wb-card wb-timeline-pane" style="padding:1.25rem;">
                     <div class="wb-timeline-header">
                         <div>
@@ -996,7 +997,7 @@
                             <div style="font-size:0.75rem; color:var(--text-muted); margin-top:0.2rem;"
                                 id="timelineDayTotal">當日支出: $0</div>
                         </div>
-                        <div style="display:flex; gap:0.35rem;">
+                        <div style="display:flex; gap:0.5rem; align-items:center;">
                             <button type="button" class="wb-btn sm primary"
                                 onclick="app.openDailyDrawerForCreate('expense')">
                                 ＋ 記一筆
