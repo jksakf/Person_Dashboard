@@ -780,7 +780,6 @@ class DrawerView {
             const cardConfigs = (this.data.meta && this.data.meta.creditCardConfigs) || {};
             const curCardCfg = (item.bankName && cardConfigs[item.bankName]) || {};
             const defaultClosing = curCardCfg.closingDay || item.closingDay || (item.bankName && item.bankName.includes('富邦') ? 20 : 24);
-            const defaultDue = curCardCfg.dueDay || item.dueDay || (item.bankName && item.bankName.includes('富邦') ? 5 : 9);
             const defaultAutoPay = curCardCfg.autoPayAccount || item.autoPayAccount || (item.bankName && item.bankName.includes('台新') ? '台新Richart' : (item.bankName && item.bankName.includes('富邦') ? '富邦' : ''));
 
             const depositAccs = accounts.filter(a => !a.includes('信用卡') && !a.includes('負債'));
@@ -859,10 +858,10 @@ class DrawerView {
                 </div>
             </div>
 
-            <!-- 入口 1：當選擇「💳 信用卡/應繳負債」時自動顯示之結帳日與自動扣款設定卡片 -->
+            <!-- 入口 1：當選擇「💳 信用卡/應繳負債」時自動顯示之結帳日與扣款水位設定卡片 -->
             <div class="wb-drawer-card" id="drawer_bank_credit_cycle_card" style="display:${isCardInit ? 'flex' : 'none'}; border-color:rgba(56,189,248,0.35); background:rgba(56,189,248,0.04);">
                 <div class="wb-drawer-card-header">
-                    <div class="wb-drawer-card-title" style="color:#38bdf8;">🗓️ 信用卡結帳日與自動扣款設定 (三籃自動分流)</div>
+                    <div class="wb-drawer-card-title" style="color:#38bdf8;">🗓️ 信用卡結帳日設定 (三籃自動分流)</div>
                 </div>
                 <div style="font-size:0.76rem; color:var(--text-muted); margin-bottom:0.25rem;">
                     設定每月結帳日後，結帳日當天以前的刷卡計入「📌 本期已出帳應繳」，結帳日後的新刷消費自動歸入「🛒 下期未出帳」，確保與銀行 App 對帳零誤差！
@@ -873,11 +872,7 @@ class DrawerView {
                         <input type="number" class="wb-input mono" id="drawer_bank_closing_day" min="1" max="31" value="${defaultClosing}" placeholder="例: 24">
                     </div>
                     <div class="wb-form-group">
-                        <label class="wb-label">🏦 每月扣款/繳費日 (1~31 號)</label>
-                        <input type="number" class="wb-input mono" id="drawer_bank_due_day" min="1" max="31" value="${defaultDue}" placeholder="例: 9">
-                    </div>
-                    <div class="wb-form-group col-full">
-                        <label class="wb-label">🔗 對應自動扣款活存帳戶 (用於扣款水位不足預警)</label>
+                        <label class="wb-label">🔗 對應扣款活存帳戶 (水位不足預警)</label>
                         <select class="wb-select" id="drawer_bank_autopay_account">
                             ${autoPayOptionsHtml}
                         </select>
@@ -1326,14 +1321,12 @@ class DrawerView {
 
             if (isDebtType) {
                 const closingDay = Math.max(1, Math.min(31, parseInt(document.getElementById('drawer_bank_closing_day')?.value, 10) || 24));
-                const dueDay = Math.max(1, Math.min(31, parseInt(document.getElementById('drawer_bank_due_day')?.value, 10) || 9));
                 const autoPayAccount = (document.getElementById('drawer_bank_autopay_account')?.value || '').trim();
                 this.editingItem.closingDay = closingDay;
-                this.editingItem.dueDay = dueDay;
                 this.editingItem.autoPayAccount = autoPayAccount;
                 if (!this.data.meta) this.data.meta = {};
                 if (!this.data.meta.creditCardConfigs) this.data.meta.creditCardConfigs = {};
-                this.data.meta.creditCardConfigs[bankName] = { closingDay, dueDay, autoPayAccount };
+                this.data.meta.creditCardConfigs[bankName] = { closingDay, autoPayAccount };
             }
 
             const idx = this.data.bankAssets.findIndex(b => b.id === this.editingItem.id);

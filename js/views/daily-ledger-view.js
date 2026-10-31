@@ -1648,15 +1648,13 @@ class DailyLedgerView {
     getCreditCardConfig(cardName) {
         const clean = (cardName || '').trim();
         const saved = (this.data.meta && this.data.meta.creditCardConfigs && this.data.meta.creditCardConfigs[clean]) || null;
-        const assetItem = (this.data.bankAssets || []).find(b => b.bankName === clean && (b.closingDay || b.dueDay || b.autoPayAccount));
+        const assetItem = (this.data.bankAssets || []).find(b => b.bankName === clean && (b.closingDay || b.autoPayAccount));
 
         const defaultClosing = clean.includes('富邦') ? 20 : 24;
-        const defaultDue = clean.includes('富邦') ? 5 : 9;
         const defaultAutoPay = clean.includes('台新') ? '台新Richart' : (clean.includes('富邦') ? '富邦' : '');
 
         return {
             closingDay: Math.max(1, Math.min(31, parseInt(saved?.closingDay ?? assetItem?.closingDay, 10) || defaultClosing)),
-            dueDay: Math.max(1, Math.min(31, parseInt(saved?.dueDay ?? assetItem?.dueDay, 10) || defaultDue)),
             autoPayAccount: (saved?.autoPayAccount ?? assetItem?.autoPayAccount ?? defaultAutoPay).trim()
         };
     }
@@ -1693,7 +1691,6 @@ class DailyLedgerView {
             cardName: clean,
             month: curMonth,
             closingDay: cfg.closingDay,
-            dueDay: cfg.dueDay,
             autoPayAccount: cfg.autoPayAccount,
             rawTwd,
             totalLedgerDebt,
@@ -1712,17 +1709,15 @@ class DailyLedgerView {
         const cardName = calibSelect.value.trim();
 
         const closingDay = Math.max(1, Math.min(31, parseInt(document.getElementById('calibClosingDayInput')?.value, 10) || 24));
-        const dueDay = Math.max(1, Math.min(31, parseInt(document.getElementById('calibDueDayInput')?.value, 10) || 9));
         const autoPayAccount = (document.getElementById('calibAutoPayBankSelect')?.value || '').trim();
 
         if (!this.data.meta) this.data.meta = {};
         if (!this.data.meta.creditCardConfigs) this.data.meta.creditCardConfigs = {};
-        this.data.meta.creditCardConfigs[cardName] = { closingDay, dueDay, autoPayAccount };
+        this.data.meta.creditCardConfigs[cardName] = { closingDay, autoPayAccount };
 
         (this.data.bankAssets || []).forEach(b => {
             if (b.bankName === cardName) {
                 b.closingDay = closingDay;
-                b.dueDay = dueDay;
                 b.autoPayAccount = autoPayAccount;
             }
         });
@@ -1733,7 +1728,7 @@ class DailyLedgerView {
         this.onCalibCardSelectChange();
         if (typeof app.renderBankTable === 'function') app.renderBankTable();
         if (typeof app.showToast === 'function') {
-            app.showToast(`🗓️ 已更新 [${cardName}] 每月 ${closingDay} 號結帳 / ${dueDay} 號扣款設定！`, 'info');
+            app.showToast(`🗓️ 已更新 [${cardName}] 每月 ${closingDay} 號結帳設定！`, 'info');
         }
     }
 
@@ -1798,12 +1793,10 @@ class DailyLedgerView {
         const { curMonth, allMonthAssets } = this._getCreditCardAccountsForMonth();
         const bd = this.getCardCycleBreakdown(cardName, curMonth);
 
-        // 同步填充結帳日、扣款日、自動扣款活存戶
+        // 同步填充結帳日與對應扣款活存戶
         const closingInput = document.getElementById('calibClosingDayInput');
-        const dueInput = document.getElementById('calibDueDayInput');
         const autoPaySelect = document.getElementById('calibAutoPayBankSelect');
         if (closingInput) closingInput.value = bd.closingDay;
-        if (dueInput) dueInput.value = bd.dueDay;
         if (autoPaySelect) {
             const depositAccounts = allMonthAssets.filter(b => b.accountType !== '負債' && !(b.bankName || '').includes('信用卡'));
             let apHtml = `<option value="">-- 自動偵測同名活存戶 --</option>`;

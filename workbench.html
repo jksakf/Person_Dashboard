@@ -1468,8 +1468,8 @@
                         <span style="font-size:0.75rem; color:var(--text-muted);">結帳日後新刷消費自動歸入「🛒 下期未出帳」，繳清本期帳單不跑帳！</span>
                     </div>
 
-                    <!-- 第一排：選擇卡片 ＋ 結帳日 / 扣款日 / 自動扣款銀行設定 (入口 2：隨改隨存) -->
-                    <div style="display:grid; grid-template-columns: 1.35fr 0.75fr 0.75fr 1.15fr; gap:0.65rem; align-items:flex-end; margin-bottom:0.75rem; padding-bottom:0.75rem; border-bottom:1px dashed rgba(56,189,248,0.2);">
+                    <!-- 第一排：選擇卡片 ＋ 結帳日 / 對應扣款活存戶設定 (入口 2：隨改隨存) -->
+                    <div style="display:grid; grid-template-columns: 1.4fr 0.8fr 1.2fr; gap:0.65rem; align-items:flex-end; margin-bottom:0.75rem; padding-bottom:0.75rem; border-bottom:1px dashed rgba(56,189,248,0.2);">
                         <div class="wb-form-group" style="margin-bottom:0;">
                             <label class="wb-label">選擇信用卡帳戶</label>
                             <select id="calibCardSelect" class="wb-select sm" onchange="app.onCalibCardSelectChange()">
@@ -1484,14 +1484,7 @@
                             </div>
                         </div>
                         <div class="wb-form-group" style="margin-bottom:0;">
-                            <label class="wb-label" title="每月幾號自動扣款或最後繳費日">🏦 每月扣款日</label>
-                            <div style="display:flex; align-items:center; gap:0.25rem;">
-                                <input type="number" id="calibDueDayInput" class="wb-input sm mono" min="1" max="31" value="9" onchange="app.saveCalibCardCycleConfig()" style="text-align:center;">
-                                <span style="font-size:0.78rem; color:var(--text-muted); white-space:nowrap;">號</span>
-                            </div>
-                        </div>
-                        <div class="wb-form-group" style="margin-bottom:0;">
-                            <label class="wb-label" title="用來比對活存餘額是否足夠扣繳本期卡費">🔗 對應自動扣款活存戶</label>
+                            <label class="wb-label" title="用來比對活存餘額是否足夠扣繳本期卡費">🔗 對應扣款活存戶 (水位預警)</label>
                             <select id="calibAutoPayBankSelect" class="wb-select sm" onchange="app.saveCalibCardCycleConfig()">
                                 <!-- 由 JS 動態填入活存帳戶 -->
                             </select>

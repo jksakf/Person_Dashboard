@@ -252,14 +252,12 @@ class WorkbenchApp {
             if (!this.data.meta.creditCardConfigs['台新信用卡(負債)']) {
                 this.data.meta.creditCardConfigs['台新信用卡(負債)'] = {
                     closingDay: 24,
-                    dueDay: 9,
                     autoPayAccount: '台新Richart'
                 };
             }
             if (!this.data.meta.creditCardConfigs['富邦信用卡(負債)']) {
                 this.data.meta.creditCardConfigs['富邦信用卡(負債)'] = {
                     closingDay: 20,
-                    dueDay: 5,
                     autoPayAccount: '富邦'
                 };
             }

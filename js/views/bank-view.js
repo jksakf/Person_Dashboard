@@ -201,7 +201,6 @@ class BankView {
                     warnings.push({
                         cardName,
                         dueAmt,
-                        dueDay: bd ? bd.dueDay : 9,
                         bankName: matchedBank.bankName,
                         bankBal,
                         shortfall: dueAmt - bankBal
@@ -230,7 +229,7 @@ class BankView {
         let boxHtml = '';
         if (warnings.length > 0) {
             const warnLines = warnings.map(w =>
-                `<span>⚠️ <strong>${w.cardName}</strong> 本期已出帳應繳 <strong class="mono" style="color:#ef4444;">$${Math.round(w.dueAmt).toLocaleString()}</strong> (每月 ${w.dueDay} 號扣款)，但扣款戶「<strong>${w.bankName}</strong>」活存僅 <strong class="mono">$${Math.round(w.bankBal).toLocaleString()}</strong>（不足 <strong class="mono" style="color:#ef4444;">$${Math.round(w.shortfall).toLocaleString()}</strong>）</span>`
+                `<span>⚠️ <strong>${w.cardName}</strong> 本期已出帳應繳 <strong class="mono" style="color:#ef4444;">$${Math.round(w.dueAmt).toLocaleString()}</strong>，但扣款戶「<strong>${w.bankName}</strong>」活存僅 <strong class="mono">$${Math.round(w.bankBal).toLocaleString()}</strong>（不足 <strong class="mono" style="color:#ef4444;">$${Math.round(w.shortfall).toLocaleString()}</strong>）</span>`
             ).join('<br>');
 
             boxHtml += `
@@ -368,10 +367,10 @@ class BankView {
             const tagHtml = `<span class="wb-tag" style="${meta.style}; display:inline-flex; align-items:center; justify-content:center; min-width:110px;">${meta.icon} ${meta.text}</span>` +
                 (isExcluded ? ` <span class="wb-tag" style="background:rgba(255,255,255,0.06); color:var(--text-muted); border:1px solid rgba(255,255,255,0.12);" title="此帳戶為專款或受限資金，不計入存款總額與淨值計算">專款/不計入</span>` : '');
 
-            // 備註欄：針對信用卡顯示「結帳/扣款日」、「本期已出帳 vs 下期未出帳分流」、「未到期分期」與「總佔用額度」快捷膠囊
+            // 備註欄：針對信用卡顯示「結帳日」、「本期已出帳 vs 下期未出帳分流」、「未到期分期」與「總佔用額度」快捷膠囊
             const noteParts = [];
             if (isCard && bd) {
-                noteParts.push(`<span class="wb-tag" onclick="event.stopPropagation(); app.openInstallmentModal('${item.bankName}')" style="cursor:pointer; background:rgba(255,255,255,0.06); color:var(--text-muted); border:1px solid rgba(255,255,255,0.12); font-size:0.72rem; padding:0.15rem 0.45rem;" title="點擊設定每月結帳日與扣款日">🗓️ ${bd.closingDay}號結/${bd.dueDay}號扣</span>`);
+                noteParts.push(`<span class="wb-tag" onclick="event.stopPropagation(); app.openInstallmentModal('${item.bankName}')" style="cursor:pointer; background:rgba(255,255,255,0.06); color:var(--text-muted); border:1px solid rgba(255,255,255,0.12); font-size:0.72rem; padding:0.15rem 0.45rem;" title="點擊設定每月結帳日">🗓️ 每月${bd.closingDay}號結帳</span>`);
                 if (bd.unbilledNewSpend > 0) {
                     noteParts.push(`<span class="wb-tag" onclick="event.stopPropagation(); app.openInstallmentModal('${item.bankName}')" style="cursor:pointer; background:rgba(56,189,248,0.12); color:#38bdf8; border:1px solid rgba(56,189,248,0.3); font-size:0.72rem; padding:0.15rem 0.5rem;" title="結帳日(${bd.closingDay}號)後的新刷消費已自動分流至下期，不影響本期對帳">📌本期已出帳: -$${bd.statementDue.toLocaleString()} ｜ 🛒下期未出帳: -$${bd.unbilledNewSpend.toLocaleString()}</span>`);
                 }
