@@ -1067,6 +1067,11 @@ class DailyLedgerView {
             this.selectedCategoryFilter = category;
         }
         this.renderDailyLedger();
+        // 點選分類後平滑捲動至時間軸流水清單，讓使用者立即檢視該分類下鑽明細
+        const timelineEl = document.getElementById('timelineRecordFeed') || document.querySelector('.wb-timeline-pane');
+        if (timelineEl && typeof timelineEl.scrollIntoView === 'function') {
+            timelineEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
     }
 
     clearCategoryFilter() {
@@ -1080,11 +1085,12 @@ class DailyLedgerView {
     renderReimbursementCenter(records) {
         let centerEl = document.getElementById('reimbursementCenterSection');
         if (!centerEl) {
-            const parent = document.getElementById('dailyCategoryAnalytics');
-            if (parent && parent.parentNode) {
+            const container = document.querySelector('.wb-ledger-container');
+            if (container && container.parentNode) {
                 centerEl = document.createElement('div');
                 centerEl.id = 'reimbursementCenterSection';
-                parent.parentNode.insertBefore(centerEl, parent.nextSibling);
+                centerEl.style.marginTop = '1.25rem';
+                container.parentNode.appendChild(centerEl);
             }
         }
         if (!centerEl) return;
@@ -1136,7 +1142,7 @@ class DailyLedgerView {
                     <div class="wb-reimb-item-left">
                         <input type="checkbox" 
                                ${isChecked ? 'checked' : ''} 
-                               onchange="app.dailyView.toggleReimbSelect('${r.id}')"
+                               onchange="(app.dailyLedgerView || app.dailyView).toggleReimbSelect('${r.id}')"
                                style="width:16px; height:16px; cursor:pointer; accent-color:var(--warning);">
                         <div>
                             <div style="font-weight:600; font-size:0.85rem; color:var(--text-main);">
@@ -1158,7 +1164,7 @@ class DailyLedgerView {
 
             groupsHtml += `
             <div class="wb-reimb-group">
-                <div class="wb-reimb-group-header" onclick="app.dailyView.toggleReimbGroup('${g.target}')">
+                <div class="wb-reimb-group-header" onclick="(app.dailyLedgerView || app.dailyView).toggleReimbGroup('${g.target}')">
                     <div style="display:flex; align-items:center; gap:0.5rem;">
                         <span>🤝 ${g.target}</span>
                         <span class="wb-tag" style="background:rgba(245,158,11,0.15); color:var(--warning);">
@@ -1240,7 +1246,7 @@ class DailyLedgerView {
             <span>💳 已選取 <strong>${count}</strong> 筆代墊款</span>
             <span class="mono" style="color:#10b981; font-size:1.1rem; font-weight:700;">共 $${Math.round(totalAmt).toLocaleString()}</span>
         </div>
-        <button type="button" class="btn-settle" onclick="app.dailyView.settleSelectedReimbursements()">
+        <button type="button" class="btn-settle" onclick="(app.dailyLedgerView || app.dailyView).settleSelectedReimbursements()">
             ⚡ 一鍵結清落盤
         </button>`;
         bar.classList.add('active');
@@ -1538,7 +1544,7 @@ class DailyLedgerView {
     // 💳 信用卡「分期雙軌隔離 ＆ 本期帳單校準中心」模組 (Milestone 3.1)
     // ==========================================
     getInstallmentStatsForPlan(plan, targetMonth) {
-        if (!plan) return { postedCount: 0, remainingTerms: 0, unbilledAmount: 0, nextTermNum: 1, nextTermAmount: 0, isCompleted: true, isPostedThisMonth: false };
+        if (!plan) return { postedCount: 0, remainingTerms: 0, unbilledAmount: 0, nextTermNum: 1, nextTermAmount: 0, futureTailAmount: 0, futureTermsCount: 0, currentTermAmount: 0, isCompleted: true, isPostedThisMonth: false };
         const totalTerms = Math.max(1, parseInt(plan.totalTerms, 10) || 12);
         const paidBefore = Math.max(0, parseInt(plan.paidTermsBeforeStart ?? plan.priorPaidTerms, 10) || 0);
         const postedMonths = Array.isArray(plan.postedMonths) ? plan.postedMonths : [];
@@ -1549,14 +1555,23 @@ class DailyLedgerView {
         const regAmt = Math.round(parseFloat(plan.regularTermAmount ?? plan.monthlyAmount) || Math.floor((parseFloat(plan.totalAmount) || 0) / totalTerms));
         const firstAmt = Math.round(parseFloat(plan.firstTermAmount) || regAmt);
 
-        // 計算未到期分期尾款
-        let unbilledAmount = 0;
-        for (let t = postedCount + 1; t <= totalTerms; t++) {
-            unbilledAmount += (t === 1 ? firstAmt : regAmt);
+        // 當期期數與金額 (例如第 3 期)
+        const nextTermNum = Math.min(totalTerms, postedCount + 1);
+        const currentTermAmount = isCompleted ? 0 : (nextTermNum === 1 ? firstAmt : regAmt);
+
+        // 未來未到期續期尾款 (第 nextTermNum + 1 期到最後一期，不含當期)
+        let futureTailAmount = 0;
+        let futureTermsCount = 0;
+        if (!isCompleted && nextTermNum < totalTerms) {
+            for (let t = nextTermNum + 1; t <= totalTerms; t++) {
+                futureTailAmount += (t === 1 ? firstAmt : regAmt);
+                futureTermsCount++;
+            }
         }
 
-        const nextTermNum = Math.min(totalTerms, postedCount + 1);
-        const nextTermAmount = nextTermNum === 1 ? firstAmt : regAmt;
+        // 全部未扣款總額 (當期 + 未來尾款)
+        const unbilledAmount = currentTermAmount + futureTailAmount;
+
         const curM = (targetMonth || this.currentMonth || this.getCurrentMonthStr()).replace('-', '/');
         const isPostedThisMonth = postedMonths.includes(curM);
 
@@ -1564,9 +1579,12 @@ class DailyLedgerView {
             totalTerms,
             postedCount,
             remainingTerms,
-            unbilledAmount,
             nextTermNum,
-            nextTermAmount,
+            nextTermAmount: currentTermAmount,
+            currentTermAmount,
+            futureTermsCount,
+            futureTailAmount,
+            unbilledAmount,
             isCompleted,
             isPostedThisMonth
         };
@@ -1576,6 +1594,8 @@ class DailyLedgerView {
         const plans = (this.data.installmentPlans || []).filter(p => p.enabled !== false);
         const clean = (cardName || '').trim().toLowerCase();
         let unbilledTotal = 0;
+        let totalFutureTail = 0;
+        let totalCurrentTerm = 0;
         let activeCount = 0;
         const matchedPlans = [];
 
@@ -1585,13 +1605,22 @@ class DailyLedgerView {
                 const st = this.getInstallmentStatsForPlan(p, targetMonth);
                 if (!st.isCompleted) {
                     unbilledTotal += st.unbilledAmount;
+                    totalFutureTail += st.futureTailAmount;
+                    totalCurrentTerm += st.currentTermAmount;
                     activeCount++;
                     matchedPlans.push({ plan: p, stats: st });
                 }
             }
         });
 
-        return { unbilledTotal, totalUnbilled: unbilledTotal, activeCount, matchedPlans };
+        return {
+            unbilledTotal,
+            totalUnbilled: unbilledTotal,
+            totalFutureTail,
+            totalCurrentTerm,
+            activeCount,
+            matchedPlans
+        };
     }
 
     getCreditCardConfig(cardName) {
@@ -1617,19 +1646,35 @@ class DailyLedgerView {
         const totalLedgerDebt = rawTwd < 0 ? Math.abs(rawTwd) : 0;
 
         const instSummary = this.getCardInstallmentSummary(clean, curMonth);
-        const unbilledInstallments = Math.round(instSummary.totalUnbilled || 0);
+        const futureTail = Math.round(instSummary.totalFutureTail || 0);
+        const currentTermInst = Math.round(instSummary.totalCurrentTerm || 0);
         const activeInstallmentCount = instSummary.activeCount || 0;
+
+        // 本期實質應繳帳單款 (扣除未來未到期尾款)
+        // 使用者設計初衷：信用卡總欠款中，先扣掉其餘未來分期未繳的金額
+        // 若總負債 30,555，未來分期尾款 22,563，則本期應繳 = 30,555 - 22,563 = 7,992
+        // 這 7,992 精確包含當期第 3 期分期 3,089 與一般刷卡消費 4,903
+        let statementDue = totalLedgerDebt;
+        if (futureTail > 0 && totalLedgerDebt > futureTail) {
+            statementDue = totalLedgerDebt - futureTail;
+        } else if (futureTail > 0 && totalLedgerDebt <= futureTail) {
+            statementDue = currentTermInst;
+        }
+
+        const generalSpend = Math.max(0, statementDue - currentTermInst);
 
         return {
             cardName: clean,
             month: curMonth,
             rawTwd,
             totalLedgerDebt,
-            statementDue: totalLedgerDebt,
-            unbilledNewSpend: 0,
-            unbilledInstallments,
+            statementDue,
+            futureInstallmentTail: futureTail,
+            currentTermInstallments: currentTermInst,
+            generalSpend,
+            unbilledInstallments: futureTail, // 未來未到期尾款
             activeInstallmentCount,
-            totalCreditUsed: totalLedgerDebt + unbilledInstallments
+            totalCreditUsed: totalLedgerDebt
         };
     }
 
@@ -1931,12 +1976,13 @@ class DailyLedgerView {
         const curMonth = (this.currentMonth || this.getCurrentMonthStr()).replace('-', '/');
         const plans = this.data.installmentPlans || [];
         let activeCount = 0;
-        let totalUnbilled = 0;
+        let totalCurrentTerm = 0;
+        let totalFutureTail = 0;
 
         if (plans.length === 0) {
             if (activeCountEl) activeCountEl.textContent = '0';
             if (totalUnbilledEl) totalUnbilledEl.textContent = '$0';
-            tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:1.75rem; color:var(--text-muted);">目前尚無分期合約，可由上方「步驟 2」中途補登或於日常記帳時勾選分期</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:1.75rem; color:var(--text-muted);">目前尚無分期合約，可由上方「步驟 2」中途補登或於日常記帳時勾選分期</td></tr>`;
             return;
         }
 
@@ -1945,29 +1991,37 @@ class DailyLedgerView {
             const st = this.getInstallmentStatsForPlan(p, curMonth);
             if (!st.isCompleted) {
                 activeCount++;
-                totalUnbilled += st.unbilledAmount;
+                totalCurrentTerm += st.currentTermAmount;
+                totalFutureTail += st.futureTailAmount;
             }
             const statusBadge = st.isCompleted
                 ? `<span class="wb-tag" style="background:rgba(255,255,255,0.08); color:var(--text-muted);">🎉 已滿期結案</span>`
                 : (st.isPostedThisMonth
-                    ? `<span class="wb-tag success">✅ 本月已入帳</span>`
-                    : `<span class="wb-tag warning">⏳ 本月待入帳 ($${st.nextTermAmount.toLocaleString()})</span>`);
+                    ? `<span class="wb-tag success">✅ 已出帳本期</span>`
+                    : `<span class="wb-tag" style="background:rgba(239,68,68,0.12); color:#ef4444; border:1px solid rgba(239,68,68,0.25);">💳 本月應繳 (第${st.nextTermNum}期)</span>`);
 
             html += `
             <tr style="${st.isCompleted ? 'opacity:0.55;' : ''}">
                 <td><strong>${p.cardAccount}</strong></td>
                 <td>${p.title} <span style="font-size:0.72rem; color:var(--text-muted);">(${p.category || ''})</span></td>
                 <td class="text-right mono">$${Math.round(p.totalAmount || 0).toLocaleString()}</td>
-                <td class="text-right mono" style="color:var(--danger); font-weight:600;">-$${Math.round(p.regularTermAmount || 0).toLocaleString()}/期</td>
+                <td class="text-right mono" style="color:var(--text-muted);">-$${Math.round(p.regularTermAmount || 0).toLocaleString()}/期</td>
                 <td style="text-align:center;" class="mono">
-                    <span class="wb-tag" style="background:rgba(245,158,11,0.14); color:#f59e0b; font-weight:700;">
-                        已入帳 ${st.postedCount} / ${st.totalTerms} 期
+                    <span class="wb-tag" style="background:rgba(56,189,248,0.12); color:#38bdf8; font-weight:700;">
+                        已繳 ${st.postedCount} / ${st.totalTerms} 期
                     </span>
                 </td>
-                <td class="text-right mono" style="color:#f59e0b; font-weight:700;">$${Math.round(st.unbilledAmount).toLocaleString()}</td>
+                <td class="text-right mono" style="color:#ef4444; font-weight:700;">
+                    ${st.isCompleted ? '$0' : `-$${Math.round(st.currentTermAmount).toLocaleString()}`}
+                    <div style="font-size:0.7rem; color:var(--text-muted); font-weight:normal;">第 ${st.nextTermNum} 期</div>
+                </td>
+                <td class="text-right mono" style="color:#f59e0b; font-weight:700;">
+                    $${Math.round(st.futureTailAmount).toLocaleString()}
+                    <div style="font-size:0.7rem; color:var(--text-muted); font-weight:normal;">剩 ${st.futureTermsCount} 期未到期</div>
+                </td>
                 <td style="text-align:center;">${statusBadge}</td>
                 <td style="text-align:center; white-space:nowrap;">
-                    ${(!st.isCompleted && !st.isPostedThisMonth) ? `<button class="wb-btn sm primary" onclick="app.postInstallmentForCurrentMonth('${p.id}')" style="font-size:0.72rem; padding:0.18rem 0.45rem;">⚡ 入帳本期</button>` : ''}
+                    ${(!st.isCompleted && !st.isPostedThisMonth) ? `<button class="wb-btn sm primary" onclick="app.postInstallmentForCurrentMonth('${p.id}')" style="font-size:0.72rem; padding:0.18rem 0.45rem;" title="將此分期期款記錄至流水帳">⚡ 入帳本期</button>` : ''}
                     <button class="wb-btn sm" onclick="app.renameInstallmentPlan('${p.id}')" style="font-size:0.72rem; padding:0.18rem 0.45rem;" title="修改分期名稱">✏️</button>
                     <button class="wb-btn sm danger" onclick="app.deleteInstallmentPlan('${p.id}')" style="font-size:0.72rem; padding:0.18rem 0.45rem;" title="刪除分期">🗑️</button>
                 </td>
@@ -1975,7 +2029,7 @@ class DailyLedgerView {
         });
 
         if (activeCountEl) activeCountEl.textContent = String(activeCount);
-        if (totalUnbilledEl) totalUnbilledEl.textContent = `$${Math.round(totalUnbilled).toLocaleString()}`;
+        if (totalUnbilledEl) totalUnbilledEl.innerHTML = `<span style="color:#ef4444; font-weight:700;">-$${Math.round(totalCurrentTerm).toLocaleString()} (當期分期小計)</span> ｜ 未來總尾款: <strong style="color:#f59e0b;">$${Math.round(totalFutureTail).toLocaleString()}</strong>`;
         tbody.innerHTML = html;
     }
 }

@@ -244,13 +244,33 @@ class OverviewView {
         if (pieCtx) {
             if (this.charts.doughnut) this.charts.doughnut.destroy();
 
-            const latestBank = this.getLatestBankAssets();
-            const bankTotal = latestBank
-                .filter(b => !(b.bankName && (b.bankName.includes('股票') || b.bankName.includes('ETF'))))
-                .reduce((sum, b) => sum + (parseFloat(b.twdAmount) || 0), 0);
-            const { holdings } = this.engine.computeFifoHoldings(this.data.transactions || []);
-            const stockTotal = holdings.reduce((sum, h) => sum + h.marketValue, 0);
-            const totalAsset = bankTotal + stockTotal;
+            // 取得最新期次結算數據，確保圓餅圖與頂部 KPI 淨值 100% 連動吻合
+            const fullRes = this.engine.generateMonthlySettlementLedger(
+                this.data.bankAssets || [],
+                this.data.transactions || [],
+                this.data.monthlySnapshots || {},
+                this.data.latestPrices || {}
+            );
+            const fullLedger = fullRes.ledger || [];
+            const latestItem = fullLedger.length > 0 ? fullLedger[fullLedger.length - 1] : null;
+
+            let bankTotal = 0;
+            let stockTotal = 0;
+            let totalAsset = 0;
+
+            if (latestItem) {
+                bankTotal = Math.max(0, latestItem.bankTotal || 0);
+                stockTotal = Math.max(0, latestItem.stockTotal || 0);
+                totalAsset = latestItem.totalNetWorth;
+            } else {
+                const latestBank = this.getLatestBankAssets();
+                bankTotal = latestBank
+                    .filter(b => b.includeInTotal !== false && !(b.bankName && (b.bankName.includes('股票') || b.bankName.includes('ETF'))))
+                    .reduce((sum, b) => sum + (parseFloat(b.twdAmount) || 0), 0);
+                const { holdings } = this.engine.computeFifoHoldings(this.data.transactions || [], this.data.latestPrices || {});
+                stockTotal = holdings.reduce((sum, h) => sum + h.marketValue, 0);
+                totalAsset = bankTotal + stockTotal;
+            }
 
             const bankPct = totalAsset > 0 ? ((bankTotal / totalAsset) * 100).toFixed(1) : '0.0';
             const stockPct = totalAsset > 0 ? ((stockTotal / totalAsset) * 100).toFixed(1) : '0.0';

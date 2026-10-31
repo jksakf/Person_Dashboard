@@ -284,9 +284,12 @@ class BankView {
                 return !(name.includes('股票') || name.includes('ETF'));
             });
 
-        // 分類統計：存款 (正數) 與 負債/信用卡 (負數或標記為負債)
+        // 分類統計：存款 (正數) 與 負債/信用卡 (扣除未來分期尾款後之本期應繳)
+        const app = this.app || (typeof window !== 'undefined' ? window.app : this);
         let depositTotal = 0, depositCount = 0;
         let liabilityTotal = 0, liabilityCount = 0;
+        let totalFutureTail = 0;
+        let totalCurrentTermInst = 0;
 
         items.forEach(b => {
             const isIncluded = b.includeInTotal !== false;
@@ -294,8 +297,17 @@ class BankView {
             const isCard = this.isCreditCardAccount(b);
             if (isIncluded) {
                 if (twdAmt < 0 || isCard) {
-                    liabilityTotal += Math.min(0, twdAmt);
                     liabilityCount++;
+                    const bd = (isCard && typeof app.getCardCycleBreakdown === 'function')
+                        ? app.getCardCycleBreakdown(b.bankName, activeMonth)
+                        : null;
+                    if (bd) {
+                        liabilityTotal -= Math.max(0, bd.statementDue);
+                        totalFutureTail += Math.max(0, bd.futureInstallmentTail);
+                        totalCurrentTermInst += Math.max(0, bd.currentTermInstallments);
+                    } else {
+                        liabilityTotal += Math.min(0, twdAmt);
+                    }
                 } else {
                     depositTotal += twdAmt;
                     depositCount++;
@@ -318,7 +330,13 @@ class BankView {
             elLiabTotal.textContent = liabilityTotal === 0 ? '✅ $0 (本期已繳清)' : `-$${Math.round(Math.abs(liabilityTotal)).toLocaleString()}`;
             elLiabTotal.style.color = liabilityTotal === 0 ? 'var(--success)' : 'var(--danger)';
         }
-        if (elLiabCount) elLiabCount.textContent = `${liabilityCount} 個信用卡/負債帳戶`;
+        if (elLiabCount) {
+            if (totalFutureTail > 0) {
+                elLiabCount.textContent = `${liabilityCount} 個信用卡帳戶 (未來尾款: $${Math.round(totalFutureTail).toLocaleString()})`;
+            } else {
+                elLiabCount.textContent = `${liabilityCount} 個信用卡/負債帳戶`;
+            }
+        }
         if (elNetCash) elNetCash.textContent = `$${Math.round(netLiquidCash).toLocaleString()}`;
 
         // 渲染信用卡扣款水位預警與分期雙軌隔離橫幅
@@ -334,7 +352,8 @@ class BankView {
         if (summaryStats) {
             const excludedCount = items.filter(b => b.includeInTotal === false).length;
             const excludedText = excludedCount > 0 ? ` ｜ 專款不計入: ${excludedCount} 帳戶` : '';
-            summaryStats.textContent = `當期總計 ${items.length} 帳戶${excludedText} ｜ 純存款: $${Math.round(depositTotal).toLocaleString()} ｜ 本期卡費總負債: $${Math.round(liabilityTotal).toLocaleString()} ｜ 淨流動資金: $${Math.round(netLiquidCash).toLocaleString()}`;
+            const futureText = totalFutureTail > 0 ? ` ｜ 未來分期尾款: $${Math.round(totalFutureTail).toLocaleString()}` : '';
+            summaryStats.textContent = `當期總計 ${items.length} 帳戶${excludedText} ｜ 純存款: $${Math.round(depositTotal).toLocaleString()} ｜ 本期應繳卡費: $${Math.round(liabilityTotal).toLocaleString()} ｜ 淨流動資金: $${Math.round(netLiquidCash).toLocaleString()}${futureText}`;
         }
 
         // 渲染各大銀行存款佔比甜甜圈圖與排行清單
@@ -345,7 +364,6 @@ class BankView {
             return;
         }
 
-        const app = this.app || (typeof window !== 'undefined' ? window.app : this);
         let html = '';
         sortedItems.forEach(item => {
             const originalAmt = parseFloat(item.originalAmount) || 0;
@@ -356,7 +374,7 @@ class BankView {
             const bd = (isCard && typeof app.getCardCycleBreakdown === 'function')
                 ? app.getCardCycleBreakdown(item.bankName, activeMonth)
                 : null;
-            // 若本期已出帳應繳 (statementDue) 為 0，代表本期帳單已繳清 (即使有結帳日後的新刷卡消費)
+            // 若本期已出帳應繳 (statementDue) 為 0，代表本期帳單已繳清
             const isStatementUnpaid = isCard ? (bd ? bd.statementDue > 0 : isNegative) : isNegative;
             const amtColor = isExcluded
                 ? 'var(--text-muted)'
@@ -367,10 +385,12 @@ class BankView {
             const tagHtml = `<span class="wb-tag" style="${meta.style}; display:inline-flex; align-items:center; justify-content:center; min-width:110px;">${meta.icon} ${meta.text}</span>` +
                 (isExcluded ? ` <span class="wb-tag" style="background:rgba(255,255,255,0.06); color:var(--text-muted); border:1px solid rgba(255,255,255,0.12);" title="此帳戶為專款或受限資金，不計入存款總額與淨值計算">專款/不計入</span>` : '');
 
-            // 備註欄：針對信用卡顯示「🔒 進行中分期」備忘與「🔧 快速校準」膠囊
+            // 備註欄：針對信用卡顯示「🔒 進行中分期尾款」備忘與「🔧 快速校準」膠囊
             const noteParts = [];
             if (isCard) {
-                if (typeof app.getCardInstallmentSummary === 'function') {
+                if (bd && bd.futureInstallmentTail > 0) {
+                    noteParts.push(`<span class="wb-tag" onclick="event.stopPropagation(); app.openInstallmentModal('${item.bankName}')" style="cursor:pointer; background:rgba(245,158,11,0.15); color:#f59e0b; border:1px solid rgba(245,158,11,0.35); font-size:0.72rem; padding:0.15rem 0.5rem;" title="點擊檢視進行中的分期備忘清單">🔒 未來尾款: $${Math.round(bd.futureInstallmentTail).toLocaleString()} (當期分期 $${Math.round(bd.currentTermInstallments).toLocaleString()} 已計入應繳) ▸</span>`);
+                } else if (typeof app.getCardInstallmentSummary === 'function') {
                     const instSummary = app.getCardInstallmentSummary(item.bankName, activeMonth);
                     if (instSummary && instSummary.activeCount > 0) {
                         noteParts.push(`<span class="wb-tag" onclick="event.stopPropagation(); app.openInstallmentModal('${item.bankName}')" style="cursor:pointer; background:rgba(245,158,11,0.15); color:#f59e0b; border:1px solid rgba(245,158,11,0.35); font-size:0.72rem; padding:0.15rem 0.5rem;" title="點擊檢視進行中的分期備忘清單">🔒 進行中分期: $${Math.round(instSummary.totalUnbilled).toLocaleString()} (${instSummary.activeCount}筆) ▸</span>`);
@@ -384,8 +404,17 @@ class BankView {
             const noteCellHtml = `<div style="display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap;">${noteParts.join('')}</div>`;
 
             const rowStyle = isExcluded ? 'style="opacity: 0.72;"' : '';
-            // 折合台幣欄：100% 純等寬數字靠右對齊，不混入文字，確保個位數垂直切齊
-            const twdDisplay = `${isNegative ? '-' : ''}$${Math.round(Math.abs(twdAmt)).toLocaleString()}`;
+            // 折合台幣欄：若是信用卡且已拆分本期應繳，優先呈現本期應繳，下方附註卡面總額
+            let twdDisplay = '';
+            if (isCard && bd && bd.statementDue !== undefined) {
+                const dueDisplay = bd.statementDue === 0 ? '$0' : `-$${Math.round(bd.statementDue).toLocaleString()}`;
+                const cardTotalSub = (bd.futureInstallmentTail > 0)
+                    ? `<div style="font-size:0.7rem; color:var(--text-muted); font-weight:normal;">(卡面總欠款: -$${Math.round(Math.abs(twdAmt)).toLocaleString()})</div>`
+                    : '';
+                twdDisplay = `${dueDisplay}${cardTotalSub}`;
+            } else {
+                twdDisplay = `${isNegative ? '-' : ''}$${Math.round(Math.abs(twdAmt)).toLocaleString()}`;
+            }
 
             html += `
             <tr class="wb-inventory-row" ${rowStyle} onclick="app.openBankDrawerForEdit('${item.id}')">

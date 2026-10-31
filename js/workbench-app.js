@@ -74,6 +74,7 @@ class WorkbenchApp {
         this.pnlView = typeof PnLView !== 'undefined' ? new PnLView(this) : null;
         this.drawerView = typeof DrawerView !== 'undefined' ? new DrawerView(this) : null;
         this.dailyLedgerView = typeof DailyLedgerView !== 'undefined' ? new DailyLedgerView(this) : null;
+        this.dailyView = this.dailyLedgerView;
 
         // 自動將視圖方法綁定至 app 實例，100% 保持 HTML onclick 與既有調用簽名相容
         [this.overviewView, this.bankView, this.stockView, this.historyView, this.pnlView, this.drawerView, this.dailyLedgerView].forEach(v => this._registerView(v));
