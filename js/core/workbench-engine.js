@@ -519,7 +519,20 @@ class WorkbenchEngine {
 
         sortedMonths.forEach((m, idx) => {
             const isLatest = idx === sortedMonths.length - 1;
-            const reconDate = monthlyReconDate[m] || (m + '-31');
+            // 計算該月份最後一天 (YYYY/MM/DD)
+            const [yStr, mStr] = m.split(/[\/\-]/);
+            const yNum = parseInt(yStr, 10);
+            const mNum = parseInt(mStr, 10);
+            const lastDay = new Date(yNum, mNum, 0).getDate();
+            const lastDayFormatted = `${yStr}/${String(mNum).padStart(2, '0')}/${String(lastDay).padStart(2, '0')}`;
+
+            // 判斷是否為當前進行中最新月份 (當期月未完結時以即時日期呈現，歷史已完結月份一律鎖定為月末最後一天！)
+            const now = new Date();
+            const realCurrentMonthStr = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}`;
+            const isOngoingMonth = isLatest && (m.replace('-', '/') === realCurrentMonthStr);
+            const reconDate = isOngoingMonth
+                ? (monthlyReconDate[m] || `${realCurrentMonthStr}/${String(now.getDate()).padStart(2, '0')}`)
+                : lastDayFormatted;
             const pureBank = Math.round(monthlyBankPure[m] || 0);
             const snap = snapshots ? snapshots[m] : null;
 

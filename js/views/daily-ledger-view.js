@@ -50,10 +50,26 @@ class DailyLedgerView {
     // 渲染天天記帳主畫面 (月曆 + 當日流水)
     // ==========================================
     renderDailyLedger() {
-        if (!this.currentMonth) this.currentMonth = this.getCurrentMonthStr();
-        if (!this.selectedDate) this.selectedDate = this.getTodayDateStr();
         const records = this.data.dailyRecords || [];
-        const monthPrefix = this.currentMonth.replace('-', '/'); // '2026/10'
+        if (!this.currentMonth) {
+            const cur = this.getCurrentMonthStr();
+            const curPrefix = cur.replace('-', '/');
+            const hasCurRecords = records.some(r => (r.date || '').startsWith(curPrefix));
+            if (!hasCurRecords) {
+                // 若當前月份尚無紀錄，智慧定位至有紀錄之最新歷史月份 (如 2026/10)
+                const monthsWithRecords = Array.from(new Set(records.map(r => (r.date || '').slice(0, 7)).filter(Boolean))).sort();
+                this.currentMonth = monthsWithRecords.length > 0
+                    ? monthsWithRecords[monthsWithRecords.length - 1].replace('/', '-')
+                    : cur;
+            } else {
+                this.currentMonth = cur;
+            }
+        }
+        const monthPrefix = this.currentMonth.replace('-', '/');
+        if (!this.selectedDate || !this.selectedDate.startsWith(monthPrefix)) {
+            const today = this.getTodayDateStr();
+            this.selectedDate = today.startsWith(monthPrefix) ? today : `${monthPrefix}/01`;
+        }
 
         // 1. 當月收支指標彙總計算
         let totalExpense = 0;
@@ -264,8 +280,39 @@ class DailyLedgerView {
         let dayRecords = [];
         let filterBannerHtml = '';
 
-        if (filterCat) {
-            // 分類下鑽模式：檢視當月該分類之全量明細
+        if (filterCat === '__ALL__') {
+            // 模式 1：當月全量所有流水明細 (點擊「全部 ALL」膠囊時展現當月完整 61 筆流水)
+            dayRecords = records.filter(r => (r.date || '').startsWith(monthPrefix));
+            dayRecords.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+
+            let monthExp = 0, monthInc = 0;
+            dayRecords.forEach(r => {
+                const amt = parseFloat(r.amount) || 0;
+                const reimb = Math.min(amt, Math.max(0, parseFloat(r.reimbursableAmount) || 0));
+                if (r.type === 'expense') monthExp += (amt - reimb);
+                else if (r.type === 'income') monthInc += (amt - reimb);
+            });
+
+            const [yStr, mStr] = (this.currentMonth || this.getCurrentMonthStr()).split('-');
+            if (titleEl) {
+                titleEl.textContent = `📋 ${yStr} 年 ${parseInt(mStr, 10)} 月 全量明細`;
+            }
+            if (dayTotalEl) {
+                dayTotalEl.innerHTML = `<span>共 ${dayRecords.length} 筆</span> <span style="opacity:0.4;">｜</span> <span>實質支出: -$${Math.round(monthExp).toLocaleString()}</span> <span style="opacity:0.4;">｜</span> <span>收入: +$${Math.round(monthInc).toLocaleString()}</span>`;
+            }
+
+            filterBannerHtml = `
+            <div class="wb-feed-filter-banner">
+                <div style="display:flex; align-items:center; gap:0.4rem;">
+                    <span>📋 檢視模式：<strong style="color:var(--primary);">當月全量所有流水清單</strong></span>
+                    <span class="wb-tag" style="background:rgba(56,189,248,0.12); color:#38bdf8;">共 ${dayRecords.length} 筆</span>
+                </div>
+                <button type="button" class="wb-btn xs outline" onclick="(app.dailyLedgerView || app.dailyView).focusSingleDate('${this.selectedDate}')" style="font-size:0.75rem;">
+                    🎯 聚焦 ${this.selectedDate || '當日'} 流水
+                </button>
+            </div>`;
+        } else if (filterCat) {
+            // 模式 2：特定分類下鑽模式 (如 🍜 飲食、🛍️ 購物)
             dayRecords = records.filter(r => (r.date || '').startsWith(monthPrefix) && (r.category || '📦 其他支出') === filterCat);
             dayRecords.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
@@ -289,12 +336,17 @@ class DailyLedgerView {
                     <span>🔍 篩選分類：<strong style="color:var(--primary);">${filterCat}</strong></span>
                     <span class="wb-tag" style="background:rgba(56,189,248,0.12); color:#38bdf8;">當月共 ${dayRecords.length} 筆</span>
                 </div>
-                <button type="button" class="wb-btn xs outline" onclick="(app.dailyLedgerView || app.dailyView).clearCategoryFilter()" style="font-size:0.75rem;">
-                    ✕ 返回 ${this.selectedDate || '當日'} 流水
-                </button>
+                <div style="display:flex; gap:0.35rem; align-items:center;">
+                    <button type="button" class="wb-btn xs" onclick="(app.dailyLedgerView || app.dailyView).onCategoryPillClick('__ALL__')" style="font-size:0.75rem;">
+                        📋 檢視全月
+                    </button>
+                    <button type="button" class="wb-btn xs outline" onclick="(app.dailyLedgerView || app.dailyView).focusSingleDate('${this.selectedDate}')" style="font-size:0.75rem;">
+                        🎯 聚焦 ${this.selectedDate || '當日'}
+                    </button>
+                </div>
             </div>`;
         } else {
-            // 日期模式：檢視選中日期的時間軸流水
+            // 模式 3：單日焦點模式 (點擊日曆中的某一天)
             const [y, m, d] = this.selectedDate.split('/').map(n => parseInt(n, 10));
             const dateObj = new Date(y, m - 1, d);
             const weekdays = ['日', '一', '二', '三', '四', '五', '六'];
@@ -1015,12 +1067,12 @@ class DailyLedgerView {
         }
 
         // 構建膠囊 HTML
-        const isAllActive = !this.selectedCategoryFilter;
+        const isAllActive = this.selectedCategoryFilter === '__ALL__';
         let pillsHtml = `
             <button type="button" 
                     class="wb-cat-pill ${isAllActive ? 'active' : ''}" 
-                    onclick="if(app.dailyLedgerView) app.dailyLedgerView.onCategoryPillClick(null)"
-                    title="檢視當月全部分類明細">
+                    onclick="(app.dailyLedgerView || app.dailyView).onCategoryPillClick('__ALL__')"
+                    title="檢視當月全量所有流水清單 (${totalCount} 筆)">
                 <span class="wb-cat-pill-label">全部 ALL</span>
                 <span class="wb-cat-pill-badge">${totalCount} 筆</span>
             </button>
@@ -1031,7 +1083,7 @@ class DailyLedgerView {
             pillsHtml += `
                 <button type="button" 
                         class="wb-cat-pill ${isActive ? 'active' : ''}" 
-                        onclick="if(app.dailyLedgerView) app.dailyLedgerView.onCategoryPillClick('${item.cat}')"
+                        onclick="(app.dailyLedgerView || app.dailyView).onCategoryPillClick('${item.cat}')"
                         title="點擊即時篩選 [${item.cat}] 當月明細">
                     <span class="wb-cat-pill-label">${item.cat}</span>
                     <span class="wb-cat-pill-amount">-$${Math.round(item.total).toLocaleString()}</span>
@@ -1048,8 +1100,8 @@ class DailyLedgerView {
                         <span style="font-size:0.75rem; color:var(--text-muted);">(點選分類即時過濾右側明細)</span>
                     </div>
                     ${this.selectedCategoryFilter ? `
-                        <button type="button" class="wb-btn xs outline" onclick="if(app.dailyLedgerView) app.dailyLedgerView.clearCategoryFilter()" style="font-size:0.75rem; color:var(--danger); border-color:rgba(239,68,68,0.3);">
-                            ✕ 清除篩選 (${this.selectedCategoryFilter})
+                        <button type="button" class="wb-btn xs outline" onclick="(app.dailyLedgerView || app.dailyView).clearCategoryFilter()" style="font-size:0.75rem; color:var(--danger); border-color:rgba(239,68,68,0.3);">
+                            ✕ 清除篩選 (${this.selectedCategoryFilter === '__ALL__' ? '全月' : this.selectedCategoryFilter})
                         </button>
                     ` : `
                         <span style="font-size:0.75rem; color:var(--text-muted);">當月共 ${sortedCats.length} 種開銷類別</span>
@@ -1063,7 +1115,8 @@ class DailyLedgerView {
     }
 
     onCategoryPillClick(category) {
-        if (this.selectedCategoryFilter === category || category === null) {
+        if (this.selectedCategoryFilter === category) {
+            // 再次點擊相同按鈕，解除篩選退回單日焦點
             this.selectedCategoryFilter = null;
         } else {
             this.selectedCategoryFilter = category;
@@ -1078,6 +1131,12 @@ class DailyLedgerView {
 
     clearCategoryFilter() {
         this.selectedCategoryFilter = null;
+        this.renderDailyLedger();
+    }
+
+    focusSingleDate(dateStr) {
+        this.selectedCategoryFilter = null;
+        if (dateStr) this.selectedDate = dateStr;
         this.renderDailyLedger();
     }
 
