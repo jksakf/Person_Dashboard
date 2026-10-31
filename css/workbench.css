@@ -1642,6 +1642,171 @@ header.wb-header {
     align-items: center;
 }
 
+/* ===================================================
+   📑 全歷史月份對帳手風琴串流 (Month Reconciliation Accordion Stream)
+   =================================================== */
+
+.wb-month-recon-card {
+    background: rgba(255, 255, 255, 0.02);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    margin-bottom: 0.85rem;
+    overflow: hidden;
+    transition: all 0.2s ease;
+}
+
+[data-theme="light"] .wb-month-recon-card {
+    background: #ffffff;
+    border-color: rgba(0, 0, 0, 0.08);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+}
+
+.wb-month-recon-title-bar {
+    padding: 0.55rem 0.95rem;
+    font-weight: 700;
+    font-size: 0.85rem;
+    color: var(--text-color);
+    background: rgba(255, 255, 255, 0.03);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+[data-theme="light"] .wb-month-recon-title-bar {
+    background: rgba(0, 0, 0, 0.02);
+    border-bottom-color: rgba(0, 0, 0, 0.05);
+}
+
+.wb-month-recon-summary-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.7rem 0.95rem;
+    cursor: pointer;
+    user-select: none;
+    transition: background 0.15s ease;
+}
+
+.wb-month-recon-summary-bar:hover {
+    background: rgba(255, 255, 255, 0.025);
+}
+
+[data-theme="light"] .wb-month-recon-summary-bar:hover {
+    background: rgba(0, 0, 0, 0.015);
+}
+
+.wb-month-recon-arrow {
+    display: inline-block;
+    transition: transform 0.25s ease;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+}
+
+.wb-month-recon-arrow.open {
+    transform: rotate(90deg);
+    color: var(--primary);
+}
+
+.wb-month-recon-body {
+    background: rgba(0, 0, 0, 0.18);
+    border-top: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+[data-theme="light"] .wb-month-recon-body {
+    background: rgba(0, 0, 0, 0.015);
+    border-top-color: rgba(0, 0, 0, 0.05);
+}
+
+.wb-recon-item-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.65rem 0.95rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+    transition: background 0.15s ease;
+    cursor: pointer;
+    gap: 1rem;
+}
+
+[data-theme="light"] .wb-recon-item-row {
+    border-bottom-color: rgba(0, 0, 0, 0.04);
+}
+
+.wb-recon-item-row:last-child {
+    border-bottom: none;
+}
+
+.wb-recon-item-row:hover {
+    background: rgba(255, 255, 255, 0.035);
+}
+
+[data-theme="light"] .wb-recon-item-row:hover {
+    background: rgba(0, 0, 0, 0.025);
+}
+
+.wb-recon-item-left {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex: 1;
+    min-width: 0;
+}
+
+.wb-recon-item-details {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    min-width: 0;
+    flex: 1;
+}
+
+.wb-recon-item-title-line {
+    font-weight: 600;
+    font-size: 0.88rem;
+    color: var(--text-color);
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+}
+
+.wb-recon-item-sub-line {
+    font-size: 0.74rem;
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+}
+
+.wb-recon-item-right {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    flex-shrink: 0;
+    text-align: right;
+}
+
+.wb-recon-item-amount {
+    font-size: 1.05rem;
+    font-weight: 700;
+    font-family: var(--font-mono, monospace);
+    line-height: 1.2;
+}
+
+.wb-recon-item-amount.expense {
+    color: #f43f5e;
+}
+
+.wb-recon-item-amount.income {
+    color: #10b981;
+}
+
+.wb-recon-item-amount.transfer {
+    color: #38bdf8;
+}
+
 .wb-empty-state {
     text-align: center;
     padding: 2.5rem 1rem;

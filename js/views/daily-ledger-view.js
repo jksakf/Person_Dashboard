@@ -16,7 +16,9 @@ class DailyLedgerView {
             transfer: ['🔄 帳戶互轉', '💳 繳信用卡費', '📉 證券交割存入', '💰 提領現金']
         };
         this.categoryChart = null;
-        this.selectedCategoryFilter = '__ALL__';
+        this.selectedCategoryFilter = null;
+        this.isCalendarCollapsed = false;
+        this.expandedMonths = new Set();
         this.selectedReimbIds = new Set();
         this.reimbGroupCollapsed = {};
     }
@@ -44,6 +46,42 @@ class DailyLedgerView {
         const y = now.getFullYear();
         const m = String(now.getMonth() + 1).padStart(2, '0');
         return `${y}-${m}`;
+    }
+
+    toggleCalendarCollapse() {
+        this.isCalendarCollapsed = !this.isCalendarCollapsed;
+        const wrapper = document.getElementById('calendarContentWrapper');
+        const btn = document.getElementById('btnToggleCalendar');
+        if (wrapper) {
+            wrapper.style.display = this.isCalendarCollapsed ? 'none' : 'block';
+        }
+        if (btn) {
+            btn.textContent = this.isCalendarCollapsed ? '展開日曆 ▼' : '收合日曆 ▲';
+        }
+    }
+
+    onCategorySelectChange(val) {
+        this.selectedCategoryFilter = val ? val.trim() : null;
+        this.renderDailyLedger();
+    }
+
+    toggleMonthAccordion(monthKey) {
+        if (this.expandedMonths.has(monthKey)) {
+            this.expandedMonths.delete(monthKey);
+        } else {
+            this.expandedMonths.add(monthKey);
+        }
+        const safeKey = monthKey.replace(/[\/\-]/g, '_');
+        const bodyEl = document.getElementById('recon_month_body_' + safeKey);
+        const arrowEl = document.getElementById('recon_month_arrow_' + safeKey);
+        const isOpen = this.expandedMonths.has(monthKey);
+        if (bodyEl) {
+            bodyEl.style.display = isOpen ? 'block' : 'none';
+        }
+        if (arrowEl) {
+            if (isOpen) arrowEl.classList.add('open');
+            else arrowEl.classList.remove('open');
+        }
     }
 
     // ==========================================
@@ -124,14 +162,8 @@ class DailyLedgerView {
         // 5. 渲染月曆網格 (直接位於頂部核心主視覺)
         this.renderCalendarGrid(records, monthPrefix);
 
-        // 6. 渲染右側當日時間軸流水
+        // 6. 渲染全歷史月份對帳手風琴串流
         this.renderTimelineFeed(records);
-
-        // 7. 渲染當月支出分類結構分析圖與排行榜
-        this.renderCategoryAnalytics(records, monthPrefix);
-
-        // 8. 渲染代墊款待核銷中心看板 (按對象分組折疊 ＋ 批次浮動結算條)
-        this.renderReimbursementCenter(records);
     }
 
     // ==========================================
@@ -283,7 +315,7 @@ class DailyLedgerView {
     }
 
     // ==========================================
-    // 渲染右側選中日期的時間軸流水明細
+    // 渲染全歷史月份對帳手風琴串流 (Month Reconciliation Accordion Stream)
     // ==========================================
     renderTimelineFeed(records) {
         const feedEl = document.getElementById('timelineRecordFeed');
@@ -291,269 +323,188 @@ class DailyLedgerView {
         const dayTotalEl = document.getElementById('timelineDayTotal');
         if (!feedEl) return;
 
-        const monthPrefix = (this.currentMonth || this.getCurrentMonthStr()).replace('-', '/');
-        const filterCat = this.selectedCategoryFilter;
+        // 1. 動態填入與同步種類下拉選單 (dailyCategorySelect)
+        const selectEl = document.getElementById('dailyCategorySelect');
+        if (selectEl) {
+            const catSet = new Set();
+            records.forEach(r => {
+                if (r.category && r.category.trim()) catSet.add(r.category.trim());
+            });
+            const allCats = Array.from(catSet).sort();
+            const currentSelected = this.selectedCategoryFilter || '';
+            let optHtml = `<option value="">🏷️ 全部種類 (ALL)</option>`;
+            allCats.forEach(cat => {
+                const isSel = (cat === currentSelected) ? 'selected' : '';
+                optHtml += `<option value="${cat}" ${isSel}>${cat}</option>`;
+            });
+            selectEl.innerHTML = optHtml;
+            selectEl.value = currentSelected;
+        }
 
-        let dayRecords = [];
-        let filterBannerHtml = '';
+        // 2. 依種類篩選紀錄 (若有指定)
+        let filteredRecords = records.slice();
+        if (this.selectedCategoryFilter) {
+            filteredRecords = filteredRecords.filter(r => (r.category || '').trim() === this.selectedCategoryFilter);
+        }
 
-        if (filterCat === '__ALL__') {
-            // 模式 1：當月全量所有流水明細 (點擊「全部 ALL」膠囊時展現當月完整 61 筆流水)
-            dayRecords = records.filter(r => (r.date || '').startsWith(monthPrefix));
-            dayRecords.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+        // 3. 計算全歷史累計收支指標
+        let totalExpense = 0;
+        let totalIncome = 0;
+        filteredRecords.forEach(r => {
+            const amt = parseFloat(r.amount) || 0;
+            const reimb = Math.min(amt, Math.max(0, parseFloat(r.reimbursableAmount) || 0));
+            if (r.type === 'expense') totalExpense += (amt - reimb);
+            else if (r.type === 'income') totalIncome += (amt - reimb);
+        });
 
-            let monthExp = 0, monthInc = 0;
-            dayRecords.forEach(r => {
+        if (titleEl) {
+            titleEl.textContent = this.selectedCategoryFilter 
+                ? `🏷️ 種類過濾：${this.selectedCategoryFilter} (全歷史對帳)`
+                : `📑 全歷史對帳流水清單`;
+        }
+
+        if (dayTotalEl) {
+            dayTotalEl.innerHTML = `<span>共 ${filteredRecords.length} 筆明細</span> <span style="opacity:0.4;">｜</span> <span>累計支出: -$${Math.round(totalExpense).toLocaleString()}</span> <span style="opacity:0.4;">｜</span> <span>累計收入: +$${Math.round(totalIncome).toLocaleString()}</span>`;
+        }
+
+        // 4. 空狀態判斷
+        if (filteredRecords.length === 0) {
+            feedEl.innerHTML = `
+            <div class="wb-empty-state" style="padding:2.5rem 1rem; text-align:center;">
+                <div style="font-size:2.2rem; margin-bottom:0.5rem;">🌱</div>
+                <div style="font-size:0.95rem; color:var(--text-color); font-weight:600;">尚無記帳紀錄</div>
+                <div style="font-size:0.78rem; color:var(--text-muted); margin-top:0.25rem;">
+                    ${this.selectedCategoryFilter ? `找不到分類為「${this.selectedCategoryFilter}」的明細，可切換種類或` : ''}點擊右上角「＋ 記一筆」開始記錄日常收支！
+                </div>
+            </div>`;
+            return;
+        }
+
+        // 5. 按月份 (YYYY/MM) 分組
+        const monthGroups = {};
+        filteredRecords.forEach(r => {
+            const d = r.date || '';
+            const mKey = d.length >= 7 ? d.substring(0, 7) : '未指定月份';
+            if (!monthGroups[mKey]) monthGroups[mKey] = [];
+            monthGroups[mKey].push(r);
+        });
+
+        // 月份降冪排序 (最新月置頂)
+        const sortedMonthKeys = Object.keys(monthGroups).sort((a, b) => b.localeCompare(a));
+
+        // 若尚未展開任何月份，預設展開當前月份或最新月份
+        if (this.expandedMonths.size === 0 && sortedMonthKeys.length > 0) {
+            const curMKey = (this.currentMonth || this.getCurrentMonthStr()).replace('-', '/');
+            if (sortedMonthKeys.includes(curMKey)) {
+                this.expandedMonths.add(curMKey);
+            } else {
+                this.expandedMonths.add(sortedMonthKeys[0]);
+            }
+        }
+
+        // 6. 生成月份手風琴卡片
+        let html = '';
+        sortedMonthKeys.forEach(mKey => {
+            const mRecords = monthGroups[mKey];
+            // 該月內紀錄依日期降冪排序
+            mRecords.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+
+            let monthExp = 0;
+            let monthInc = 0;
+            mRecords.forEach(r => {
                 const amt = parseFloat(r.amount) || 0;
                 const reimb = Math.min(amt, Math.max(0, parseFloat(r.reimbursableAmount) || 0));
                 if (r.type === 'expense') monthExp += (amt - reimb);
                 else if (r.type === 'income') monthInc += (amt - reimb);
             });
+            const monthNet = monthInc - monthExp;
+            const isOpen = this.expandedMonths.has(mKey);
+            const safeKey = mKey.replace(/[\/\-]/g, '_');
+            const [mYear, mMonthNum] = mKey.split('/');
+            const monthTitle = (mYear && mMonthNum) ? `${mYear} 年 ${parseInt(mMonthNum, 10)} 月` : mKey;
 
-            const [yStr, mStr] = (this.currentMonth || this.getCurrentMonthStr()).split('-');
-            if (titleEl) {
-                titleEl.textContent = `📋 ${yStr} 年 ${parseInt(mStr, 10)} 月 全量明細`;
-            }
-            if (dayTotalEl) {
-                dayTotalEl.innerHTML = `<span>共 ${dayRecords.length} 筆</span> <span style="opacity:0.4;">｜</span> <span>實質支出: -$${Math.round(monthExp).toLocaleString()}</span> <span style="opacity:0.4;">｜</span> <span>收入: +$${Math.round(monthInc).toLocaleString()}</span>`;
-            }
-
-            filterBannerHtml = `
-            <div class="wb-feed-filter-banner">
-                <div style="display:flex; align-items:center; gap:0.4rem;">
-                    <span>📋 檢視模式：<strong style="color:var(--primary);">當月全量所有流水清單</strong></span>
-                    <span class="wb-tag" style="background:rgba(56,189,248,0.12); color:#38bdf8;">共 ${dayRecords.length} 筆</span>
-                </div>
-                <button type="button" class="wb-btn xs outline" onclick="(app.dailyLedgerView || app.dailyView).focusSingleDate('${this.selectedDate}')" style="font-size:0.75rem;">
-                    🎯 聚焦 ${this.selectedDate || '當日'} 流水
-                </button>
-            </div>`;
-        } else if (filterCat) {
-            // 模式 2：特定分類下鑽模式 (如 🍜 飲食、🛍️ 購物)
-            dayRecords = records.filter(r => (r.date || '').startsWith(monthPrefix) && (r.category || '📦 其他支出') === filterCat);
-            dayRecords.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-
-            let catTotal = 0;
-            dayRecords.forEach(r => {
-                const amt = parseFloat(r.amount) || 0;
-                const reimb = Math.min(amt, Math.max(0, parseFloat(r.reimbursableAmount) || 0));
-                catTotal += (amt - reimb);
-            });
-
-            if (titleEl) {
-                titleEl.textContent = `🏷️ 當月下鑽：${filterCat}`;
-            }
-            if (dayTotalEl) {
-                dayTotalEl.innerHTML = `<span>共 ${dayRecords.length} 筆</span> <span style="opacity:0.4;">｜</span> <span>實質支出: -$${Math.round(catTotal).toLocaleString()}</span>`;
-            }
-
-            filterBannerHtml = `
-            <div class="wb-feed-filter-banner">
-                <div style="display:flex; align-items:center; gap:0.4rem;">
-                    <span>🔍 篩選分類：<strong style="color:var(--primary);">${filterCat}</strong></span>
-                    <span class="wb-tag" style="background:rgba(56,189,248,0.12); color:#38bdf8;">當月共 ${dayRecords.length} 筆</span>
-                </div>
-                <div style="display:flex; gap:0.35rem; align-items:center;">
-                    <button type="button" class="wb-btn xs" onclick="(app.dailyLedgerView || app.dailyView).onCategoryPillClick('__ALL__')" style="font-size:0.75rem;">
-                        📋 檢視全月
-                    </button>
-                    <button type="button" class="wb-btn xs outline" onclick="(app.dailyLedgerView || app.dailyView).focusSingleDate('${this.selectedDate}')" style="font-size:0.75rem;">
-                        🎯 聚焦 ${this.selectedDate || '當日'}
-                    </button>
-                </div>
-            </div>`;
-        } else {
-            // 模式 3：單日焦點模式 (點擊日曆中的某一天)
-            const [y, m, d] = this.selectedDate.split('/').map(n => parseInt(n, 10));
-            const dateObj = new Date(y, m - 1, d);
-            const weekdays = ['日', '一', '二', '三', '四', '五', '六'];
-            const weekdayStr = weekdays[dateObj.getDay()] || '';
-
-            if (titleEl) {
-                titleEl.textContent = `📝 ${this.selectedDate} (${weekdayStr}) 記帳明細`;
-            }
-
-            dayRecords = records.filter(r => r.date === this.selectedDate);
-            let dayExpense = 0;
-            let dayIncome = 0;
-
-            dayRecords.forEach(r => {
-                const amt = parseFloat(r.amount) || 0;
-                if (r.type === 'expense') dayExpense += amt;
-                else if (r.type === 'income') dayIncome += amt;
-            });
-
-            if (dayTotalEl) {
-                let parts = [];
-                if (dayExpense > 0) parts.push(`支出: -$${Math.round(dayExpense).toLocaleString()}`);
-                if (dayIncome > 0) parts.push(`收入: +$${Math.round(dayIncome).toLocaleString()}`);
-                if (dayExpense > 0 && dayIncome > 0) {
-                    const net = dayIncome - dayExpense;
-                    parts.push(`淨現金流: ${net >= 0 ? '+' : '-'}$${Math.round(Math.abs(net)).toLocaleString()}`);
-                } else if (dayExpense === 0 && dayIncome === 0) {
-                    parts.push(`無收支`);
-                }
-                dayTotalEl.innerHTML = parts.map(p => `<span>${p}</span>`).join(' <span style="opacity:0.4;">｜</span> ');
-            }
-
-            filterBannerHtml = `
-            <div class="wb-feed-filter-banner">
-                <div style="display:flex; align-items:center; gap:0.4rem;">
-                    <span>🎯 檢視焦點：<strong>${this.selectedDate} (${weekdayStr})</strong></span>
-                    <span class="wb-tag" style="background:rgba(56,189,248,0.12); color:#38bdf8;">共 ${dayRecords.length} 筆</span>
-                </div>
-                <button type="button" class="wb-btn xs primary" onclick="(app.dailyLedgerView || app.dailyView).onCategoryPillClick('__ALL__')" style="font-size:0.75rem;">
-                    📋 展開全月明細串流
-                </button>
-            </div>`;
-        }
-
-        if (dayRecords.length === 0) {
-            let emptyHtml = filterCat ? `
-                ${filterBannerHtml}
-                <div class="wb-empty-state">
-                    <div style="font-size:2rem; margin-bottom:0.5rem;">🔍</div>
-                    <div>本月尚無任何 ${filterCat} 紀錄</div>
-                </div>` : `
-                ${filterBannerHtml}
-                <div class="wb-empty-state">
-                    <div style="font-size:2rem; margin-bottom:0.5rem;">🌱</div>
-                    <div>本日尚無任何收支紀錄（無消費日）</div>
-                    <div style="font-size:0.75rem; margin-top:0.25rem;">享受無消費生活，或點擊下方「＋ 新增記帳」記錄開銷！</div>
-                </div>`;
-            feedEl.innerHTML = emptyHtml;
-            return;
-        }
-
-        let html = filterBannerHtml;
-
-        // 將明細按日期聚合為日期群組 (Date Groups)
-        const dateGroups = {};
-        const dateOrder = [];
-        dayRecords.forEach(r => {
-            const d = r.date || '未知日期';
-            if (!dateGroups[d]) {
-                dateGroups[d] = [];
-                dateOrder.push(d);
-            }
-            dateGroups[d].push(r);
-        });
-
-        const weekdays = ['日', '一', '二', '三', '四', '五', '六'];
-
-        dateOrder.forEach(dateStr => {
-            const items = dateGroups[dateStr];
-            let groupExp = 0, groupInc = 0;
-            items.forEach(r => {
-                const amt = parseFloat(r.amount) || 0;
-                const reimb = Math.min(amt, Math.max(0, parseFloat(r.reimbursableAmount) || 0));
-                if (r.type === 'expense') groupExp += (amt - reimb);
-                else if (r.type === 'income') groupInc += (amt - reimb);
-            });
-
-            // 計算星期幾
-            let weekdayText = '';
-            try {
-                const parts = dateStr.split(/[\/\-]/).map(n => parseInt(n, 10));
-                if (parts.length >= 3) {
-                    const dObj = new Date(parts[0], parts[1] - 1, parts[2]);
-                    weekdayText = `(${weekdays[dObj.getDay()] || ''})`;
-                }
-            } catch (e) {}
-
-            let groupSubTotals = [];
-            if (groupExp > 0) groupSubTotals.push(`<span style="color:var(--danger); font-weight:700;">實支 -$${Math.round(groupExp).toLocaleString()}</span>`);
-            if (groupInc > 0) groupSubTotals.push(`<span style="color:var(--success); font-weight:700;">收入 +$${Math.round(groupInc).toLocaleString()}</span>`);
-            if (groupSubTotals.length === 0) groupSubTotals.push(`<span>平帳</span>`);
-
+            // 月份卡片表頭
             html += `
-            <div class="wb-feed-date-group" id="date_anchor_${dateStr.replace(/[\/\-]/g, '_')}">
-                <div class="wb-feed-date-header">
-                    <div class="wb-feed-date-header-left">
-                        <span>📅 <strong>${dateStr}</strong> <span style="font-size:0.75rem; color:var(--text-muted); font-weight:normal;">${weekdayText}</span></span>
-                        <span class="wb-tag" style="background:rgba(255,255,255,0.06); font-size:0.7rem; padding:1px 6px;">${items.length} 筆明細</span>
+            <div class="wb-month-recon-card" id="recon_month_card_${safeKey}">
+                <div class="wb-month-recon-summary-bar" onclick="(app.dailyLedgerView || app.dailyView).toggleMonthAccordion('${mKey}')" title="點擊展開/折疊 ${monthTitle} 對帳明細">
+                    <div style="display:flex; align-items:center; gap:0.6rem;">
+                        <span class="wb-month-recon-arrow ${isOpen ? 'open' : ''}" id="recon_month_arrow_${safeKey}">▶</span>
+                        <span style="font-weight:700; font-size:0.92rem; color:var(--text-color);">📅 ${monthTitle}</span>
+                        <span class="wb-tag" style="background:rgba(255,255,255,0.06); font-size:0.72rem; padding:1px 6px;">${mRecords.length} 筆</span>
                     </div>
-                    <div class="wb-feed-date-header-right">
-                        ${groupSubTotals.join('<span style="opacity:0.3;">｜</span>')}
+                    <div style="display:flex; align-items:center; gap:0.85rem; font-size:0.8rem; font-family:var(--font-mono, monospace);">
+                        ${monthExp > 0 ? `<span style="color:var(--danger); font-weight:600;">支 -$${Math.round(monthExp).toLocaleString()}</span>` : ''}
+                        ${monthInc > 0 ? `<span style="color:var(--success); font-weight:600;">收 +$${Math.round(monthInc).toLocaleString()}</span>` : ''}
+                        <span style="color:${monthNet >= 0 ? 'var(--success)' : 'var(--danger)'}; font-weight:700;">結餘 ${monthNet >= 0 ? '+' : '-'}$${Math.round(Math.abs(monthNet)).toLocaleString()}</span>
                     </div>
                 </div>
-                <div style="display:flex; flex-direction:column; gap:0.5rem;">
+                <div class="wb-month-recon-body" id="recon_month_body_${safeKey}" style="display: ${isOpen ? 'block' : 'none'};">
             `;
 
-            items.forEach(r => {
+            // 渲染該月份所有明細行
+            mRecords.forEach(r => {
                 const amt = parseFloat(r.amount) || 0;
-                let icon = '💵';
-                let amtClass = 'expense';
                 let amtPrefix = '-$';
+                let amtClass = 'color: #f87171;';
 
                 if (r.type === 'income') {
-                    amtClass = 'income';
                     amtPrefix = '+$';
-                    icon = '💰';
+                    amtClass = 'color: #10b981;';
                 } else if (r.type === 'transfer') {
-                    amtClass = 'transfer';
                     amtPrefix = '$';
-                    icon = '🔄';
+                    amtClass = 'color: #38bdf8;';
                 }
 
                 // 提取分類圖示
                 const catStr = r.category || '';
                 const match = catStr.match(/^(\p{Emoji_Presentation}|\p{Extended_Pictographic})/u);
-                if (match) {
-                    icon = match[0];
-                }
+                let icon = match ? match[0] : (r.type === 'income' ? '💰' : (r.type === 'transfer' ? '🔄' : '💵'));
 
+                // 代墊款標籤
                 const reimbAmount = Math.max(0, parseFloat(r.reimbursableAmount) || 0);
                 const personalExpense = Math.max(0, amt - reimbAmount);
                 let reimbBadge = '';
-                let metaTip = '';
                 if (reimbAmount > 0) {
                     if (r.type === 'expense') {
-                        reimbBadge = `<span class="wb-tag warning" style="font-size:0.7rem; padding:1px 6px; margin-left:6px;" title="代墊 $${Math.round(reimbAmount).toLocaleString()}，個人實支 $${Math.round(personalExpense).toLocaleString()}">🤝 代墊 $${Math.round(reimbAmount).toLocaleString()}</span>`;
-                        metaTip = `<span style="color:var(--accent-blue); font-size:0.72rem;">實支自付 $${Math.round(personalExpense).toLocaleString()}</span>`;
+                        reimbBadge = `<span class="wb-tag warning" style="font-size:0.68rem; padding:1px 5px;" title="代墊 $${Math.round(reimbAmount).toLocaleString()}，個人實支 $${Math.round(personalExpense).toLocaleString()}">🤝 代墊 $${Math.round(reimbAmount).toLocaleString()}</span>`;
                     } else if (r.type === 'income') {
-                        reimbBadge = `<span class="wb-tag info" style="font-size:0.7rem; padding:1px 6px; margin-left:6px; background:rgba(56,189,248,0.15); color:#38bdf8; border:1px solid rgba(56,189,248,0.3);" title="代墊款收回，不計入生活收入">🤝 代墊收回</span>`;
-                        metaTip = `<span style="color:var(--text-muted); font-size:0.72rem;">不計入生活收入</span>`;
+                        reimbBadge = `<span class="wb-tag info" style="font-size:0.68rem; padding:1px 5px; background:rgba(56,189,248,0.15); color:#38bdf8;">🤝 代墊收回</span>`;
                     }
                 }
 
-                // 帳戶與支付管道判斷 (如果是信用卡加上特殊標記)
                 const accName = r.account || '未指定帳戶';
-                const isCard = accName.includes('卡') || accName.includes('負債');
-                const accountBadge = `<span class="wb-account-pill ${isCard ? 'credit-card' : ''}">💳 ${accName}</span>`;
-                const transferTarget = r.toAccount ? `<span class="wb-account-pill">➔ ${r.toAccount}</span>` : '';
-
-                // 強化 Note 與 Title 呈現
-                const primaryTitle = r.note 
-                    ? `<span style="color:var(--text-main); font-weight:600;">${r.note}</span> <span style="font-size:0.75rem; color:var(--text-muted); font-weight:normal;">(${r.category || '未分類'})</span>`
+                const targetAcc = r.toAccount ? `➔ ${r.toAccount}` : '';
+                const mainTitle = r.note 
+                    ? `<span style="color:var(--text-color); font-weight:600;">${r.note}</span> <span style="font-size:0.75rem; color:var(--text-muted); font-weight:normal;">(${r.category || '未分類'})</span>`
                     : `<span>${r.category || (r.type === 'income' ? '日常收入' : '一般支出')}</span>`;
 
                 html += `
-                <div class="wb-record-card" onclick="app.openDailyDrawerForEdit('${r.id}')" style="cursor:pointer;" title="點擊編輯此筆記帳明細">
-                    <div class="wb-record-left">
-                        <div class="wb-record-cat-icon">${icon}</div>
-                        <div class="wb-record-info">
-                            <div class="wb-record-main-col">
-                                <div class="wb-record-title">
-                                    ${primaryTitle}
+                    <div class="wb-recon-item-row" id="record_row_${r.id}" onclick="app.openDailyDrawerForEdit('${r.id}')" title="點擊編輯此筆記帳明細">
+                        <div class="wb-recon-item-left">
+                            <div style="font-size:1.3rem; width:34px; height:34px; display:flex; align-items:center; justify-content:center; background:rgba(255,255,255,0.04); border-radius:8px; flex-shrink:0;">
+                                ${icon}
+                            </div>
+                            <div class="wb-recon-item-details">
+                                <div class="wb-recon-item-title-line">
+                                    ${mainTitle}
                                     ${reimbBadge}
                                 </div>
-                            </div>
-                            <div class="wb-record-meta-col">
-                                ${accountBadge}
-                                ${transferTarget}
-                                ${metaTip}
+                                <div class="wb-recon-item-sub-line">
+                                    <span>📅 ${r.date || ''}</span>
+                                    <span>💳 ${accName} ${targetAcc}</span>
+                                </div>
                             </div>
                         </div>
-                    </div>
-                    <div class="wb-record-right">
-                        <div class="wb-record-amount ${amtClass}">${amtPrefix}${Math.round(amt).toLocaleString()}</div>
-                        <div class="wb-record-actions" onclick="event.stopPropagation();">
-                            <button type="button" class="wb-btn xs" onclick="app.openDailyDrawerForEdit('${r.id}')" title="編輯此筆記帳">✏️</button>
-                            <button type="button" class="wb-btn xs danger" onclick="app.deleteDailyRecord('${r.id}')" title="刪除此筆記帳">🗑️</button>
+                        <div class="wb-recon-item-right">
+                            <div style="font-family:var(--font-mono, monospace); font-weight:700; font-size:1.05rem; ${amtClass}">
+                                ${amtPrefix}${Math.round(amt).toLocaleString()}
+                            </div>
+                            <div class="wb-record-actions" onclick="event.stopPropagation();" style="display:flex; gap:0.25rem;">
+                                <button type="button" class="wb-btn xs" onclick="app.openDailyDrawerForEdit('${r.id}')" title="編輯此筆記帳">✏️</button>
+                                <button type="button" class="wb-btn xs danger" onclick="app.deleteDailyRecord('${r.id}')" title="刪除此筆記帳">🗑️</button>
+                            </div>
                         </div>
-                    </div>
-                </div>`;
+                    </div>`;
             });
 
             html += `
@@ -570,24 +521,28 @@ class DailyLedgerView {
     selectLedgerDate(dateStr) {
         this.selectedDate = dateStr;
 
-        // 若目前正在全量模式，且該日期錨點存在，執行平滑滾動與呼吸高亮
-        const anchor = document.getElementById('date_anchor_' + dateStr.replace(/[\/\-]/g, '_'));
-        if (anchor && this.selectedCategoryFilter === '__ALL__') {
-            anchor.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-            anchor.classList.remove('pulsing');
-            void anchor.offsetWidth;
-            anchor.classList.add('pulsing');
+        // 同步更新日曆選中狀態視覺
+        document.querySelectorAll('.wb-calendar-day').forEach(el => el.classList.remove('selected'));
+        const cell = document.getElementById('cal_cell_' + dateStr.replace(/\//g, '_'));
+        if (cell) cell.classList.add('selected');
 
-            // 同步更新日曆選中狀態視覺
-            document.querySelectorAll('.wb-calendar-day').forEach(el => el.classList.remove('selected'));
-            const cell = document.getElementById('cal_cell_' + dateStr.replace(/[\/\-]/g, '_'));
-            if (cell) cell.classList.add('selected');
-            return;
+        // 展開該日所屬月份手風琴
+        const parts = (dateStr || '').split('/');
+        if (parts.length >= 2) {
+            const mKey = `${parts[0]}/${parts[1]}`;
+            this.expandedMonths.add(mKey);
+            const safeKey = mKey.replace(/[\/\-]/g, '_');
+            const bodyEl = document.getElementById('recon_month_body_' + safeKey);
+            const arrowEl = document.getElementById('recon_month_arrow_' + safeKey);
+            if (bodyEl) bodyEl.style.display = 'block';
+            if (arrowEl) arrowEl.classList.add('open');
+
+            // 平滑滾動至該月手風琴卡片
+            const targetCard = document.getElementById('recon_month_card_' + safeKey);
+            if (targetCard) {
+                targetCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
         }
-
-        // 點擊日曆任意日期時，切回該日專屬流水清單
-        this.selectedCategoryFilter = null;
-        this.renderDailyLedger();
     }
 
     prevLedgerMonth() {
