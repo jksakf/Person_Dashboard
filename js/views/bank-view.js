@@ -186,11 +186,14 @@ class BankView {
 
         cardItems.forEach(card => {
             const cardName = card.bankName || '';
-            const dueAmt = Math.abs(Math.min(0, parseFloat(card.twdAmount) || 0));
-            const basePrefix = cardName.replace(/信用卡|卡|負債/g, '').trim();
-            const matchedBank = basePrefix
-                ? depositItems.find(d => (d.bankName || '').includes(basePrefix) || basePrefix.includes(d.bankName || ''))
+            const bd = (typeof app.getCardCycleBreakdown === 'function')
+                ? app.getCardCycleBreakdown(cardName, activeMonth)
                 : null;
+            const dueAmt = bd ? bd.statementDue : Math.abs(Math.min(0, parseFloat(card.twdAmount) || 0));
+            const basePrefix = cardName.replace(/信用卡|卡|負債/g, '').trim();
+            const matchedBank = (bd && bd.autoPayAccount)
+                ? (depositItems.find(d => d.bankName === bd.autoPayAccount) || depositItems.find(d => (d.bankName || '').includes( basePrefix)))
+                : (basePrefix ? depositItems.find(d => (d.bankName || '').includes(basePrefix) || basePrefix.includes(d.bankName || '')) : null);
 
             if (dueAmt > 0 && matchedBank) {
                 const bankBal = parseFloat(matchedBank.twdAmount) || 0;
@@ -198,6 +201,7 @@ class BankView {
                     warnings.push({
                         cardName,
                         dueAmt,
+                        dueDay: bd ? bd.dueDay : 9,
                         bankName: matchedBank.bankName,
                         bankBal,
                         shortfall: dueAmt - bankBal
@@ -205,7 +209,10 @@ class BankView {
                 }
             }
 
-            if (typeof app.getCardInstallmentSummary === 'function') {
+            if (bd && bd.activeInstallmentCount > 0) {
+                totalUnbilledAllCards += bd.unbilledInstallments;
+                totalActivePlans += bd.activeInstallmentCount;
+            } else if (typeof app.getCardInstallmentSummary === 'function') {
                 const sum = app.getCardInstallmentSummary(cardName, activeMonth);
                 if (sum && sum.activeCount > 0) {
                     totalUnbilledAllCards += sum.totalUnbilled;
@@ -223,13 +230,13 @@ class BankView {
         let boxHtml = '';
         if (warnings.length > 0) {
             const warnLines = warnings.map(w =>
-                `<span>⚠️ <strong>${w.cardName}</strong> 本期應繳 <strong class="mono" style="color:#ef4444;">$${Math.round(w.dueAmt).toLocaleString()}</strong>，但對應扣款戶「<strong>${w.bankName}</strong>」活存僅 <strong class="mono">$${Math.round(w.bankBal).toLocaleString()}</strong>（水位不足 <strong class="mono" style="color:#ef4444;">$${Math.round(w.shortfall).toLocaleString()}</strong>）</span>`
+                `<span>⚠️ <strong>${w.cardName}</strong> 本期已出帳應繳 <strong class="mono" style="color:#ef4444;">$${Math.round(w.dueAmt).toLocaleString()}</strong> (每月 ${w.dueDay} 號扣款)，但扣款戶「<strong>${w.bankName}</strong>」活存僅 <strong class="mono">$${Math.round(w.bankBal).toLocaleString()}</strong>（不足 <strong class="mono" style="color:#ef4444;">$${Math.round(w.shortfall).toLocaleString()}</strong>）</span>`
             ).join('<br>');
 
             boxHtml += `
             <div style="background:linear-gradient(90deg, rgba(239,68,68,0.14) 0%, rgba(245,158,11,0.08) 100%); border:1px solid rgba(239,68,68,0.35); border-radius:8px; padding:0.7rem 1rem; display:flex; justify-content:space-between; align-items:center; gap:0.75rem; flex-wrap:wrap; margin-bottom:${totalActivePlans > 0 ? '0.5rem' : '0'};">
                 <div style="font-size:0.83rem; line-height:1.5; color:var(--text-main);">
-                    <div style="font-weight:700; color:#ef4444; margin-bottom:0.2rem;">🚨 信用卡扣款水位預警（活存餘額低於本期應繳卡費）</div>
+                    <div style="font-weight:700; color:#ef4444; margin-bottom:0.2rem;">🚨 信用卡扣款水位預警（活存餘額低於本期已出帳卡費）</div>
                     ${warnLines}
                 </div>
                 <div style="display:flex; gap:0.5rem; align-items:center;">
@@ -242,9 +249,9 @@ class BankView {
             boxHtml += `
             <div style="background:linear-gradient(90deg, rgba(245,158,11,0.12) 0%, rgba(14,165,233,0.08) 100%); border:1px solid rgba(245,158,11,0.3); border-radius:8px; padding:0.6rem 1rem; display:flex; justify-content:space-between; align-items:center; gap:0.75rem; flex-wrap:wrap;">
                 <span style="font-size:0.82rem; color:var(--text-main);">
-                    🔒 <strong>信用卡分期雙軌隔離中：</strong>目前共有 <strong>${totalActivePlans} 筆</strong>進行中分期，尚未到期的未來分期總尾款為 <strong class="mono" style="color:#f59e0b;">$${Math.round(totalUnbilledAllCards).toLocaleString()}</strong>（已與下方「本期應繳帳單」完全隔離，不影響本月繳清判斷）。
+                    🔒 <strong>信用卡三籃分流＆分期隔離中：</strong>目前共有 <strong>${totalActivePlans} 筆</strong>進行中分期，尚未到期的未來分期總尾款為 <strong class="mono" style="color:#f59e0b;">$${Math.round(totalUnbilledAllCards).toLocaleString()}</strong>（已與「本期已出帳應繳」及「結帳後新刷」自動分流）。
                 </span>
-                <button type="button" class="wb-btn sm primary" onclick="app.openInstallmentModal()" style="font-size:0.76rem; padding:0.25rem 0.65rem;">📅 檢視分期明細</button>
+                <button type="button" class="wb-btn sm primary" onclick="app.openInstallmentModal()" style="font-size:0.76rem; padding:0.25rem 0.65rem;">📅 結帳日＆分期校準中心</button>
             </div>`;
         }
 
@@ -328,7 +335,7 @@ class BankView {
         if (summaryStats) {
             const excludedCount = items.filter(b => b.includeInTotal === false).length;
             const excludedText = excludedCount > 0 ? ` ｜ 專款不計入: ${excludedCount} 帳戶` : '';
-            summaryStats.textContent = `當期總計 ${items.length} 帳戶${excludedText} ｜ 純存款: $${Math.round(depositTotal).toLocaleString()} ｜ 本期應繳卡費: $${Math.round(liabilityTotal).toLocaleString()} ｜ 淨流動資金: $${Math.round(netLiquidCash).toLocaleString()}`;
+            summaryStats.textContent = `當期總計 ${items.length} 帳戶${excludedText} ｜ 純存款: $${Math.round(depositTotal).toLocaleString()} ｜ 本期卡費總負債: $${Math.round(liabilityTotal).toLocaleString()} ｜ 淨流動資金: $${Math.round(netLiquidCash).toLocaleString()}`;
         }
 
         // 渲染各大銀行存款佔比甜甜圈圖與排行清單
@@ -347,24 +354,35 @@ class BankView {
             const isNegative = twdAmt < 0;
             const isCard = this.isCreditCardAccount(item);
             const isExcluded = item.includeInTotal === false;
+            const bd = (isCard && typeof app.getCardCycleBreakdown === 'function')
+                ? app.getCardCycleBreakdown(item.bankName, activeMonth)
+                : null;
+            // 若本期已出帳應繳 (statementDue) 為 0，代表本期帳單已繳清 (即使有結帳日後的新刷卡消費)
+            const isStatementUnpaid = isCard ? (bd ? bd.statementDue > 0 : isNegative) : isNegative;
             const amtColor = isExcluded
                 ? 'var(--text-muted)'
                 : (isNegative ? 'var(--danger)' : (isCard && twdAmt === 0 ? 'var(--success)' : '#38bdf8'));
-            const meta = this.getAccountTypeMeta(item.accountType, isNegative, isCard);
+            const meta = this.getAccountTypeMeta(item.accountType, isStatementUnpaid, isCard);
 
             // 帳戶類型欄：統一只放類型主徽章 (與專款標記)，確保整欄寬度一致不歪斜
             const tagHtml = `<span class="wb-tag" style="${meta.style}; display:inline-flex; align-items:center; justify-content:center; min-width:110px;">${meta.icon} ${meta.text}</span>` +
                 (isExcluded ? ` <span class="wb-tag" style="background:rgba(255,255,255,0.06); color:var(--text-muted); border:1px solid rgba(255,255,255,0.12);" title="此帳戶為專款或受限資金，不計入存款總額與淨值計算">專款/不計入</span>` : '');
 
-            // 備註欄：針對信用卡顯示可點擊的「🔒 未到期分期尾款」與「🔧 校準/分期」快捷膠囊，並保留原備註
+            // 備註欄：針對信用卡顯示「結帳/扣款日」、「本期已出帳 vs 下期未出帳分流」、「未到期分期」與「總佔用額度」快捷膠囊
             const noteParts = [];
-            if (isCard) {
-                if (typeof app.getCardInstallmentSummary === 'function') {
-                    const instSummary = app.getCardInstallmentSummary(item.bankName, activeMonth);
-                    if (instSummary && instSummary.activeCount > 0) {
-                        noteParts.push(`<span class="wb-tag" onclick="event.stopPropagation(); app.openInstallmentModal('${item.bankName}')" style="cursor:pointer; background:rgba(245,158,11,0.15); color:#f59e0b; border:1px solid rgba(245,158,11,0.35); font-size:0.72rem; padding:0.15rem 0.5rem;" title="點擊檢視或管理尚未到期的分期合約">🔒 未到期分期: $${Math.round(instSummary.totalUnbilled).toLocaleString()} (${instSummary.activeCount}筆) ▸</span>`);
-                    }
+            if (isCard && bd) {
+                noteParts.push(`<span class="wb-tag" onclick="event.stopPropagation(); app.openInstallmentModal('${item.bankName}')" style="cursor:pointer; background:rgba(255,255,255,0.06); color:var(--text-muted); border:1px solid rgba(255,255,255,0.12); font-size:0.72rem; padding:0.15rem 0.45rem;" title="點擊設定每月結帳日與扣款日">🗓️ ${bd.closingDay}號結/${bd.dueDay}號扣</span>`);
+                if (bd.unbilledNewSpend > 0) {
+                    noteParts.push(`<span class="wb-tag" onclick="event.stopPropagation(); app.openInstallmentModal('${item.bankName}')" style="cursor:pointer; background:rgba(56,189,248,0.12); color:#38bdf8; border:1px solid rgba(56,189,248,0.3); font-size:0.72rem; padding:0.15rem 0.5rem;" title="結帳日(${bd.closingDay}號)後的新刷消費已自動分流至下期，不影響本期對帳">📌本期已出帳: -$${bd.statementDue.toLocaleString()} ｜ 🛒下期未出帳: -$${bd.unbilledNewSpend.toLocaleString()}</span>`);
                 }
+                if (bd.activeInstallmentCount > 0) {
+                    noteParts.push(`<span class="wb-tag" onclick="event.stopPropagation(); app.openInstallmentModal('${item.bankName}')" style="cursor:pointer; background:rgba(245,158,11,0.15); color:#f59e0b; border:1px solid rgba(245,158,11,0.35); font-size:0.72rem; padding:0.15rem 0.5rem;" title="點擊檢視尚未到期的分期尾款">🔒 未到期分期: $${bd.unbilledInstallments.toLocaleString()} (${bd.activeInstallmentCount}筆) ▸</span>`);
+                }
+                if (bd.totalCreditUsed > 0) {
+                    noteParts.push(`<span class="wb-tag" onclick="event.stopPropagation(); app.openInstallmentModal('${item.bankName}')" style="cursor:pointer; background:rgba(16,185,129,0.11); color:#10b981; border:1px solid rgba(16,185,129,0.28); font-size:0.72rem; padding:0.15rem 0.45rem;" title="銀行總佔用額度 = 本期已出帳($${bd.statementDue.toLocaleString()}) + 下期未出帳($${bd.unbilledNewSpend.toLocaleString()}) + 未到期分期($${bd.unbilledInstallments.toLocaleString()})">🏦 總佔用: $${bd.totalCreditUsed.toLocaleString()}</span>`);
+                }
+                noteParts.push(`<span class="wb-tag" onclick="event.stopPropagation(); app.openInstallmentModal('${item.bankName}')" style="cursor:pointer; background:rgba(56,189,248,0.1); color:#38bdf8; border:1px solid rgba(56,189,248,0.28); font-size:0.72rem; padding:0.15rem 0.45rem;" title="點擊校準本期應繳卡費或新增分期">🔧 校準/分期</span>`);
+            } else if (isCard) {
                 noteParts.push(`<span class="wb-tag" onclick="event.stopPropagation(); app.openInstallmentModal('${item.bankName}')" style="cursor:pointer; background:rgba(56,189,248,0.1); color:#38bdf8; border:1px solid rgba(56,189,248,0.28); font-size:0.72rem; padding:0.15rem 0.45rem;" title="點擊校準本期應繳卡費或新增分期">🔧 校準/分期</span>`);
             }
             if (item.note) {

@@ -776,6 +776,19 @@ class DrawerView {
             });
             bankOptionsHtml += '<option value="__NEW_BANK__">➕ 自訂新銀行帳戶...</option>';
 
+            const isCardInit = item.accountType === '負債' || (item.bankName && (item.bankName.includes('信用卡') || item.bankName.includes('負債')));
+            const cardConfigs = (this.data.meta && this.data.meta.creditCardConfigs) || {};
+            const curCardCfg = (item.bankName && cardConfigs[item.bankName]) || {};
+            const defaultClosing = curCardCfg.closingDay || item.closingDay || (item.bankName && item.bankName.includes('富邦') ? 20 : 24);
+            const defaultDue = curCardCfg.dueDay || item.dueDay || (item.bankName && item.bankName.includes('富邦') ? 5 : 9);
+            const defaultAutoPay = curCardCfg.autoPayAccount || item.autoPayAccount || (item.bankName && item.bankName.includes('台新') ? '台新Richart' : (item.bankName && item.bankName.includes('富邦') ? '富邦' : ''));
+
+            const depositAccs = accounts.filter(a => !a.includes('信用卡') && !a.includes('負債'));
+            let autoPayOptionsHtml = '<option value="">-- 自動比對同名活存帳戶 --</option>';
+            depositAccs.forEach(acc => {
+                autoPayOptionsHtml += `<option value="${acc}" ${defaultAutoPay === acc ? 'selected' : ''}>🏦 ${acc}</option>`;
+            });
+
             body.innerHTML = `
             <div class="wb-drawer-card">
                 <div class="wb-drawer-card-header">
@@ -801,7 +814,7 @@ class DrawerView {
                             <option value="定存" ${item.accountType === '定存' ? 'selected' : ''}>🏦 定期存款</option>
                             <option value="證券交割" ${item.accountType === '證券交割' ? 'selected' : ''}>📈 證券交割戶</option>
                             <option value="外幣" ${item.accountType === '外幣' ? 'selected' : ''}>🌐 外幣帳戶</option>
-                            <option value="負債" ${item.accountType === '負債' ? 'selected' : ''}>💳 信用卡/應繳負債</option>
+                            <option value="負債" ${isCardInit ? 'selected' : ''}>💳 信用卡/應繳負債</option>
                         </select>
                     </div>
 
@@ -815,8 +828,8 @@ class DrawerView {
                     </div>
 
                     <div class="wb-form-group">
-                        <label class="wb-label" id="drawer_bank_orig_label">${item.accountType === '負債' ? '應繳負債金額 ($，系統自動負數統計)' : '原幣存款金額 ($)'}</label>
-                        <input type="number" step="any" class="wb-input mono" id="drawer_bank_orig" value="${Math.abs(item.originalAmount || 0)}" placeholder="${item.accountType === '負債' ? '例如: 8136' : '0'}" oninput="app.onBankAmountChange()">
+                        <label class="wb-label" id="drawer_bank_orig_label">${isCardInit ? '應繳負債金額 ($，系統自動負數統計)' : '原幣存款金額 ($)'}</label>
+                        <input type="number" step="any" class="wb-input mono" id="drawer_bank_orig" value="${Math.abs(item.originalAmount || 0)}" placeholder="${isCardInit ? '例如: 8136' : '0'}" oninput="app.onBankAmountChange()">
                     </div>
 
                     <div class="wb-form-group">
@@ -826,7 +839,7 @@ class DrawerView {
 
                     <div class="wb-form-group col-full">
                         <label class="wb-label">折合台幣 (TWD，可手動微調實際金額)</label>
-                        <input type="number" class="wb-input mono" id="drawer_bank_twd" value="${item.accountType === '負債' ? -Math.abs(item.twdAmount || 0) : (item.twdAmount || 0)}" oninput="app.onManualBankTwdChange(this.value)" style="font-weight:700; color:${item.accountType === '負債' ? 'var(--danger)' : 'var(--primary)'}; font-size:1.02rem;">
+                        <input type="number" class="wb-input mono" id="drawer_bank_twd" value="${isCardInit ? -Math.abs(item.twdAmount || 0) : (item.twdAmount || 0)}" oninput="app.onManualBankTwdChange(this.value)" style="font-weight:700; color:${isCardInit ? 'var(--danger)' : 'var(--primary)'}; font-size:1.02rem;">
                     </div>
 
                     <div class="wb-form-group col-full">
@@ -842,6 +855,32 @@ class DrawerView {
                     <div class="wb-form-group col-full">
                         <label class="wb-label">備註說明</label>
                         <input type="text" class="wb-input" id="drawer_bank_note" value="${item.note || ''}" placeholder="例如: 薪轉戶、緊急預備金...">
+                    </div>
+                </div>
+            </div>
+
+            <!-- 入口 1：當選擇「💳 信用卡/應繳負債」時自動顯示之結帳日與自動扣款設定卡片 -->
+            <div class="wb-drawer-card" id="drawer_bank_credit_cycle_card" style="display:${isCardInit ? 'flex' : 'none'}; border-color:rgba(56,189,248,0.35); background:rgba(56,189,248,0.04);">
+                <div class="wb-drawer-card-header">
+                    <div class="wb-drawer-card-title" style="color:#38bdf8;">🗓️ 信用卡結帳日與自動扣款設定 (三籃自動分流)</div>
+                </div>
+                <div style="font-size:0.76rem; color:var(--text-muted); margin-bottom:0.25rem;">
+                    設定每月結帳日後，結帳日當天以前的刷卡計入「📌 本期已出帳應繳」，結帳日後的新刷消費自動歸入「🛒 下期未出帳」，確保與銀行 App 對帳零誤差！
+                </div>
+                <div class="wb-form-grid">
+                    <div class="wb-form-group">
+                        <label class="wb-label">🗓️ 每月結帳日 (1~31 號)</label>
+                        <input type="number" class="wb-input mono" id="drawer_bank_closing_day" min="1" max="31" value="${defaultClosing}" placeholder="例: 24">
+                    </div>
+                    <div class="wb-form-group">
+                        <label class="wb-label">🏦 每月扣款/繳費日 (1~31 號)</label>
+                        <input type="number" class="wb-input mono" id="drawer_bank_due_day" min="1" max="31" value="${defaultDue}" placeholder="例: 9">
+                    </div>
+                    <div class="wb-form-group col-full">
+                        <label class="wb-label">🔗 對應自動扣款活存帳戶 (用於扣款水位不足預警)</label>
+                        <select class="wb-select" id="drawer_bank_autopay_account">
+                            ${autoPayOptionsHtml}
+                        </select>
                     </div>
                 </div>
             </div>`;
@@ -1126,6 +1165,10 @@ class DrawerView {
                 twdInput.value = Math.abs(val);
             }
         }
+        const cycleCard = document.getElementById('drawer_bank_credit_cycle_card');
+        if (cycleCard) {
+            cycleCard.style.display = isDebt ? 'flex' : 'none';
+        }
     }
 
     onBankNameInput(nameVal) {
@@ -1280,6 +1323,18 @@ class DrawerView {
             this.editingItem.twdAmount = finalTwd;
             this.editingItem.includeInTotal = includeInTotal;
             this.editingItem.note = note;
+
+            if (isDebtType) {
+                const closingDay = Math.max(1, Math.min(31, parseInt(document.getElementById('drawer_bank_closing_day')?.value, 10) || 24));
+                const dueDay = Math.max(1, Math.min(31, parseInt(document.getElementById('drawer_bank_due_day')?.value, 10) || 9));
+                const autoPayAccount = (document.getElementById('drawer_bank_autopay_account')?.value || '').trim();
+                this.editingItem.closingDay = closingDay;
+                this.editingItem.dueDay = dueDay;
+                this.editingItem.autoPayAccount = autoPayAccount;
+                if (!this.data.meta) this.data.meta = {};
+                if (!this.data.meta.creditCardConfigs) this.data.meta.creditCardConfigs = {};
+                this.data.meta.creditCardConfigs[bankName] = { closingDay, dueDay, autoPayAccount };
+            }
 
             const idx = this.data.bankAssets.findIndex(b => b.id === this.editingItem.id);
             if (idx >= 0) {

@@ -1461,35 +1461,85 @@
                 <button class="wb-modal-close" onclick="app.closeInstallmentModal()">&times;</button>
             </div>
             <div class="wb-modal-body" style="max-height: 75vh; overflow-y: auto;">
-                <!-- 區塊 1：當期帳單應繳餘額一鍵校準 (洗除過去混入的分期總額) -->
+                <!-- 區塊 1：信用卡結帳週期設定 ＆ 三籃自動分流校準 (已出帳應繳 / 未出帳新刷 / 未到期分期) -->
                 <div style="background:rgba(56,189,248,0.06); border:1px solid rgba(56,189,248,0.28); border-radius:10px; padding:1rem; margin-bottom:1.15rem;">
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem; flex-wrap:wrap; gap:0.4rem;">
-                        <div style="font-size:0.9rem; font-weight:700; color:#38bdf8;">🎯 步驟 1：校準「本月信用卡實際應繳帳單」</div>
-                        <span style="font-size:0.75rem; color:var(--text-muted);">讓卡片主餘額 100% 對齊銀行帳單，繳完即歸零 ($0 ✅ 已繳清)</span>
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.65rem; flex-wrap:wrap; gap:0.4rem;">
+                        <div style="font-size:0.9rem; font-weight:700; color:#38bdf8;">🎯 步驟 1：信用卡「結帳日三籃自動分流」與本期帳單校準</div>
+                        <span style="font-size:0.75rem; color:var(--text-muted);">結帳日後新刷消費自動歸入「🛒 下期未出帳」，繳清本期帳單不跑帳！</span>
                     </div>
-                    <div style="display:grid; grid-template-columns: 1.2fr 1fr 1fr auto; gap:0.65rem; align-items:flex-end;">
+
+                    <!-- 第一排：選擇卡片 ＋ 結帳日 / 扣款日 / 自動扣款銀行設定 (入口 2：隨改隨存) -->
+                    <div style="display:grid; grid-template-columns: 1.35fr 0.75fr 0.75fr 1.15fr; gap:0.65rem; align-items:flex-end; margin-bottom:0.75rem; padding-bottom:0.75rem; border-bottom:1px dashed rgba(56,189,248,0.2);">
                         <div class="wb-form-group" style="margin-bottom:0;">
-                            <label class="wb-label">選擇信用卡負債帳戶</label>
+                            <label class="wb-label">選擇信用卡帳戶</label>
                             <select id="calibCardSelect" class="wb-select sm" onchange="app.onCalibCardSelectChange()">
                                 <!-- 由 JS 動態填入信用卡帳戶 -->
                             </select>
                         </div>
                         <div class="wb-form-group" style="margin-bottom:0;">
-                            <label class="wb-label">目前系統帳面餘額</label>
+                            <label class="wb-label" title="每月幾號結算當期帳單（結帳日後的刷卡將自動歸入下期未出帳）">🗓️ 每月結帳日</label>
+                            <div style="display:flex; align-items:center; gap:0.25rem;">
+                                <input type="number" id="calibClosingDayInput" class="wb-input sm mono" min="1" max="31" value="24" onchange="app.saveCalibCardCycleConfig()" style="text-align:center;">
+                                <span style="font-size:0.78rem; color:var(--text-muted); white-space:nowrap;">號</span>
+                            </div>
+                        </div>
+                        <div class="wb-form-group" style="margin-bottom:0;">
+                            <label class="wb-label" title="每月幾號自動扣款或最後繳費日">🏦 每月扣款日</label>
+                            <div style="display:flex; align-items:center; gap:0.25rem;">
+                                <input type="number" id="calibDueDayInput" class="wb-input sm mono" min="1" max="31" value="9" onchange="app.saveCalibCardCycleConfig()" style="text-align:center;">
+                                <span style="font-size:0.78rem; color:var(--text-muted); white-space:nowrap;">號</span>
+                            </div>
+                        </div>
+                        <div class="wb-form-group" style="margin-bottom:0;">
+                            <label class="wb-label" title="用來比對活存餘額是否足夠扣繳本期卡費">🔗 對應自動扣款活存戶</label>
+                            <select id="calibAutoPayBankSelect" class="wb-select sm" onchange="app.saveCalibCardCycleConfig()">
+                                <!-- 由 JS 動態填入活存帳戶 -->
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- 第二排：三籃自動分流 ＋ 銀行總佔用額度即時對帳面板 -->
+                    <div id="calibThreeBasketStrip" style="display:grid; grid-template-columns: repeat(4, 1fr); gap:0.55rem; margin-bottom:0.8rem;">
+                        <div style="background:rgba(15,23,42,0.45); border:1px solid rgba(239,68,68,0.3); border-radius:8px; padding:0.55rem 0.7rem;">
+                            <div style="font-size:0.72rem; color:var(--text-muted); margin-bottom:0.2rem;">📌 籃子1：本期已出帳應繳</div>
+                            <div id="calibBasket1Due" class="mono" style="font-size:1.05rem; font-weight:700; color:var(--danger);">$0</div>
+                            <div id="calibBasket1Sub" style="font-size:0.68rem; color:var(--text-muted); margin-top:0.15rem;">結帳日前帳單</div>
+                        </div>
+                        <div style="background:rgba(15,23,42,0.45); border:1px solid rgba(56,189,248,0.3); border-radius:8px; padding:0.55rem 0.7rem;">
+                            <div style="font-size:0.72rem; color:var(--text-muted); margin-bottom:0.2rem;">🛒 籃子2：下期未出帳新刷</div>
+                            <div id="calibBasket2UnbilledSpend" class="mono" style="font-size:1.05rem; font-weight:700; color:#38bdf8;">$0</div>
+                            <div id="calibBasket2Sub" style="font-size:0.68rem; color:var(--text-muted); margin-top:0.15rem;">結帳日後新消費</div>
+                        </div>
+                        <div style="background:rgba(15,23,42,0.45); border:1px solid rgba(245,158,11,0.3); border-radius:8px; padding:0.55rem 0.7rem;">
+                            <div style="font-size:0.72rem; color:var(--text-muted); margin-bottom:0.2rem;">🔒 籃子3：未到期分期尾款</div>
+                            <div id="calibBasket3Installments" class="mono" style="font-size:1.05rem; font-weight:700; color:#f59e0b;">$0</div>
+                            <div id="calibBasket3Sub" style="font-size:0.68rem; color:var(--text-muted); margin-top:0.15rem;">未來期數總和</div>
+                        </div>
+                        <div style="background:rgba(15,23,42,0.45); border:1px solid rgba(168,85,247,0.35); border-radius:8px; padding:0.55rem 0.7rem;" title="等於「本期已出帳 + 下期未出帳 + 未到期分期」，可直接與銀行 App 的（信用額度 - 可用額度）核對！">
+                            <div style="font-size:0.72rem; color:#c084fc; font-weight:600; margin-bottom:0.2rem;">🏦 銀行總佔用額度驗算</div>
+                            <div id="calibBasketTotalCreditUsed" class="mono" style="font-size:1.05rem; font-weight:700; color:#c084fc;">$0</div>
+                            <div style="font-size:0.68rem; color:var(--text-muted); margin-top:0.15rem;">對齊銀行「已用額度」</div>
+                        </div>
+                    </div>
+
+                    <!-- 第三排：校準「📌 本期已出帳應繳金額」（自動保留結帳日後未出帳新刷） -->
+                    <div style="display:grid; grid-template-columns: 1fr 1fr auto; gap:0.65rem; align-items:flex-end;">
+                        <div class="wb-form-group" style="margin-bottom:0;">
+                            <label class="wb-label">目前帳面總餘額 (含已出帳＋未出帳)</label>
                             <input type="text" id="calibCurrentSysBal" class="wb-input sm mono" readonly style="opacity:0.75;">
                         </div>
                         <div class="wb-form-group" style="margin-bottom:0;">
-                            <label class="wb-label">本月實際應繳金額 (已繳清填 0)</label>
-                            <input type="number" id="calibTargetDueInput" class="wb-input sm mono" placeholder="輸入本期應繳正數 (例: 8000)" min="0">
+                            <label class="wb-label">校準「📌 本期已出帳應繳」(已繳清填 0，未出帳新刷將自動保留)</label>
+                            <input type="number" id="calibTargetDueInput" class="wb-input sm mono" placeholder="輸入本期已出帳應繳 (例: 7103)" min="0">
                         </div>
                         <div style="display:flex; gap:0.4rem;">
                             <button type="button" class="wb-btn sm" onclick="document.getElementById('calibTargetDueInput').value='0'; app.executeCalibrateCardStatement();"
                                 style="background:rgba(16,185,129,0.15); border:1px solid rgba(16,185,129,0.4); color:#10b981; font-weight:700; height:32px; white-space:nowrap;"
-                                title="將此卡本期應繳直接歸零，標記為本月帳單已全數繳清">
+                                title="將本期已出帳應繳歸零 (標記本期已繳清)，並自動保留結帳日後的新刷消費至下期">
                                 ✅ 標記本期已繳清 ($0)
                             </button>
                             <button type="button" class="wb-btn sm primary" onclick="app.executeCalibrateCardStatement()" style="height:32px; white-space:nowrap;">
-                                ⚡ 校準應繳金額
+                                ⚡ 校準本期應繳
                             </button>
                         </div>
                     </div>
