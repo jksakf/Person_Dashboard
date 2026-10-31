@@ -86,3 +86,4 @@
 - [ ] JS：重構 `renderInstallmentModalList` 為現代卡片池結構。
 - [ ] JS：優化 `daily-ledger-view.js` 的當日流水與分類下鑽交互，支援秒級切換與返回。
 - [ ] 驗證：強制 UTF-8 with BOM 檢查與 18 項核心測試通過。
+

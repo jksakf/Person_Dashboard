@@ -289,8 +289,8 @@ class DailyLedgerView {
                     <span>🔍 篩選分類：<strong style="color:var(--primary);">${filterCat}</strong></span>
                     <span class="wb-tag" style="background:rgba(56,189,248,0.12); color:#38bdf8;">當月共 ${dayRecords.length} 筆</span>
                 </div>
-                <button type="button" class="wb-btn xs outline" onclick="if(app.dailyLedgerView) app.dailyLedgerView.clearCategoryFilter()" style="font-size:0.75rem;">
-                    ✕ 返回當日
+                <button type="button" class="wb-btn xs outline" onclick="(app.dailyLedgerView || app.dailyView).clearCategoryFilter()" style="font-size:0.75rem;">
+                    ✕ 返回 ${this.selectedDate || '當日'} 流水
                 </button>
             </div>`;
         } else {
@@ -421,6 +421,8 @@ class DailyLedgerView {
     // ==========================================
     selectLedgerDate(dateStr) {
         this.selectedDate = dateStr;
+        // 點擊日曆任意日期時，自動解除分類下鑽過濾，秒級切回該日專屬流水清單
+        this.selectedCategoryFilter = null;
         this.renderDailyLedger();
     }
 
@@ -1968,10 +1970,12 @@ class DailyLedgerView {
     }
 
     renderInstallmentModalList() {
+        const deckEl = document.getElementById('installmentPlansCardDeck');
         const tbody = document.getElementById('installmentPlansTableBody');
+        const container = deckEl || tbody;
         const activeCountEl = document.getElementById('instActiveCount');
         const totalUnbilledEl = document.getElementById('instTotalUnbilledAmt');
-        if (!tbody) return;
+        if (!container) return;
 
         const curMonth = (this.currentMonth || this.getCurrentMonthStr()).replace('-', '/');
         const plans = this.data.installmentPlans || [];
@@ -1982,7 +1986,14 @@ class DailyLedgerView {
         if (plans.length === 0) {
             if (activeCountEl) activeCountEl.textContent = '0';
             if (totalUnbilledEl) totalUnbilledEl.textContent = '$0';
-            tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:1.75rem; color:var(--text-muted);">目前尚無分期合約，可由上方「步驟 2」中途補登或於日常記帳時勾選分期</td></tr>`;
+            const emptyHtml = `
+            <div class="wb-empty-state" style="padding:2rem 1rem; border:1px dashed rgba(255,255,255,0.1); border-radius:10px;">
+                <div style="font-size:2rem; margin-bottom:0.5rem;">💳</div>
+                <div style="font-weight:600; color:var(--text-color);">目前尚無進行中的分期合約</div>
+                <div style="font-size:0.75rem; color:var(--text-muted); margin-top:0.25rem;">可由上方「步驟 2」中途補登分期，或於記帳時勾選「信用卡分期」</div>
+            </div>`;
+            if (deckEl) deckEl.innerHTML = emptyHtml;
+            else if (tbody) tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:1.75rem; color:var(--text-muted);">目前尚無分期合約</td></tr>`;
             return;
         }
 
@@ -1994,43 +2005,99 @@ class DailyLedgerView {
                 totalCurrentTerm += st.currentTermAmount;
                 totalFutureTail += st.futureTailAmount;
             }
+            const progressPct = Math.min(100, Math.round((st.postedCount / st.totalTerms) * 100));
             const statusBadge = st.isCompleted
                 ? `<span class="wb-tag" style="background:rgba(255,255,255,0.08); color:var(--text-muted);">🎉 已滿期結案</span>`
                 : (st.isPostedThisMonth
                     ? `<span class="wb-tag success">✅ 已出帳本期</span>`
-                    : `<span class="wb-tag" style="background:rgba(239,68,68,0.12); color:#ef4444; border:1px solid rgba(239,68,68,0.25);">💳 本月應繳 (第${st.nextTermNum}期)</span>`);
+                    : `<span class="wb-tag" style="background:rgba(239,68,68,0.14); color:#ef4444; border:1px solid rgba(239,68,68,0.3); font-weight:700;">💳 本期應繳 (第${st.nextTermNum}期)</span>`);
 
-            html += `
-            <tr style="${st.isCompleted ? 'opacity:0.55;' : ''}">
-                <td><strong>${p.cardAccount}</strong></td>
-                <td>${p.title} <span style="font-size:0.72rem; color:var(--text-muted);">(${p.category || ''})</span></td>
-                <td class="text-right mono">$${Math.round(p.totalAmount || 0).toLocaleString()}</td>
-                <td class="text-right mono" style="color:var(--text-muted);">-$${Math.round(p.regularTermAmount || 0).toLocaleString()}/期</td>
-                <td style="text-align:center;" class="mono">
-                    <span class="wb-tag" style="background:rgba(56,189,248,0.12); color:#38bdf8; font-weight:700;">
-                        已繳 ${st.postedCount} / ${st.totalTerms} 期
-                    </span>
-                </td>
-                <td class="text-right mono" style="color:#ef4444; font-weight:700;">
-                    ${st.isCompleted ? '$0' : `-$${Math.round(st.currentTermAmount).toLocaleString()}`}
-                    <div style="font-size:0.7rem; color:var(--text-muted); font-weight:normal;">第 ${st.nextTermNum} 期</div>
-                </td>
-                <td class="text-right mono" style="color:#f59e0b; font-weight:700;">
-                    $${Math.round(st.futureTailAmount).toLocaleString()}
-                    <div style="font-size:0.7rem; color:var(--text-muted); font-weight:normal;">剩 ${st.futureTermsCount} 期未到期</div>
-                </td>
-                <td style="text-align:center;">${statusBadge}</td>
-                <td style="text-align:center; white-space:nowrap;">
-                    ${(!st.isCompleted && !st.isPostedThisMonth) ? `<button class="wb-btn sm primary" onclick="app.postInstallmentForCurrentMonth('${p.id}')" style="font-size:0.72rem; padding:0.18rem 0.45rem;" title="將此分期期款記錄至流水帳">⚡ 入帳本期</button>` : ''}
-                    <button class="wb-btn sm" onclick="app.renameInstallmentPlan('${p.id}')" style="font-size:0.72rem; padding:0.18rem 0.45rem;" title="修改分期名稱">✏️</button>
-                    <button class="wb-btn sm danger" onclick="app.deleteInstallmentPlan('${p.id}')" style="font-size:0.72rem; padding:0.18rem 0.45rem;" title="刪除分期">🗑️</button>
-                </td>
-            </tr>`;
+            if (deckEl) {
+                // 現代立體分期進度卡片 (Deck Card)
+                html += `
+                <div class="wb-inst-deck-card" style="${st.isCompleted ? 'opacity:0.55;' : ''}">
+                    <!-- 卡片頂部：品項名稱、卡片帳戶、狀態標籤與操作工具群 -->
+                    <div class="wb-inst-card-top">
+                        <div class="wb-inst-card-title-group">
+                            <span class="wb-inst-card-title">${p.title}</span>
+                            <span style="font-size:0.76rem; color:var(--text-muted);">${p.category || ''}</span>
+                            <span class="wb-inst-card-bank">${p.cardAccount}</span>
+                            ${statusBadge}
+                        </div>
+                        <div class="wb-inst-card-actions">
+                            ${(!st.isCompleted && !st.isPostedThisMonth) ? `<button type="button" class="wb-btn sm primary" onclick="app.postInstallmentForCurrentMonth('${p.id}')" style="font-size:0.74rem; padding:0.22rem 0.55rem;" title="將此分期期款記錄至流水帳">⚡ 入帳本期</button>` : ''}
+                            <button type="button" class="wb-btn sm" onclick="app.renameInstallmentPlan('${p.id}')" style="font-size:0.74rem; padding:0.22rem 0.45rem;" title="修改分期名稱">✏️</button>
+                            <button type="button" class="wb-btn sm danger" onclick="app.deleteInstallmentPlan('${p.id}')" style="font-size:0.74rem; padding:0.22rem 0.45rem;" title="刪除分期">🗑️</button>
+                        </div>
+                    </div>
+
+                    <!-- 分期進度條 -->
+                    <div class="wb-inst-progress-bar-wrap">
+                        <div class="wb-inst-progress-info">
+                            <span>已繳進度：<strong style="color:var(--primary); font-family:var(--font-mono);">${st.postedCount} / ${st.totalTerms} 期</strong> (${progressPct}%)</span>
+                            <span>${st.isCompleted ? '🎉 已全數繳清' : `尚有 ${st.remainingTerms} 期未扣`}</span>
+                        </div>
+                        <div class="wb-inst-bar-track">
+                            <div class="wb-inst-bar-fill" style="width: ${progressPct}%;"></div>
+                        </div>
+                    </div>
+
+                    <!-- 四欄對齊財務數據帶 (寬闊舒適，絕不擠壓) -->
+                    <div class="wb-inst-metric-grid">
+                        <div class="wb-inst-metric-cell">
+                            <span class="wb-inst-metric-label">分期總金額</span>
+                            <strong class="wb-inst-metric-val" style="color:var(--text-color);">$${Math.round(p.totalAmount || 0).toLocaleString()}</strong>
+                        </div>
+                        <div class="wb-inst-metric-cell">
+                            <span class="wb-inst-metric-label">每期分攤</span>
+                            <strong class="wb-inst-metric-val" style="color:var(--text-muted);">-$${Math.round(p.regularTermAmount || 0).toLocaleString()}/期</strong>
+                        </div>
+                        <div class="wb-inst-metric-cell">
+                            <span class="wb-inst-metric-label">本期應繳款</span>
+                            <strong class="wb-inst-metric-val" style="color:#ef4444;">${st.isCompleted ? '$0' : `-$${Math.round(st.currentTermAmount).toLocaleString()}`}</strong>
+                            <span style="font-size:0.7rem; color:var(--text-muted);">第 ${st.nextTermNum} 期 (計入應繳)</span>
+                        </div>
+                        <div class="wb-inst-metric-cell">
+                            <span class="wb-inst-metric-label">未來未到期尾款</span>
+                            <strong class="wb-inst-metric-val" style="color:#f59e0b;">$${Math.round(st.futureTailAmount).toLocaleString()}</strong>
+                            <span style="font-size:0.7rem; color:var(--text-muted);">第 ${Math.min(st.totalTerms, st.nextTermNum + 1)}~${st.totalTerms} 期 (剩 ${st.futureTermsCount} 期)</span>
+                        </div>
+                    </div>
+                </div>`;
+            } else if (tbody) {
+                // Table 兼容模式
+                html += `
+                <tr style="${st.isCompleted ? 'opacity:0.55;' : ''}">
+                    <td><strong>${p.cardAccount}</strong></td>
+                    <td>${p.title} <span style="font-size:0.72rem; color:var(--text-muted);">(${p.category || ''})</span></td>
+                    <td class="text-right mono">$${Math.round(p.totalAmount || 0).toLocaleString()}</td>
+                    <td class="text-right mono" style="color:var(--text-muted);">-$${Math.round(p.regularTermAmount || 0).toLocaleString()}/期</td>
+                    <td style="text-align:center;" class="mono">
+                        <span class="wb-tag" style="background:rgba(56,189,248,0.12); color:#38bdf8; font-weight:700;">
+                            已繳 ${st.postedCount} / ${st.totalTerms} 期
+                        </span>
+                    </td>
+                    <td class="text-right mono" style="color:#ef4444; font-weight:700;">
+                        ${st.isCompleted ? '$0' : `-$${Math.round(st.currentTermAmount).toLocaleString()}`}
+                        <div style="font-size:0.7rem; color:var(--text-muted); font-weight:normal;">第 ${st.nextTermNum} 期</div>
+                    </td>
+                    <td class="text-right mono" style="color:#f59e0b; font-weight:700;">
+                        $${Math.round(st.futureTailAmount).toLocaleString()}
+                        <div style="font-size:0.7rem; color:var(--text-muted); font-weight:normal;">剩 ${st.futureTermsCount} 期未到期</div>
+                    </td>
+                    <td style="text-align:center;">${statusBadge}</td>
+                    <td style="text-align:center; white-space:nowrap;">
+                        ${(!st.isCompleted && !st.isPostedThisMonth) ? `<button class="wb-btn sm primary" onclick="app.postInstallmentForCurrentMonth('${p.id}')" style="font-size:0.72rem; padding:0.18rem 0.45rem;" title="將此分期期款記錄至流水帳">⚡ 入帳本期</button>` : ''}
+                        <button class="wb-btn sm" onclick="app.renameInstallmentPlan('${p.id}')" style="font-size:0.72rem; padding:0.18rem 0.45rem;" title="修改分期名稱">✏️</button>
+                        <button class="wb-btn sm danger" onclick="app.deleteInstallmentPlan('${p.id}')" style="font-size:0.72rem; padding:0.18rem 0.45rem;" title="刪除分期">🗑️</button>
+                    </td>
+                </tr>`;
+            }
         });
 
         if (activeCountEl) activeCountEl.textContent = String(activeCount);
-        if (totalUnbilledEl) totalUnbilledEl.innerHTML = `<span style="color:#ef4444; font-weight:700;">-$${Math.round(totalCurrentTerm).toLocaleString()} (當期分期小計)</span> ｜ 未來總尾款: <strong style="color:#f59e0b;">$${Math.round(totalFutureTail).toLocaleString()}</strong>`;
-        tbody.innerHTML = html;
+        if (totalUnbilledEl) totalUnbilledEl.innerHTML = `<span style="color:#ef4444; font-weight:700;">-$${Math.round(totalCurrentTerm).toLocaleString()} (當期分期小計)</span> ｜ 未來總尾款：<strong style="color:#f59e0b;">$${Math.round(totalFutureTail).toLocaleString()}</strong>`;
+        container.innerHTML = html;
     }
 }
 

@@ -1572,33 +1572,17 @@
                     </div>
                 </div>
 
-                <!-- 區塊 3：目前進行中的分期合約清單與未到期尾款總覽 -->
+                <!-- 區塊 3：目前進行中的分期合約池與未到期尾款總覽 -->
                 <div>
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.65rem; flex-wrap:wrap; gap:0.4rem;">
                         <span style="font-size:0.88rem; font-weight:700; color:var(--text-color);">
-                            🔒 進行中分期合約池 (<span id="instActiveCount">0</span> 筆) ｜ 未到期分期總尾款：<strong id="instTotalUnbilledAmt" class="mono" style="color:#f59e0b;">$0</strong>
+                            🔒 進行中分期合約池 (<span id="instActiveCount">0</span> 筆) ｜ <span id="instTotalUnbilledAmt"></span>
                         </span>
-                        <span style="font-size:0.74rem; color:var(--text-muted);">💡 點擊「⚡ 入帳本期」可將該筆分期之當月期款計入本期卡費</span>
+                        <span style="font-size:0.74rem; color:var(--text-muted);">💡 點擊「⚡ 入帳本期」可將該筆分期期款記錄至流水帳</span>
                     </div>
-                    <div class="wb-dict-table-container" style="max-height:260px; overflow-x:auto;">
-                        <table class="wb-table sm" style="width:100%;">
-                            <thead>
-                                <tr>
-                                    <th>信用卡帳戶</th>
-                                    <th>分期品項</th>
-                                    <th class="text-right">總金額</th>
-                                    <th class="text-right">每期金額</th>
-                                    <th style="text-align:center;">期數進度</th>
-                                    <th class="text-right">本期應繳款</th>
-                                    <th class="text-right">未來未到期尾款</th>
-                                    <th style="text-align:center;">狀態</th>
-                                    <th style="text-align:center;">操作</th>
-                                </tr>
-                            </thead>
-                            <tbody id="installmentPlansTableBody">
-                                <!-- 由 JS 動態填入 -->
-                            </tbody>
-                        </table>
+                    <!-- 分期立體進度卡片池容器 (卡片化排版，徹底告別多欄擠壓折行) -->
+                    <div id="installmentPlansCardDeck" class="wb-inst-card-deck">
+                        <!-- 由 JS 動態填入立體進度卡片 -->
                     </div>
                 </div>
             </div>
