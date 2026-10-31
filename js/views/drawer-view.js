@@ -856,28 +856,6 @@ class DrawerView {
                         <input type="text" class="wb-input" id="drawer_bank_note" value="${item.note || ''}" placeholder="例如: 薪轉戶、緊急預備金...">
                     </div>
                 </div>
-            </div>
-
-            <!-- 入口 1：當選擇「💳 信用卡/應繳負債」時自動顯示之結帳日與扣款水位設定卡片 -->
-            <div class="wb-drawer-card" id="drawer_bank_credit_cycle_card" style="display:${isCardInit ? 'flex' : 'none'}; border-color:rgba(56,189,248,0.35); background:rgba(56,189,248,0.04);">
-                <div class="wb-drawer-card-header">
-                    <div class="wb-drawer-card-title" style="color:#38bdf8;">🗓️ 信用卡結帳日設定 (三籃自動分流)</div>
-                </div>
-                <div style="font-size:0.76rem; color:var(--text-muted); margin-bottom:0.25rem;">
-                    設定每月結帳日後，結帳日當天以前的刷卡計入「📌 本期已出帳應繳」，結帳日後的新刷消費自動歸入「🛒 下期未出帳」，確保與銀行 App 對帳零誤差！
-                </div>
-                <div class="wb-form-grid">
-                    <div class="wb-form-group">
-                        <label class="wb-label">🗓️ 每月結帳日 (1~31 號)</label>
-                        <input type="number" class="wb-input mono" id="drawer_bank_closing_day" min="1" max="31" value="${defaultClosing}" placeholder="例: 24">
-                    </div>
-                    <div class="wb-form-group">
-                        <label class="wb-label">🔗 對應扣款活存帳戶 (水位不足預警)</label>
-                        <select class="wb-select" id="drawer_bank_autopay_account">
-                            ${autoPayOptionsHtml}
-                        </select>
-                    </div>
-                </div>
             </div>`;
 
             if (footer) {
@@ -1160,10 +1138,6 @@ class DrawerView {
                 twdInput.value = Math.abs(val);
             }
         }
-        const cycleCard = document.getElementById('drawer_bank_credit_cycle_card');
-        if (cycleCard) {
-            cycleCard.style.display = isDebt ? 'flex' : 'none';
-        }
     }
 
     onBankNameInput(nameVal) {
@@ -1318,16 +1292,6 @@ class DrawerView {
             this.editingItem.twdAmount = finalTwd;
             this.editingItem.includeInTotal = includeInTotal;
             this.editingItem.note = note;
-
-            if (isDebtType) {
-                const closingDay = Math.max(1, Math.min(31, parseInt(document.getElementById('drawer_bank_closing_day')?.value, 10) || 24));
-                const autoPayAccount = (document.getElementById('drawer_bank_autopay_account')?.value || '').trim();
-                this.editingItem.closingDay = closingDay;
-                this.editingItem.autoPayAccount = autoPayAccount;
-                if (!this.data.meta) this.data.meta = {};
-                if (!this.data.meta.creditCardConfigs) this.data.meta.creditCardConfigs = {};
-                this.data.meta.creditCardConfigs[bankName] = { closingDay, autoPayAccount };
-            }
 
             const idx = this.data.bankAssets.findIndex(b => b.id === this.editingItem.id);
             if (idx >= 0) {

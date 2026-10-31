@@ -245,24 +245,6 @@ class WorkbenchApp {
             this.scheduleAutoSave();
         }
 
-        if (this.data.meta) {
-            if (!this.data.meta.creditCardConfigs) {
-                this.data.meta.creditCardConfigs = {};
-            }
-            if (!this.data.meta.creditCardConfigs['台新信用卡(負債)']) {
-                this.data.meta.creditCardConfigs['台新信用卡(負債)'] = {
-                    closingDay: 24,
-                    autoPayAccount: '台新Richart'
-                };
-            }
-            if (!this.data.meta.creditCardConfigs['富邦信用卡(負債)']) {
-                this.data.meta.creditCardConfigs['富邦信用卡(負債)'] = {
-                    closingDay: 20,
-                    autoPayAccount: '富邦'
-                };
-            }
-        }
-
         // 清洗 meta.accountList 雜質防呆 (避免舊快取殘留 [object Object])
         if (this.data.meta && Array.isArray(this.data.meta.accountList)) {
             this.data.meta.accountList = this.data.meta.accountList

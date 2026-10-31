@@ -1662,74 +1662,26 @@ class DailyLedgerView {
     getCardCycleBreakdown(cardName, targetMonth) {
         const clean = (cardName || '').trim();
         const curMonth = (targetMonth || this.currentMonth || this.getCurrentMonthStr()).replace('-', '/');
-        const cfg = this.getCreditCardConfig(clean);
         const { allMonthAssets } = this._getCreditCardAccountsForMonth();
         const found = allMonthAssets.find(b => b.bankName === clean) || (this.data.bankAssets || []).find(b => b.bankName === clean);
         const rawTwd = found ? Math.round(parseFloat(found.twdAmount) || parseFloat(found.originalAmount) || 0) : 0;
         const totalLedgerDebt = rawTwd < 0 ? Math.abs(rawTwd) : 0;
 
-        // 篩選當月「結帳日後 (day > closingDay)」才刷的一般消費 (排除分期派發流水)
-        const postClosingRecords = (this.data.dailyRecords || []).filter(r => {
-            if (!r || r.type !== 'expense' || r.installmentPlanId) return false;
-            if ((r.account || '').trim() !== clean) return false;
-            const normDate = (r.date || '').replace(/-/g, '/');
-            if (!normDate.startsWith(curMonth)) return false;
-            const dayPart = parseInt(normDate.split('/')[2], 10);
-            return !isNaN(dayPart) && dayPart > cfg.closingDay;
-        });
-
-        const rawPostClosingSpend = Math.round(postClosingRecords.reduce((sum, r) => sum + (parseFloat(r.amount) || 0), 0));
-        const unbilledNewSpend = Math.min(totalLedgerDebt, rawPostClosingSpend);
-        const statementDue = Math.max(0, totalLedgerDebt - unbilledNewSpend);
-
         const instSummary = this.getCardInstallmentSummary(clean, curMonth);
         const unbilledInstallments = Math.round(instSummary.totalUnbilled || 0);
         const activeInstallmentCount = instSummary.activeCount || 0;
-        const totalCreditUsed = statementDue + unbilledNewSpend + unbilledInstallments;
 
         return {
             cardName: clean,
             month: curMonth,
-            closingDay: cfg.closingDay,
-            autoPayAccount: cfg.autoPayAccount,
             rawTwd,
             totalLedgerDebt,
-            statementDue,
-            unbilledNewSpend,
-            postClosingCount: postClosingRecords.length,
+            statementDue: totalLedgerDebt,
+            unbilledNewSpend: 0,
             unbilledInstallments,
             activeInstallmentCount,
-            totalCreditUsed
+            totalCreditUsed: totalLedgerDebt + unbilledInstallments
         };
-    }
-
-    saveCalibCardCycleConfig() {
-        const calibSelect = document.getElementById('calibCardSelect');
-        if (!calibSelect || !calibSelect.value) return;
-        const cardName = calibSelect.value.trim();
-
-        const closingDay = Math.max(1, Math.min(31, parseInt(document.getElementById('calibClosingDayInput')?.value, 10) || 24));
-        const autoPayAccount = (document.getElementById('calibAutoPayBankSelect')?.value || '').trim();
-
-        if (!this.data.meta) this.data.meta = {};
-        if (!this.data.meta.creditCardConfigs) this.data.meta.creditCardConfigs = {};
-        this.data.meta.creditCardConfigs[cardName] = { closingDay, autoPayAccount };
-
-        (this.data.bankAssets || []).forEach(b => {
-            if (b.bankName === cardName) {
-                b.closingDay = closingDay;
-                b.autoPayAccount = autoPayAccount;
-            }
-        });
-
-        const app = this.app || (typeof window !== 'undefined' ? window.app : this);
-        if (typeof app.saveData === 'function') app.saveData();
-
-        this.onCalibCardSelectChange();
-        if (typeof app.renderBankTable === 'function') app.renderBankTable();
-        if (typeof app.showToast === 'function') {
-            app.showToast(`🗓️ 已更新 [${cardName}] 每月 ${closingDay} 號結帳設定！`, 'info');
-        }
     }
 
     _getCreditCardAccountsForMonth() {
@@ -1790,53 +1742,13 @@ class DailyLedgerView {
         if (!calibSelect || !sysBalInput) return;
 
         const cardName = calibSelect.value;
-        const { curMonth, allMonthAssets } = this._getCreditCardAccountsForMonth();
-        const bd = this.getCardCycleBreakdown(cardName, curMonth);
+        const { allMonthAssets } = this._getCreditCardAccountsForMonth();
+        const found = allMonthAssets.find(b => b.bankName === cardName);
+        const bal = found ? Math.round(parseFloat(found.twdAmount) || parseFloat(found.originalAmount) || 0) : 0;
 
-        // 同步填充結帳日與對應扣款活存戶
-        const closingInput = document.getElementById('calibClosingDayInput');
-        const autoPaySelect = document.getElementById('calibAutoPayBankSelect');
-        if (closingInput) closingInput.value = bd.closingDay;
-        if (autoPaySelect) {
-            const depositAccounts = allMonthAssets.filter(b => b.accountType !== '負債' && !(b.bankName || '').includes('信用卡'));
-            let apHtml = `<option value="">-- 自動偵測同名活存戶 --</option>`;
-            depositAccounts.forEach(b => {
-                const sel = (b.bankName === bd.autoPayAccount) ? 'selected' : '';
-                apHtml += `<option value="${b.bankName}" ${sel}>${b.bankName}</option>`;
-            });
-            autoPaySelect.innerHTML = apHtml;
-        }
-
-        if (bd.totalLedgerDebt === 0 && bd.rawTwd >= 0) {
-            sysBalInput.value = bd.rawTwd === 0 ? '$0 (✅ 本期已繳清)' : `+$${bd.rawTwd.toLocaleString()} (溢繳)`;
-        } else if (bd.unbilledNewSpend > 0) {
-            sysBalInput.value = `-$${bd.totalLedgerDebt.toLocaleString()} (含結帳後新刷 $${bd.unbilledNewSpend.toLocaleString()})`;
-        } else {
-            sysBalInput.value = `-$${bd.totalLedgerDebt.toLocaleString()} (應繳負債)`;
-        }
-
+        sysBalInput.value = bal < 0 ? `-$${Math.abs(bal).toLocaleString()} (目前負債)` : (bal === 0 ? '$0 (✅ 本期已繳清)' : `+$${bal.toLocaleString()} (溢繳)`);
         if (targetDueInput) {
-            targetDueInput.value = bd.statementDue;
-        }
-
-        // 更新三籃自動分流 ＋ 總佔用額度驗算卡
-        const b1El = document.getElementById('calibBasket1Due');
-        const b2El = document.getElementById('calibBasket2UnbilledSpend');
-        const b3El = document.getElementById('calibBasket3Installments');
-        const bTotalEl = document.getElementById('calibBasketTotalCreditUsed');
-
-        if (b1El) {
-            b1El.textContent = bd.statementDue === 0 ? '$0 (✅已繳清)' : `-$${bd.statementDue.toLocaleString()}`;
-            b1El.style.color = bd.statementDue === 0 ? '#10b981' : 'var(--danger)';
-        }
-        if (b2El) {
-            b2El.textContent = bd.unbilledNewSpend > 0 ? `-$${bd.unbilledNewSpend.toLocaleString()} (${bd.postClosingCount}筆)` : '$0';
-        }
-        if (b3El) {
-            b3El.textContent = `$${bd.unbilledInstallments.toLocaleString()} (${bd.activeInstallmentCount}筆)`;
-        }
-        if (bTotalEl) {
-            bTotalEl.textContent = `$${bd.totalCreditUsed.toLocaleString()}`;
+            targetDueInput.value = Math.abs(bal);
         }
     }
 
@@ -1848,7 +1760,7 @@ class DailyLedgerView {
         const cardName = calibSelect.value;
         const rawDue = targetDueInput.value.trim();
         if (rawDue === '' || isNaN(parseFloat(rawDue)) || parseFloat(rawDue) < 0) {
-            alert('請輸入 0 或大於 0 的本期實際應繳金額！');
+            alert('請輸入 0 或大於 0 的實際應繳金額！');
             return;
         }
 
@@ -1860,10 +1772,7 @@ class DailyLedgerView {
             return;
         }
 
-        const bd = this.getCardCycleBreakdown(cardName, curMonth);
-        // 校準「籃子 1 (本期已出帳應繳)」時，自動保留「籃子 2 (結帳日後未出帳新刷)」在卡上滾入下期！
-        const newTotalDebt = dueAmt + bd.unbilledNewSpend;
-        const newTwd = newTotalDebt === 0 ? 0 : -Math.abs(newTotalDebt);
+        const newTwd = dueAmt === 0 ? 0 : -Math.abs(dueAmt);
         targetAsset.accountType = '負債';
         targetAsset.twdAmount = newTwd;
         targetAsset.originalAmount = newTwd;
@@ -1873,8 +1782,7 @@ class DailyLedgerView {
         this.data.meta.cardStatementStatus[`${curMonth}_${cardName}`] = {
             calibratedAt: new Date().toISOString(),
             settled: dueAmt === 0,
-            statementDue: dueAmt,
-            preservedUnbilledSpend: bd.unbilledNewSpend
+            statementDue: dueAmt
         };
 
         const app = this.app || (typeof window !== 'undefined' ? window.app : this);
@@ -1887,11 +1795,9 @@ class DailyLedgerView {
 
         if (typeof app.showToast === 'function') {
             if (dueAmt === 0) {
-                const extraMsg = bd.unbilledNewSpend > 0 ? `（結帳後新刷 -$${bd.unbilledNewSpend.toLocaleString()} 已自動保留至下期）` : '';
-                app.showToast(`✅ 已將 [${cardName}] 本期應繳歸零，標記為「本期帳單已繳清」${extraMsg}！`, 'success');
+                app.showToast(`✅ 已將 [${cardName}] 標記為「本期帳單已繳清 ($0)」！`, 'success');
             } else {
-                const extraMsg = bd.unbilledNewSpend > 0 ? ` + 結帳後未出帳 -$${bd.unbilledNewSpend.toLocaleString()}` : '';
-                app.showToast(`🎯 已將 [${cardName}] 本期已出帳應繳校準為 -$${dueAmt.toLocaleString()}${extraMsg}！`, 'success');
+                app.showToast(`🎯 已將 [${cardName}] 卡面餘額校準為 -$${dueAmt.toLocaleString()}！`, 'success');
             }
         }
     }
