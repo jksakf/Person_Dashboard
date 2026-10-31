@@ -21,6 +21,7 @@ logs/
 *.tmp
 *.backup.json
 snapshots/
+預設帳本*.csv
 
 # 敏感設定檔與個人真實資產資料庫 (保留框架 template，保護個人隱私)
 assets_data.json
