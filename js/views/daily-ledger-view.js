@@ -558,6 +558,15 @@ class DailyLedgerView {
             }
         }
 
+        // 2b. 若為信用卡分期入帳項目，清除該分期計畫在當月的已入帳標記以允許重新入帳
+        if (deleted.installmentPlanId) {
+            const recMonth = (deleted.date || '').slice(0, 7).replace('-', '/');
+            const matchedPlan = (this.data.installmentPlans || []).find(p => p.id === deleted.installmentPlanId);
+            if (matchedPlan && Array.isArray(matchedPlan.postedMonths)) {
+                matchedPlan.postedMonths = matchedPlan.postedMonths.filter(m => m !== recMonth);
+            }
+        }
+
         // 3. 移除紀錄
         this.data.dailyRecords.splice(idx, 1);
 
@@ -1574,6 +1583,398 @@ class DailyLedgerView {
             const modeLabel = modeRecord ? '已自動補登差額流水並平帳' : '已純校正帳戶餘額 (不計收支)';
             app.showToast(`⚖️ [${targetAccountName}] 盤點完成！實盤 $${actualBal.toLocaleString()} (${modeLabel})`, 'success');
         }
+    }
+
+    // ==========================================
+    // 💳 信用卡「分期雙軌隔離 ＆ 本期帳單校準中心」模組 (Milestone 3.1)
+    // ==========================================
+    getInstallmentStatsForPlan(plan, targetMonth) {
+        if (!plan) return { postedCount: 0, remainingTerms: 0, unbilledAmount: 0, nextTermNum: 1, nextTermAmount: 0, isCompleted: true, isPostedThisMonth: false };
+        const totalTerms = Math.max(1, parseInt(plan.totalTerms, 10) || 12);
+        const paidBefore = Math.max(0, parseInt(plan.paidTermsBeforeStart ?? plan.priorPaidTerms, 10) || 0);
+        const postedMonths = Array.isArray(plan.postedMonths) ? plan.postedMonths : [];
+        const postedCount = Math.min(totalTerms, paidBefore + postedMonths.length);
+        const remainingTerms = Math.max(0, totalTerms - postedCount);
+        const isCompleted = remainingTerms <= 0;
+
+        const regAmt = Math.round(parseFloat(plan.regularTermAmount ?? plan.monthlyAmount) || Math.floor((parseFloat(plan.totalAmount) || 0) / totalTerms));
+        const firstAmt = Math.round(parseFloat(plan.firstTermAmount) || regAmt);
+
+        // 計算未到期分期尾款
+        let unbilledAmount = 0;
+        for (let t = postedCount + 1; t <= totalTerms; t++) {
+            unbilledAmount += (t === 1 ? firstAmt : regAmt);
+        }
+
+        const nextTermNum = Math.min(totalTerms, postedCount + 1);
+        const nextTermAmount = nextTermNum === 1 ? firstAmt : regAmt;
+        const curM = (targetMonth || this.currentMonth || this.getCurrentMonthStr()).replace('-', '/');
+        const isPostedThisMonth = postedMonths.includes(curM);
+
+        return {
+            totalTerms,
+            postedCount,
+            remainingTerms,
+            unbilledAmount,
+            nextTermNum,
+            nextTermAmount,
+            isCompleted,
+            isPostedThisMonth
+        };
+    }
+
+    getCardInstallmentSummary(cardName, targetMonth) {
+        const plans = (this.data.installmentPlans || []).filter(p => p.enabled !== false);
+        const clean = (cardName || '').trim().toLowerCase();
+        let unbilledTotal = 0;
+        let activeCount = 0;
+        const matchedPlans = [];
+
+        plans.forEach(p => {
+            const pCard = (p.cardAccount || '').trim().toLowerCase();
+            if (pCard === clean || pCard.includes(clean) || clean.includes(pCard)) {
+                const st = this.getInstallmentStatsForPlan(p, targetMonth);
+                if (!st.isCompleted) {
+                    unbilledTotal += st.unbilledAmount;
+                    activeCount++;
+                    matchedPlans.push({ plan: p, stats: st });
+                }
+            }
+        });
+
+        return { unbilledTotal, totalUnbilled: unbilledTotal, activeCount, matchedPlans };
+    }
+
+    _getCreditCardAccountsForMonth() {
+        const app = this.app || (typeof window !== 'undefined' ? window.app : this);
+        const curMonth = (this.currentMonth || this.getCurrentMonthStr()).replace('-', '/');
+        if (typeof app.ensureBankAssetsForMonth === 'function') {
+            app.ensureBankAssetsForMonth(curMonth);
+        }
+
+        let monthAssets = (this.data.bankAssets || []).filter(b => (b.date || '').startsWith(curMonth));
+        if (monthAssets.length === 0 && typeof app.getLatestBankAssets === 'function') {
+            monthAssets = app.getLatestBankAssets() || [];
+        }
+
+        const creditCards = monthAssets.filter(b => {
+            const name = (b.bankName || '').toLowerCase();
+            const type = b.accountType || '';
+            const amt = parseFloat(b.twdAmount) || parseFloat(b.originalAmount) || 0;
+            return type === '負債' || name.includes('信用卡') || name.includes('負債') || name.includes('卡') || amt < 0;
+        });
+
+        return { curMonth, creditCards, allMonthAssets: monthAssets };
+    }
+
+    openInstallmentModal(preselectCard = '') {
+        const modal = document.getElementById('modalCreditInstallment');
+        if (!modal) return;
+
+        const { creditCards, allMonthAssets } = this._getCreditCardAccountsForMonth();
+        const calibSelect = document.getElementById('calibCardSelect');
+        const instCardSelect = document.getElementById('instCardSelect');
+
+        const listToUse = creditCards.length > 0 ? creditCards : allMonthAssets;
+        const optionsHtml = listToUse.map(b => {
+            const bal = Math.round(parseFloat(b.twdAmount) || parseFloat(b.originalAmount) || 0);
+            const selected = (preselectCard && b.bankName === preselectCard) ? 'selected' : '';
+            return `<option value="${b.bankName}" ${selected}>${b.bankName} (目前帳面: ${bal < 0 ? '-$' + Math.abs(bal).toLocaleString() : '$' + bal.toLocaleString()})</option>`;
+        }).join('');
+
+        if (calibSelect) calibSelect.innerHTML = optionsHtml;
+        if (instCardSelect) instCardSelect.innerHTML = optionsHtml;
+
+        this.onCalibCardSelectChange();
+        this.updateInstallmentModalPreview();
+        this.renderInstallmentModalList();
+        modal.classList.add('active');
+    }
+
+    closeInstallmentModal() {
+        const modal = document.getElementById('modalCreditInstallment');
+        if (modal) modal.classList.remove('active');
+    }
+
+    onCalibCardSelectChange() {
+        const calibSelect = document.getElementById('calibCardSelect');
+        const sysBalInput = document.getElementById('calibCurrentSysBal');
+        const targetDueInput = document.getElementById('calibTargetDueInput');
+        if (!calibSelect || !sysBalInput) return;
+
+        const cardName = calibSelect.value;
+        const { allMonthAssets } = this._getCreditCardAccountsForMonth();
+        const found = allMonthAssets.find(b => b.bankName === cardName);
+        const bal = found ? Math.round(parseFloat(found.twdAmount) || parseFloat(found.originalAmount) || 0) : 0;
+
+        sysBalInput.value = bal < 0 ? `-$${Math.abs(bal).toLocaleString()} (應繳負債)` : (bal === 0 ? '$0 (✅ 本期已繳清)' : `+$${bal.toLocaleString()} (溢繳)`);
+        if (targetDueInput) {
+            targetDueInput.value = Math.abs(bal);
+        }
+    }
+
+    executeCalibrateCardStatement() {
+        const calibSelect = document.getElementById('calibCardSelect');
+        const targetDueInput = document.getElementById('calibTargetDueInput');
+        if (!calibSelect || !targetDueInput) return;
+
+        const cardName = calibSelect.value;
+        const rawDue = targetDueInput.value.trim();
+        if (rawDue === '' || isNaN(parseFloat(rawDue)) || parseFloat(rawDue) < 0) {
+            alert('請輸入 0 或大於 0 的本期實際應繳金額！');
+            return;
+        }
+
+        const dueAmt = Math.round(parseFloat(rawDue));
+        const { curMonth, allMonthAssets } = this._getCreditCardAccountsForMonth();
+        const targetAsset = allMonthAssets.find(b => b.bankName === cardName);
+        if (!targetAsset) {
+            alert('找不到該信用卡帳戶！');
+            return;
+        }
+
+        const newTwd = dueAmt === 0 ? 0 : -Math.abs(dueAmt);
+        targetAsset.accountType = '負債';
+        targetAsset.twdAmount = newTwd;
+        targetAsset.originalAmount = newTwd;
+
+        if (!this.data.meta) this.data.meta = {};
+        if (!this.data.meta.cardStatementStatus) this.data.meta.cardStatementStatus = {};
+        this.data.meta.cardStatementStatus[`${curMonth}_${cardName}`] = {
+            calibratedAt: new Date().toISOString(),
+            settled: dueAmt === 0,
+            statementDue: dueAmt
+        };
+
+        const app = this.app || (typeof window !== 'undefined' ? window.app : this);
+        if (typeof app.saveData === 'function') app.saveData();
+
+        this.onCalibCardSelectChange();
+        this.openInstallmentModal(cardName);
+        if (typeof app.renderBankTable === 'function') app.renderBankTable();
+        if (typeof app.renderMetrics === 'function') app.renderMetrics();
+
+        if (typeof app.showToast === 'function') {
+            if (dueAmt === 0) {
+                app.showToast(`✅ 已將 [${cardName}] 本期應繳歸零，標記為「本期帳單已全數繳清」！`, 'success');
+            } else {
+                app.showToast(`🎯 已將 [${cardName}] 本期應繳校準為 -$${dueAmt.toLocaleString()} (未到期分期已隔離)！`, 'success');
+            }
+        }
+    }
+
+    updateInstallmentModalPreview() {
+        const totalAmt = Math.round(parseFloat(document.getElementById('instTotalAmtInput')?.value) || 0);
+        const totalTerms = Math.max(1, parseInt(document.getElementById('instTotalTermsSelect')?.value, 10) || 12);
+        const paidTerms = Math.max(0, parseInt(document.getElementById('instPaidTermsInput')?.value, 10) || 0);
+        const firstInput = document.getElementById('instFirstTermAmtInput');
+        const regInput = document.getElementById('instRegularTermAmtInput');
+        const previewEl = document.getElementById('instFormulaPreviewText');
+
+        if (totalAmt <= 0) {
+            if (previewEl) previewEl.textContent = '';
+            return;
+        }
+
+        const regAmt = Math.floor(totalAmt / totalTerms);
+        const firstAmt = regAmt + (totalAmt - regAmt * totalTerms);
+
+        if (firstInput) firstInput.value = firstAmt;
+        if (regInput) regInput.value = regAmt;
+        if (previewEl) {
+            const rem = Math.max(0, totalTerms - paidTerms);
+            previewEl.textContent = `首期 $${firstAmt.toLocaleString()} / 每期 $${regAmt.toLocaleString()} (剩餘 ${rem} 期)`;
+        }
+    }
+
+    addInstallmentPlanFromModal() {
+        const cardAccount = document.getElementById('instCardSelect')?.value || '';
+        const title = (document.getElementById('instTitleInput')?.value || '').trim();
+        const category = document.getElementById('instCategorySelect')?.value || '🛍️ 購物';
+        const totalAmount = Math.round(parseFloat(document.getElementById('instTotalAmtInput')?.value) || 0);
+        const totalTerms = Math.max(2, parseInt(document.getElementById('instTotalTermsSelect')?.value, 10) || 12);
+        const paidTerms = Math.max(0, parseInt(document.getElementById('instPaidTermsInput')?.value, 10) || 0);
+        const postCurrent = !!document.getElementById('instPostCurrentMonthCheckbox')?.checked;
+
+        if (!cardAccount) {
+            alert('請選擇刷卡銀行帳戶');
+            return;
+        }
+        if (!title) {
+            alert('請輸入分期品項名稱（例如：iPhone 16、保費分期）');
+            return;
+        }
+        if (totalAmount <= 0) {
+            alert('請輸入大於 0 的分期總金額');
+            return;
+        }
+        if (paidTerms >= totalTerms) {
+            alert('已繳過期數不可大於或等於總期數');
+            return;
+        }
+
+        const regDefault = Math.floor(totalAmount / totalTerms);
+        const firstDefault = regDefault + (totalAmount - regDefault * totalTerms);
+        const firstAmt = Math.round(parseFloat(document.getElementById('instFirstTermAmtInput')?.value) || firstDefault);
+        const regAmt = Math.round(parseFloat(document.getElementById('instRegularTermAmtInput')?.value) || regDefault);
+        const curMonth = (this.currentMonth || this.getCurrentMonthStr()).replace('-', '/');
+
+        const planId = `inst_${Date.now()}_${Math.floor(Math.random() * 900) + 100}`;
+        const newPlan = {
+            id: planId,
+            cardAccount,
+            title,
+            category,
+            totalAmount,
+            totalTerms,
+            paidTermsBeforeStart: paidTerms,
+            firstTermAmount: firstAmt,
+            regularTermAmount: regAmt,
+            startMonth: curMonth,
+            postedMonths: [],
+            enabled: true
+        };
+
+        if (!this.data.installmentPlans) this.data.installmentPlans = [];
+        this.data.installmentPlans.unshift(newPlan);
+
+        if (postCurrent) {
+            this.postInstallmentForCurrentMonth(planId, false);
+        }
+
+        // 清空表單
+        const titleInput = document.getElementById('instTitleInput');
+        const amtInput = document.getElementById('instTotalAmtInput');
+        if (titleInput) titleInput.value = '';
+        if (amtInput) amtInput.value = '';
+
+        const app = this.app || (typeof window !== 'undefined' ? window.app : this);
+        if (typeof app.saveData === 'function') app.saveData();
+
+        this.renderInstallmentModalList();
+        this.onCalibCardSelectChange();
+        this.renderDailyLedger();
+        if (typeof app.renderBankTable === 'function') app.renderBankTable();
+        if (typeof app.renderMetrics === 'function') app.renderMetrics();
+        if (typeof app.showToast === 'function') {
+            app.showToast(`📅 已新增分期合約「${title}」(${totalTerms}期)！`, 'success');
+        }
+    }
+
+    postInstallmentForCurrentMonth(planId, autoSave = true) {
+        const plan = (this.data.installmentPlans || []).find(p => p.id === planId);
+        if (!plan) return;
+
+        const curMonth = (this.currentMonth || this.getCurrentMonthStr()).replace('-', '/');
+        if (!Array.isArray(plan.postedMonths)) plan.postedMonths = [];
+        if (plan.postedMonths.includes(curMonth)) return;
+
+        const st = this.getInstallmentStatsForPlan(plan, curMonth);
+        if (st.isCompleted) return;
+
+        const termNum = st.nextTermNum;
+        const termAmt = st.nextTermAmount;
+        const recDate = this.selectedDate && this.selectedDate.startsWith(curMonth)
+            ? this.selectedDate
+            : `${curMonth}/01`;
+
+        const newRec = {
+            id: `rec_inst_${Date.now()}_${Math.floor(Math.random() * 900) + 100}`,
+            date: recDate,
+            type: 'expense',
+            category: plan.category || '🛍️ 購物',
+            amount: termAmt,
+            reimbursableAmount: 0,
+            reimbursableTarget: '',
+            account: plan.cardAccount,
+            toAccount: '',
+            installmentPlanId: plan.id,
+            note: `[分期 ${termNum}/${plan.totalTerms}] ${plan.title}`
+        };
+
+        this.data.dailyRecords = this.data.dailyRecords || [];
+        this.data.dailyRecords.unshift(newRec);
+        this.applyRecordToBank(newRec, false);
+        plan.postedMonths.push(curMonth);
+
+        if (autoSave) {
+            const app = this.app || (typeof window !== 'undefined' ? window.app : this);
+            if (typeof app.saveData === 'function') app.saveData();
+            this.renderInstallmentModalList();
+            this.onCalibCardSelectChange();
+            this.renderDailyLedger();
+            if (typeof app.renderBankTable === 'function') app.renderBankTable();
+            if (typeof app.renderMetrics === 'function') app.renderMetrics();
+            if (typeof app.showToast === 'function') {
+                app.showToast(`⚡ 已入帳 [${plan.title}] 第 ${termNum}/${plan.totalTerms} 期 ($${termAmt.toLocaleString()}) 至本期卡費！`, 'success');
+            }
+        }
+    }
+
+    deleteInstallmentPlan(planId) {
+        if (!confirm('確定要刪除此筆分期合約嗎？（已入帳的歷史流水將保留，未來期數不再派發）')) return;
+        this.data.installmentPlans = (this.data.installmentPlans || []).filter(p => p.id !== planId);
+        const app = this.app || (typeof window !== 'undefined' ? window.app : this);
+        if (typeof app.saveData === 'function') app.saveData();
+        this.renderInstallmentModalList();
+        if (typeof app.renderBankTable === 'function') app.renderBankTable();
+        if (typeof app.showToast === 'function') app.showToast('🗑️ 已移除分期合約', 'info');
+    }
+
+    renderInstallmentModalList() {
+        const tbody = document.getElementById('installmentPlansTableBody');
+        const activeCountEl = document.getElementById('instActiveCount');
+        const totalUnbilledEl = document.getElementById('instTotalUnbilledAmt');
+        if (!tbody) return;
+
+        const curMonth = (this.currentMonth || this.getCurrentMonthStr()).replace('-', '/');
+        const plans = this.data.installmentPlans || [];
+        let activeCount = 0;
+        let totalUnbilled = 0;
+
+        if (plans.length === 0) {
+            if (activeCountEl) activeCountEl.textContent = '0';
+            if (totalUnbilledEl) totalUnbilledEl.textContent = '$0';
+            tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:1.75rem; color:var(--text-muted);">目前尚無分期合約，可由上方「步驟 2」中途補登或於日常記帳時勾選分期</td></tr>`;
+            return;
+        }
+
+        let html = '';
+        plans.forEach(p => {
+            const st = this.getInstallmentStatsForPlan(p, curMonth);
+            if (!st.isCompleted) {
+                activeCount++;
+                totalUnbilled += st.unbilledAmount;
+            }
+            const statusBadge = st.isCompleted
+                ? `<span class="wb-tag" style="background:rgba(255,255,255,0.08); color:var(--text-muted);">🎉 已滿期結案</span>`
+                : (st.isPostedThisMonth
+                    ? `<span class="wb-tag success">✅ 本月已入帳</span>`
+                    : `<span class="wb-tag warning">⏳ 本月待入帳 ($${st.nextTermAmount.toLocaleString()})</span>`);
+
+            html += `
+            <tr style="${st.isCompleted ? 'opacity:0.55;' : ''}">
+                <td><strong>${p.cardAccount}</strong></td>
+                <td>${p.title} <span style="font-size:0.72rem; color:var(--text-muted);">(${p.category || ''})</span></td>
+                <td class="text-right mono">$${Math.round(p.totalAmount || 0).toLocaleString()}</td>
+                <td class="text-right mono" style="color:var(--danger); font-weight:600;">-$${Math.round(p.regularTermAmount || 0).toLocaleString()}/期</td>
+                <td style="text-align:center;" class="mono">
+                    <span class="wb-tag" style="background:rgba(245,158,11,0.14); color:#f59e0b; font-weight:700;">
+                        已入帳 ${st.postedCount} / ${st.totalTerms} 期
+                    </span>
+                </td>
+                <td class="text-right mono" style="color:#f59e0b; font-weight:700;">$${Math.round(st.unbilledAmount).toLocaleString()}</td>
+                <td style="text-align:center;">${statusBadge}</td>
+                <td style="text-align:center; white-space:nowrap;">
+                    ${(!st.isCompleted && !st.isPostedThisMonth) ? `<button class="wb-btn sm primary" onclick="app.postInstallmentForCurrentMonth('${p.id}')" style="font-size:0.72rem; padding:0.18rem 0.45rem;">⚡ 入帳本期</button>` : ''}
+                    <button class="wb-btn sm danger" onclick="app.deleteInstallmentPlan('${p.id}')" style="font-size:0.72rem; padding:0.18rem 0.45rem;" title="刪除分期">🗑️</button>
+                </td>
+            </tr>`;
+        });
+
+        if (activeCountEl) activeCountEl.textContent = String(activeCount);
+        if (totalUnbilledEl) totalUnbilledEl.textContent = `$${Math.round(totalUnbilled).toLocaleString()}`;
+        tbody.innerHTML = html;
     }
 }
 

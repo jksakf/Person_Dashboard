@@ -375,6 +375,9 @@
              View 2: 🏦 銀行資產頁面 (Bank Assets)
              ============================================== -->
         <section class="wb-view" id="view-bank">
+            <!-- 3.2 信用卡扣款防跳票安全水位預警橫幅 (動態顯示) -->
+            <div id="creditCardSafetyAlertBox" style="display:none; margin-bottom: 0.85rem;"></div>
+
             <!-- 銀行存款與流動資金 3 大核心指標看板 -->
             <div class="wb-kpi-grid" id="bankKpiGrid"
                 style="margin-bottom: 1rem; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));">
@@ -385,7 +388,7 @@
                     <div class="wb-kpi-sub" id="bankKpiDepositCount">0 個正數存款帳戶</div>
                 </div>
                 <div class="wb-kpi-card" style="padding: 0.75rem 1rem;">
-                    <div class="wb-kpi-title">💳 當期總負債 (信用卡款)</div>
+                    <div class="wb-kpi-title">💳 本期應繳卡費 (不含未到期分期)</div>
                     <div class="wb-kpi-num" id="bankKpiLiabilityTotal"
                         style="color: var(--danger); font-size: 1.35rem;">$0</div>
                     <div class="wb-kpi-sub" id="bankKpiLiabilityCount">0 個負債/應繳帳戶</div>
@@ -394,7 +397,7 @@
                     <div class="wb-kpi-title">💎 實質淨流動資金 (TWD)</div>
                     <div class="wb-kpi-num" id="bankKpiNetLiquidCash"
                         style="color: var(--success); font-size: 1.35rem;">$0</div>
-                    <div class="wb-kpi-sub">總存款扣除信用卡應繳負債</div>
+                    <div class="wb-kpi-sub">總存款扣除本期應繳卡費</div>
                 </div>
             </div>
 
@@ -411,7 +414,12 @@
                         </button>
                     </div>
                 </div>
-                <div class="wb-toolbar-right">
+                <div class="wb-toolbar-right" style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+                    <button class="wb-btn sm" onclick="app.openInstallmentModal()"
+                        style="background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.35); color:#f59e0b; font-weight:600;"
+                        title="校準信用卡本期實際應繳帳單金額、管理未到期分期與中途補登既有分期">
+                        🔧 卡費校準 / 分期管理
+                    </button>
                     <button class="wb-btn sm primary" onclick="app.openBankDrawerForCreate()">
                         + 新增/調整帳戶餘額
                     </button>
@@ -887,6 +895,11 @@
                         title="打開皮夾清點鈔票，3秒鐘一鍵補齊現金差額或純校正餘額"
                         style="font-size:0.85rem; padding:0.3rem 0.65rem; border-radius:9999px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.35); color:#10b981; font-weight:600; display:flex; align-items:center; gap:0.35rem; white-space:nowrap;">
                         ⚖️ 現金盤點
+                    </button>
+                    <button type="button" class="wb-btn sm" onclick="app.openInstallmentModal()"
+                        title="管理信用卡分期合約、校準本期應繳卡費與確認是否已繳清"
+                        style="font-size:0.85rem; padding:0.3rem 0.65rem; border-radius:9999px; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.35); color:#f59e0b; font-weight:600; display:flex; align-items:center; gap:0.35rem; white-space:nowrap;">
+                        💳 分期/卡費
                     </button>
                     <button type="button" class="wb-btn sm" onclick="app.openRecurringModal()"
                         style="font-size:0.85rem; padding:0.3rem 0.65rem; border-radius:9999px; background:rgba(56,189,248,0.1); border:1px solid rgba(56,189,248,0.25); color:#38bdf8; display:flex; align-items:center; gap:0.35rem; white-space:nowrap;">
@@ -1388,6 +1401,161 @@
                 <button type="button" class="wb-btn sm primary" id="btnConfirmCashRecon" onclick="app.executeCashReconcile()">
                     ⚡ 確認平帳並落盤
                 </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 🔧 信用卡分期雙軌隔離與當期帳單校準 Modal (Credit Card Installment & Statement Calibration Modal) -->
+    <div class="wb-modal-backdrop" id="modalCreditInstallment" onclick="if(event.target.id==='modalCreditInstallment') app.closeInstallmentModal()">
+        <div class="wb-modal" style="max-width: 780px; width: 95%;">
+            <div class="wb-modal-header">
+                <div style="display:flex; align-items:center; gap:0.5rem;">
+                    <h3 style="margin:0;">💳 信用卡分期雙軌隔離 ＆ 本期帳單校準中心</h3>
+                    <span class="wb-tag" style="background:rgba(245,158,11,0.15); color:#f59e0b; font-size:0.75rem;">當期應繳 vs 未到期分期分離</span>
+                </div>
+                <button class="wb-modal-close" onclick="app.closeInstallmentModal()">&times;</button>
+            </div>
+            <div class="wb-modal-body" style="max-height: 75vh; overflow-y: auto;">
+                <!-- 區塊 1：當期帳單應繳餘額一鍵校準 (洗除過去混入的分期總額) -->
+                <div style="background:rgba(56,189,248,0.06); border:1px solid rgba(56,189,248,0.28); border-radius:10px; padding:1rem; margin-bottom:1.15rem;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem; flex-wrap:wrap; gap:0.4rem;">
+                        <div style="font-size:0.9rem; font-weight:700; color:#38bdf8;">🎯 步驟 1：校準「本月信用卡實際應繳帳單」</div>
+                        <span style="font-size:0.75rem; color:var(--text-muted);">讓卡片主餘額 100% 對齊銀行帳單，繳完即歸零 ($0 ✅ 已繳清)</span>
+                    </div>
+                    <div style="display:grid; grid-template-columns: 1.2fr 1fr 1fr auto; gap:0.65rem; align-items:flex-end;">
+                        <div class="wb-form-group" style="margin-bottom:0;">
+                            <label class="wb-label">選擇信用卡負債帳戶</label>
+                            <select id="calibCardSelect" class="wb-select sm" onchange="app.onCalibCardSelectChange()">
+                                <!-- 由 JS 動態填入信用卡帳戶 -->
+                            </select>
+                        </div>
+                        <div class="wb-form-group" style="margin-bottom:0;">
+                            <label class="wb-label">目前系統帳面餘額</label>
+                            <input type="text" id="calibCurrentSysBal" class="wb-input sm mono" readonly style="opacity:0.75;">
+                        </div>
+                        <div class="wb-form-group" style="margin-bottom:0;">
+                            <label class="wb-label">本月實際應繳金額 (已繳清填 0)</label>
+                            <input type="number" id="calibTargetDueInput" class="wb-input sm mono" placeholder="輸入本期應繳正數 (例: 8000)" min="0">
+                        </div>
+                        <div style="display:flex; gap:0.4rem;">
+                            <button type="button" class="wb-btn sm" onclick="document.getElementById('calibTargetDueInput').value='0'; app.executeCalibrateCardStatement();"
+                                style="background:rgba(16,185,129,0.15); border:1px solid rgba(16,185,129,0.4); color:#10b981; font-weight:700; height:32px; white-space:nowrap;"
+                                title="將此卡本期應繳直接歸零，標記為本月帳單已全數繳清">
+                                ✅ 標記本期已繳清 ($0)
+                            </button>
+                            <button type="button" class="wb-btn sm primary" onclick="app.executeCalibrateCardStatement()" style="height:32px; white-space:nowrap;">
+                                ⚡ 校準應繳金額
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 區塊 2：新增 / 中途補登既有信用卡分期合約 -->
+                <div style="background:rgba(255,255,255,0.03); border:1px solid var(--card-border); border-radius:10px; padding:1rem; margin-bottom:1.15rem;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.65rem; flex-wrap:wrap;">
+                        <div style="font-size:0.9rem; font-weight:700; color:var(--text-color);">➕ 步驟 2：中途補登既有分期 / 新增分期計畫 (首期自動吸收餘數)</div>
+                        <span style="font-size:0.74rem; color:var(--text-muted);">未到期期數將獨立追蹤，按月提醒入帳</span>
+                    </div>
+                    <div style="display:grid; grid-template-columns: 1.2fr 1.2fr 1fr 0.8fr; gap:0.65rem; margin-bottom:0.65rem;">
+                        <div class="wb-form-group" style="margin-bottom:0;">
+                            <label class="wb-label">刷卡銀行帳戶</label>
+                            <select id="instCardSelect" class="wb-select sm"></select>
+                        </div>
+                        <div class="wb-form-group" style="margin-bottom:0;">
+                            <label class="wb-label">分期品項名稱</label>
+                            <input type="text" id="instTitleInput" class="wb-input sm" placeholder="例如: iPhone 16、保費分期">
+                        </div>
+                        <div class="wb-form-group" style="margin-bottom:0;">
+                            <label class="wb-label">消費分類</label>
+                            <select id="instCategorySelect" class="wb-select sm">
+                                <option value="🛍️ 購物">🛍️ 購物</option>
+                                <option value="🏠 居住水電">🏠 居住水電</option>
+                                <option value="📱 通信網路">📱 通信網路</option>
+                                <option value="🎬 休閒娛樂">🎬 休閒娛樂</option>
+                                <option value="📚 學習教育">📚 學習教育</option>
+                                <option value="💊 醫療保健">💊 醫療保健</option>
+                                <option value="📦 其他支出">📦 其他支出</option>
+                            </select>
+                        </div>
+                        <div class="wb-form-group" style="margin-bottom:0;">
+                            <label class="wb-label">分期總金額 ($)</label>
+                            <input type="number" id="instTotalAmtInput" class="wb-input sm mono" placeholder="例: 31000" oninput="app.updateInstallmentModalPreview()">
+                        </div>
+                    </div>
+                    <div style="display:grid; grid-template-columns: 0.9fr 1fr 1fr 1fr auto; gap:0.65rem; align-items:flex-end;">
+                        <div class="wb-form-group" style="margin-bottom:0;">
+                            <label class="wb-label">總期數 (期)</label>
+                            <select id="instTotalTermsSelect" class="wb-select sm" onchange="app.updateInstallmentModalPreview()">
+                                <option value="3">3 期</option>
+                                <option value="6">6 期</option>
+                                <option value="12" selected>12 期</option>
+                                <option value="18">18 期</option>
+                                <option value="24">24 期</option>
+                                <option value="30">30 期</option>
+                                <option value="36">36 期</option>
+                            </select>
+                        </div>
+                        <div class="wb-form-group" style="margin-bottom:0;">
+                            <label class="wb-label" title="若為以前刷的舊分期，可設定已經繳了幾期">已繳過期數 (舊帳補登)</label>
+                            <input type="number" id="instPaidTermsInput" class="wb-input sm mono" value="0" min="0" max="35" oninput="app.updateInstallmentModalPreview()">
+                        </div>
+                        <div class="wb-form-group" style="margin-bottom:0;">
+                            <label class="wb-label">首期金額 (吸收餘數)</label>
+                            <input type="number" id="instFirstTermAmtInput" class="wb-input sm mono" placeholder="自動試算">
+                        </div>
+                        <div class="wb-form-group" style="margin-bottom:0;">
+                            <label class="wb-label">每期固定金額 ($)</label>
+                            <input type="number" id="instRegularTermAmtInput" class="wb-input sm mono" placeholder="自動試算">
+                        </div>
+                        <div>
+                            <button type="button" class="wb-btn sm primary" onclick="app.addInstallmentPlanFromModal()" style="height:32px; font-weight:700; white-space:nowrap;">
+                                ＋ 建立分期合約
+                            </button>
+                        </div>
+                    </div>
+                    <div style="margin-top:0.55rem; display:flex; justify-content:space-between; align-items:center; font-size:0.76rem; color:var(--text-muted);">
+                        <label style="display:flex; align-items:center; gap:0.4rem; cursor:pointer; color:var(--text-color);">
+                            <input type="checkbox" id="instPostCurrentMonthCheckbox" checked>
+                            <span>同時將「本月應繳之當期分期款」立即入帳至本月流水與卡費餘額（若步驟1已含此期則取消勾選）</span>
+                        </label>
+                        <span id="instFormulaPreviewText" class="mono" style="color:#f59e0b; font-weight:600;"></span>
+                    </div>
+                </div>
+
+                <!-- 區塊 3：目前進行中的分期合約清單與未到期尾款總覽 -->
+                <div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
+                        <span style="font-size:0.88rem; font-weight:700; color:var(--text-color);">
+                            🔒 進行中分期合約池 (<span id="instActiveCount">0</span> 筆) ｜ 未到期分期總尾款：<strong id="instTotalUnbilledAmt" class="mono" style="color:#f59e0b;">$0</strong>
+                        </span>
+                        <span style="font-size:0.74rem; color:var(--text-muted);">💡 點擊「⚡ 入帳本期」可將該筆分期之當月期款計入本期卡費</span>
+                    </div>
+                    <div class="wb-dict-table-container" style="max-height:260px; overflow-x:auto;">
+                        <table class="wb-table sm" style="width:100%;">
+                            <thead>
+                                <tr>
+                                    <th>信用卡帳戶</th>
+                                    <th>分期品項</th>
+                                    <th class="text-right">總金額</th>
+                                    <th class="text-right">每期應繳</th>
+                                    <th style="text-align:center;">繳款進度</th>
+                                    <th class="text-right">未到期尾款</th>
+                                    <th style="text-align:center;">本月狀態</th>
+                                    <th style="text-align:center;">操作</th>
+                                </tr>
+                            </thead>
+                            <tbody id="installmentPlansTableBody">
+                                <!-- 由 JS 動態填入 -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <div class="wb-modal-footer" style="display:flex; justify-content:space-between; align-items:center;">
+                <span style="font-size:0.75rem; color:var(--text-muted);">
+                    ✨ 雙軌隔離機制：信用卡帳戶餘額僅反映「本期應繳帳單」，未到期分期尾款獨立統計不混雜！
+                </span>
+                <button type="button" class="wb-btn sm primary" onclick="app.closeInstallmentModal()">完成並關閉</button>
             </div>
         </div>
     </div>

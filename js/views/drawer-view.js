@@ -945,12 +945,56 @@ class DrawerView {
                         </select>
                     </div>
 
+                    <!-- 📅 信用卡分期消費專屬設定區塊 (新増記帳時可勾選) -->
+                    <div class="wb-form-group col-full" id="group_daily_installment" style="${isNew && item.type === 'expense' ? 'display:flex; flex-direction:column; gap:6px;' : 'display:none;'} background: rgba(245, 158, 11, 0.06); border: 1px dashed rgba(245, 158, 11, 0.35); border-radius: 8px; padding: 10px 12px;">
+                        <label style="display:flex; align-items:center; justify-content:space-between; cursor:pointer; margin:0;">
+                            <div style="display:flex; align-items:center; gap:0.45rem; font-size:0.86rem; font-weight:700; color:#f59e0b;">
+                                <input type="checkbox" id="drawer_daily_is_installment" onchange="app.onDrawerInstallmentToggle(this.checked)" style="width:16px; height:16px; accent-color:#f59e0b; cursor:pointer;">
+                                <span>📅 此筆為「信用卡分期消費」（按月入帳、不把總額灌爆本月帳單）</span>
+                            </div>
+                        </label>
+                        <div id="drawer_daily_installment_sub" style="display:none; margin-top:6px; padding-top:8px; border-top:1px solid rgba(245,158,11,0.2);">
+                            <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:0.5rem;">
+                                <div>
+                                    <label class="wb-label" style="font-size:0.74rem;">分期總期數</label>
+                                    <select class="wb-select sm" id="drawer_daily_inst_terms" onchange="app.updateDrawerInstallmentPreview()">
+                                        <option value="3">3 期</option>
+                                        <option value="6">6 期</option>
+                                        <option value="12" selected>12 期</option>
+                                        <option value="18">18 期</option>
+                                        <option value="24">24 期</option>
+                                        <option value="30">30 期</option>
+                                        <option value="36">36 期</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="wb-label" style="font-size:0.74rem;">本月入帳 (第1期含餘數)</label>
+                                    <input type="number" class="wb-input sm mono" id="drawer_daily_inst_first" placeholder="自動試算">
+                                </div>
+                                <div>
+                                    <label class="wb-label" style="font-size:0.74rem;">後續每期固定金額</label>
+                                    <input type="number" class="wb-input sm mono" id="drawer_daily_inst_regular" placeholder="自動試算">
+                                </div>
+                            </div>
+                            <div id="drawer_daily_inst_preview" style="font-size:0.75rem; color:#f59e0b; margin-top:6px; font-weight:600;">
+                                💡 請先於上方「金額」欄位輸入刷卡分期總額
+                            </div>
+                        </div>
+                    </div>
+
                     <div class="wb-form-group col-full">
                         <label class="wb-label">消費備註 / 細項說明</label>
-                        <input type="text" class="wb-input" id="drawer_daily_note" value="${item.note || ''}" placeholder="例如: 聚餐拉麵、加油">
+                        <input type="text" class="wb-input" id="drawer_daily_note" value="${item.note || ''}" placeholder="例如: 聚餐拉麵、iPhone 16 分期">
                     </div>
                 </div>
             </div>`;
+
+            setTimeout(() => {
+                const amtEl = document.getElementById('drawer_daily_amount');
+                if (amtEl) {
+                    amtEl.addEventListener('input', () => this.updateDrawerInstallmentPreview());
+                }
+            }, 30);
 
             if (footer) {
                 footer.innerHTML = `
@@ -958,6 +1002,38 @@ class DrawerView {
                     <button class="wb-btn sm primary" onclick="app.saveCurrentEditing()">💾 完成存檔</button>
                 `;
             }
+        }
+    }
+
+    onDrawerInstallmentToggle(checked) {
+        const sub = document.getElementById('drawer_daily_installment_sub');
+        if (sub) sub.style.display = checked ? 'block' : 'none';
+        if (checked) this.updateDrawerInstallmentPreview();
+    }
+
+    updateDrawerInstallmentPreview() {
+        const isChecked = document.getElementById('drawer_daily_is_installment')?.checked;
+        if (!isChecked) return;
+        const totalAmt = Math.round(parseFloat(document.getElementById('drawer_daily_amount')?.value) || 0);
+        const terms = parseInt(document.getElementById('drawer_daily_inst_terms')?.value, 10) || 12;
+        const firstInput = document.getElementById('drawer_daily_inst_first');
+        const regInput = document.getElementById('drawer_daily_inst_regular');
+        const previewEl = document.getElementById('drawer_daily_inst_preview');
+
+        if (totalAmt <= 0 || terms < 2) {
+            if (previewEl) previewEl.textContent = '💡 請於上方「金額」欄位輸入分期總金額（系統將自動拆算首期與每期金額）';
+            return;
+        }
+
+        const regAmt = Math.floor(totalAmt / terms);
+        const remainder = totalAmt - (regAmt * terms);
+        const firstAmt = regAmt + remainder;
+
+        if (firstInput) firstInput.value = firstAmt;
+        if (regInput) regInput.value = regAmt;
+        if (previewEl) {
+            const unbilled = totalAmt - firstAmt;
+            previewEl.textContent = `✨ 本月僅入帳第 1/${terms} 期 ($${firstAmt.toLocaleString()}) 至當期卡費；未到期尾款 $${unbilled.toLocaleString()} (${terms - 1} 期) 將排入分期池按月派發！`;
         }
     }
 
@@ -973,6 +1049,10 @@ class DrawerView {
         const toAccGroup = document.getElementById('group_daily_to_account');
         if (toAccGroup) {
             toAccGroup.style.display = type === 'transfer' ? 'flex' : 'none';
+        }
+        const instGroup = document.getElementById('group_daily_installment');
+        if (instGroup) {
+            instGroup.style.display = type === 'expense' ? 'flex' : 'none';
         }
         const reimbGroup = document.getElementById('group_daily_reimbursable');
         if (reimbGroup) {
@@ -1249,29 +1329,78 @@ class DrawerView {
 
             const reimbursableAmount = (type === 'expense' || type === 'income') ? (parseFloat(document.getElementById('drawer_daily_reimbursable')?.value) || 0) : 0;
 
-            this.editingItem.date = date;
-            this.editingItem.type = type;
-            this.editingItem.category = category || (type === 'expense' ? '其他支出' : '其他收入');
-            this.editingItem.amount = amount;
-            this.editingItem.reimbursableAmount = reimbursableAmount;
-            this.editingItem.account = account;
-            this.editingItem.toAccount = toAccount;
-            this.editingItem.note = note;
+            // 檢查是否勾選了「📅 信用卡分期消費」
+            const isInstallment = existingIdx === -1 && type === 'expense' && document.getElementById('drawer_daily_is_installment')?.checked;
 
-            // 套用新的銀行帳戶影響
-            if (typeof this.applyRecordToBank === 'function') {
-                this.applyRecordToBank(this.editingItem, false);
-            } else if (this.dailyLedgerView && typeof this.dailyLedgerView.applyRecordToBank === 'function') {
-                this.dailyLedgerView.applyRecordToBank(this.editingItem, false);
-            }
+            if (isInstallment) {
+                const totalTerms = parseInt(document.getElementById('drawer_daily_inst_terms')?.value, 10) || 12;
+                const regDefault = Math.floor(amount / totalTerms);
+                const firstDefault = regDefault + (Math.round(amount) - regDefault * totalTerms);
+                const firstAmt = Math.round(parseFloat(document.getElementById('drawer_daily_inst_first')?.value) || firstDefault);
+                const regAmt = Math.round(parseFloat(document.getElementById('drawer_daily_inst_regular')?.value) || regDefault);
+                const recMonth = (date || '').slice(0, 7).replace('-', '/');
+                const planId = `inst_${Date.now()}_${Math.floor(Math.random() * 900) + 100}`;
+                const itemTitle = note || category || '信用卡分期消費';
 
-            if (existingIdx >= 0) {
-                this.data.dailyRecords[existingIdx] = this.editingItem;
-            } else {
+                if (!this.data.installmentPlans) this.data.installmentPlans = [];
+                this.data.installmentPlans.unshift({
+                    id: planId,
+                    cardAccount: account,
+                    title: itemTitle,
+                    category: category || '🛍️ 購物',
+                    totalAmount: Math.round(amount),
+                    totalTerms: totalTerms,
+                    paidTermsBeforeStart: 0,
+                    firstTermAmount: firstAmt,
+                    regularTermAmount: regAmt,
+                    startMonth: recMonth,
+                    postedMonths: [recMonth],
+                    enabled: true
+                });
+
+                this.editingItem.date = date;
+                this.editingItem.type = 'expense';
+                this.editingItem.category = category || '🛍️ 購物';
+                this.editingItem.amount = firstAmt;
+                this.editingItem.reimbursableAmount = reimbursableAmount;
+                this.editingItem.account = account;
+                this.editingItem.toAccount = '';
+                this.editingItem.installmentPlanId = planId;
+                this.editingItem.note = `[分期 1/${totalTerms}] ${itemTitle} (總額 $${Math.round(amount).toLocaleString()})`;
+
+                if (typeof this.applyRecordToBank === 'function') {
+                    this.applyRecordToBank(this.editingItem, false);
+                } else if (this.dailyLedgerView && typeof this.dailyLedgerView.applyRecordToBank === 'function') {
+                    this.dailyLedgerView.applyRecordToBank(this.editingItem, false);
+                }
+
                 this.data.dailyRecords.unshift(this.editingItem);
-            }
+                this.showToast(`📅 已建立 ${totalTerms} 期分期！本月僅入帳第 1 期 ($${firstAmt.toLocaleString()})，剩餘 ${totalTerms - 1} 期已排入分期池！`, 'success');
+            } else {
+                this.editingItem.date = date;
+                this.editingItem.type = type;
+                this.editingItem.category = category || (type === 'expense' ? '其他支出' : '其他收入');
+                this.editingItem.amount = amount;
+                this.editingItem.reimbursableAmount = reimbursableAmount;
+                this.editingItem.account = account;
+                this.editingItem.toAccount = toAccount;
+                this.editingItem.note = note;
 
-            this.showToast(`🎉 已記錄: ${this.editingItem.category} $${Math.round(amount).toLocaleString()}，帳戶已即時連動！`, 'success');
+                // 套用新的銀行帳戶影響
+                if (typeof this.applyRecordToBank === 'function') {
+                    this.applyRecordToBank(this.editingItem, false);
+                } else if (this.dailyLedgerView && typeof this.dailyLedgerView.applyRecordToBank === 'function') {
+                    this.dailyLedgerView.applyRecordToBank(this.editingItem, false);
+                }
+
+                if (existingIdx >= 0) {
+                    this.data.dailyRecords[existingIdx] = this.editingItem;
+                } else {
+                    this.data.dailyRecords.unshift(this.editingItem);
+                }
+
+                this.showToast(`🎉 已記錄: ${this.editingItem.category} $${Math.round(amount).toLocaleString()}，帳戶已即時連動！`, 'success');
+            }
         }
 
         this.initDatalists();

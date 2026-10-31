@@ -109,11 +109,26 @@ class BankView {
         this.showToast(`已複製最新餘額並建立 ${currentMonth} 新月度快照 (${copied} 筆)`, 'success');
     }
 
-    getAccountTypeMeta(accountType, isNegative = false) {
-        if (isNegative || accountType === '負債') {
+    isCreditCardAccount(item) {
+        if (!item) return false;
+        const name = item.bankName || '';
+        const twdAmt = parseFloat(item.twdAmount) || parseFloat(item.originalAmount) || 0;
+        return item.accountType === '負債' || name.includes('信用卡') || name.includes('負債') || twdAmt < 0;
+    }
+
+    getAccountTypeMeta(accountType, isNegative = false, isCreditCard = false) {
+        if (isCreditCard && !isNegative) {
+            return {
+                icon: '✅',
+                text: '本期帳單已繳清',
+                tagClass: 'success',
+                style: 'background:rgba(16,185,129,0.18); color:#34d399; border:1px solid rgba(16,185,129,0.4); font-weight:700;'
+            };
+        }
+        if (isNegative || accountType === '負債' || isCreditCard) {
             return {
                 icon: '💳',
-                text: '信用卡/負債',
+                text: '本期帳單應繳',
                 tagClass: 'danger',
                 style: 'background:rgba(239,68,68,0.15); color:#ef4444; border:1px solid rgba(239,68,68,0.3);'
             };
@@ -151,6 +166,92 @@ class BankView {
         }
     }
 
+    renderCreditCardSafetyAlert(items = [], activeMonth = '') {
+        const alertBox = document.getElementById('creditCardSafetyAlertBox');
+        if (!alertBox) return;
+
+        const app = this.app || (typeof window !== 'undefined' ? window.app : this);
+        const cardItems = items.filter(b => this.isCreditCardAccount(b));
+        if (cardItems.length === 0) {
+            alertBox.style.display = 'none';
+            alertBox.innerHTML = '';
+            return;
+        }
+
+        // 找出對應的活存扣款銀行餘額（例如「富邦信用卡」對應「富邦」）
+        const depositItems = items.filter(b => !this.isCreditCardAccount(b) && (parseFloat(b.twdAmount) || 0) >= 0);
+        const warnings = [];
+        let totalUnbilledAllCards = 0;
+        let totalActivePlans = 0;
+
+        cardItems.forEach(card => {
+            const cardName = card.bankName || '';
+            const dueAmt = Math.abs(Math.min(0, parseFloat(card.twdAmount) || 0));
+            const basePrefix = cardName.replace(/信用卡|卡|負債/g, '').trim();
+            const matchedBank = basePrefix
+                ? depositItems.find(d => (d.bankName || '').includes(basePrefix) || basePrefix.includes(d.bankName || ''))
+                : null;
+
+            if (dueAmt > 0 && matchedBank) {
+                const bankBal = parseFloat(matchedBank.twdAmount) || 0;
+                if (bankBal < dueAmt) {
+                    warnings.push({
+                        cardName,
+                        dueAmt,
+                        bankName: matchedBank.bankName,
+                        bankBal,
+                        shortfall: dueAmt - bankBal
+                    });
+                }
+            }
+
+            if (typeof app.getCardInstallmentSummary === 'function') {
+                const sum = app.getCardInstallmentSummary(cardName, activeMonth);
+                if (sum && sum.activeCount > 0) {
+                    totalUnbilledAllCards += sum.totalUnbilled;
+                    totalActivePlans += sum.activeCount;
+                }
+            }
+        });
+
+        if (warnings.length === 0 && totalActivePlans === 0) {
+            alertBox.style.display = 'none';
+            alertBox.innerHTML = '';
+            return;
+        }
+
+        let boxHtml = '';
+        if (warnings.length > 0) {
+            const warnLines = warnings.map(w =>
+                `<span>⚠️ <strong>${w.cardName}</strong> 本期應繳 <strong class="mono" style="color:#ef4444;">$${Math.round(w.dueAmt).toLocaleString()}</strong>，但對應扣款戶「<strong>${w.bankName}</strong>」活存僅 <strong class="mono">$${Math.round(w.bankBal).toLocaleString()}</strong>（水位不足 <strong class="mono" style="color:#ef4444;">$${Math.round(w.shortfall).toLocaleString()}</strong>）</span>`
+            ).join('<br>');
+
+            boxHtml += `
+            <div style="background:linear-gradient(90deg, rgba(239,68,68,0.14) 0%, rgba(245,158,11,0.08) 100%); border:1px solid rgba(239,68,68,0.35); border-radius:8px; padding:0.7rem 1rem; display:flex; justify-content:space-between; align-items:center; gap:0.75rem; flex-wrap:wrap; margin-bottom:${totalActivePlans > 0 ? '0.5rem' : '0'};">
+                <div style="font-size:0.83rem; line-height:1.5; color:var(--text-main);">
+                    <div style="font-weight:700; color:#ef4444; margin-bottom:0.2rem;">🚨 信用卡扣款水位預警（活存餘額低於本期應繳卡費）</div>
+                    ${warnLines}
+                </div>
+                <div style="display:flex; gap:0.5rem; align-items:center;">
+                    <button type="button" class="wb-btn sm" onclick="app.openInstallmentModal('${warnings[0].cardName}')" style="background:rgba(245,158,11,0.18); color:#f59e0b; border:1px solid rgba(245,158,11,0.4); font-weight:700;">🔧 校準本期卡費</button>
+                </div>
+            </div>`;
+        }
+
+        if (totalActivePlans > 0) {
+            boxHtml += `
+            <div style="background:linear-gradient(90deg, rgba(245,158,11,0.12) 0%, rgba(14,165,233,0.08) 100%); border:1px solid rgba(245,158,11,0.3); border-radius:8px; padding:0.6rem 1rem; display:flex; justify-content:space-between; align-items:center; gap:0.75rem; flex-wrap:wrap;">
+                <span style="font-size:0.82rem; color:var(--text-main);">
+                    🔒 <strong>信用卡分期雙軌隔離中：</strong>目前共有 <strong>${totalActivePlans} 筆</strong>進行中分期，尚未到期的未來分期總尾款為 <strong class="mono" style="color:#f59e0b;">$${Math.round(totalUnbilledAllCards).toLocaleString()}</strong>（已與下方「本期應繳帳單」完全隔離，不影響本月繳清判斷）。
+                </span>
+                <button type="button" class="wb-btn sm primary" onclick="app.openInstallmentModal()" style="font-size:0.76rem; padding:0.25rem 0.65rem;">📅 檢視分期明細</button>
+            </div>`;
+        }
+
+        alertBox.style.display = 'block';
+        alertBox.innerHTML = boxHtml;
+    }
+
     renderBankTable() {
         const monthSelect = document.getElementById('bankMonthSelect');
         const tbody = document.getElementById('bankTableBody');
@@ -177,20 +278,21 @@ class BankView {
                 return !(name.includes('股票') || name.includes('ETF'));
             });
 
-        // 分類統計：存款 (正數) 與 負債/信用卡 (負數)
+        // 分類統計：存款 (正數) 與 負債/信用卡 (負數或標記為負債)
         let depositTotal = 0, depositCount = 0;
         let liabilityTotal = 0, liabilityCount = 0;
 
         items.forEach(b => {
             const isIncluded = b.includeInTotal !== false;
             const twdAmt = parseFloat(b.twdAmount) || parseFloat(b.originalAmount) || 0;
+            const isCard = this.isCreditCardAccount(b);
             if (isIncluded) {
-                if (twdAmt >= 0) {
+                if (twdAmt < 0 || isCard) {
+                    liabilityTotal += Math.min(0, twdAmt);
+                    liabilityCount++;
+                } else {
                     depositTotal += twdAmt;
                     depositCount++;
-                } else {
-                    liabilityTotal += twdAmt;
-                    liabilityCount++;
                 }
             }
         });
@@ -206,9 +308,15 @@ class BankView {
 
         if (elDepTotal) elDepTotal.textContent = `$${Math.round(depositTotal).toLocaleString()}`;
         if (elDepCount) elDepCount.textContent = `${depositCount} 個存款帳戶`;
-        if (elLiabTotal) elLiabTotal.textContent = liabilityTotal === 0 ? '$0' : `-$${Math.round(Math.abs(liabilityTotal)).toLocaleString()}`;
-        if (elLiabCount) elLiabCount.textContent = `${liabilityCount} 個負債/應繳帳戶`;
+        if (elLiabTotal) {
+            elLiabTotal.textContent = liabilityTotal === 0 ? '✅ $0 (本期已繳清)' : `-$${Math.round(Math.abs(liabilityTotal)).toLocaleString()}`;
+            elLiabTotal.style.color = liabilityTotal === 0 ? 'var(--success)' : 'var(--danger)';
+        }
+        if (elLiabCount) elLiabCount.textContent = `${liabilityCount} 個信用卡/負債帳戶`;
         if (elNetCash) elNetCash.textContent = `$${Math.round(netLiquidCash).toLocaleString()}`;
+
+        // 渲染信用卡扣款水位預警與分期雙軌隔離橫幅
+        this.renderCreditCardSafetyAlert(items, activeMonth);
 
         // 依折合台幣金額由大到小降冪排序 (大額主力帳戶置頂)
         const sortedItems = [...items].sort((a, b) => {
@@ -220,7 +328,7 @@ class BankView {
         if (summaryStats) {
             const excludedCount = items.filter(b => b.includeInTotal === false).length;
             const excludedText = excludedCount > 0 ? ` ｜ 專款不計入: ${excludedCount} 帳戶` : '';
-            summaryStats.textContent = `當期總計 ${items.length} 帳戶${excludedText} ｜ 純存款: $${Math.round(depositTotal).toLocaleString()} ｜ 負債: $${Math.round(liabilityTotal).toLocaleString()} ｜ 淨流動資金: $${Math.round(netLiquidCash).toLocaleString()}`;
+            summaryStats.textContent = `當期總計 ${items.length} 帳戶${excludedText} ｜ 純存款: $${Math.round(depositTotal).toLocaleString()} ｜ 本期應繳卡費: $${Math.round(liabilityTotal).toLocaleString()} ｜ 淨流動資金: $${Math.round(netLiquidCash).toLocaleString()}`;
         }
 
         // 渲染各大銀行存款佔比甜甜圈圖與排行清單
@@ -231,18 +339,40 @@ class BankView {
             return;
         }
 
+        const app = this.app || (typeof window !== 'undefined' ? window.app : this);
         let html = '';
         sortedItems.forEach(item => {
             const originalAmt = parseFloat(item.originalAmount) || 0;
             const twdAmt = parseFloat(item.twdAmount) || 0;
             const isNegative = twdAmt < 0;
+            const isCard = this.isCreditCardAccount(item);
             const isExcluded = item.includeInTotal === false;
-            const amtColor = isExcluded ? 'var(--text-muted)' : (isNegative ? 'var(--danger)' : '#38bdf8');
-            const meta = this.getAccountTypeMeta(item.accountType, isNegative);
+            const amtColor = isExcluded
+                ? 'var(--text-muted)'
+                : (isNegative ? 'var(--danger)' : (isCard && twdAmt === 0 ? 'var(--success)' : '#38bdf8'));
+            const meta = this.getAccountTypeMeta(item.accountType, isNegative, isCard);
+
+            // 查詢該卡是否有未到期分期尾款
+            let instBadgeHtml = '';
+            if (isCard && typeof app.getCardInstallmentSummary === 'function') {
+                const instSummary = app.getCardInstallmentSummary(item.bankName, activeMonth);
+                if (instSummary && instSummary.activeCount > 0) {
+                    instBadgeHtml = ` <span class="wb-tag" style="background:rgba(245,158,11,0.15); color:#f59e0b; border:1px solid rgba(245,158,11,0.35); font-size:0.72rem;" title="尚未到期的未來分期總尾款（已與本期應繳帳單隔離）">🔒 未到期分期: $${Math.round(instSummary.totalUnbilled).toLocaleString()} (${instSummary.activeCount}筆)</span>`;
+                }
+            }
+
             const tagHtml = `<span class="wb-tag" style="${meta.style}">${meta.icon} ${meta.text}</span>` +
+                instBadgeHtml +
                 (isExcluded ? ` <span class="wb-tag" style="background:rgba(255,255,255,0.06); color:var(--text-muted); border:1px solid rgba(255,255,255,0.12);" title="此帳戶為專款或受限資金，不計入存款總額與淨值計算">專款/不計入</span>` : '');
 
             const rowStyle = isExcluded ? 'style="opacity: 0.72;"' : '';
+            const twdDisplay = (isCard && twdAmt === 0)
+                ? `<span style="color:var(--success); font-weight:700;">✅ $0 (已繳清)</span>`
+                : `${isNegative ? '-' : ''}$${Math.round(Math.abs(twdAmt)).toLocaleString()}`;
+
+            const cardCalibBtn = isCard
+                ? `<button class="wb-btn sm" onclick="event.stopPropagation(); app.openInstallmentModal('${item.bankName}')" style="background:rgba(245,158,11,0.15); color:#f59e0b; border:1px solid rgba(245,158,11,0.35);" title="校準本期應繳卡費或管理分期計畫">🔧 校準/分期</button>`
+                : '';
 
             html += `
             <tr class="wb-inventory-row" ${rowStyle} onclick="app.openBankDrawerForEdit('${item.id}')">
@@ -252,9 +382,10 @@ class BankView {
                 <td class="mono">${item.currency || 'TWD'}</td>
                 <td class="text-right mono">${isNegative ? '-' : ''}${Math.abs(originalAmt).toLocaleString()}</td>
                 <td class="text-right mono">${item.exchangeRate || 1.0}</td>
-                <td class="text-right mono" style="font-weight:700; color:${amtColor};">${isNegative ? '-' : ''}$${Math.round(Math.abs(twdAmt)).toLocaleString()}</td>
+                <td class="text-right mono" style="font-weight:700; color:${amtColor};">${twdDisplay}</td>
                 <td style="color:var(--text-muted); font-size:0.82rem;">${item.note || ''}</td>
                 <td style="text-align:center; white-space:nowrap;">
+                    ${cardCalibBtn}
                     <button class="wb-btn sm primary" onclick="event.stopPropagation(); app.openAccountReconDrawer('${item.bankName}')" title="查看該帳戶月度收支、轉帳與結餘對帳流水">📊 對帳</button>
                     <button class="wb-btn sm" onclick="event.stopPropagation(); app.openBankDrawerForEdit('${item.id}')">✏️ 編輯</button>
                     <button class="wb-btn sm danger" onclick="event.stopPropagation(); app.deleteBankAsset('${item.id}')">🗑️</button>
@@ -279,11 +410,11 @@ class BankView {
         }
 
         // 正數純存款 (僅計入勾選「列入總存款」之項目，用於圓餅圖切片分析與主力排行)
-        const positiveItems = sortedItems.filter(item => item.includeInTotal !== false && (parseFloat(item.twdAmount) || 0) > 0);
-        // 負債帳戶 (信用卡)
-        const debtItems = sortedItems.filter(item => item.includeInTotal !== false && (parseFloat(item.twdAmount) || 0) < 0);
-        // 備用無餘額帳戶 ($0)
-        const zeroItems = sortedItems.filter(item => item.includeInTotal !== false && (parseFloat(item.twdAmount) || 0) === 0);
+        const positiveItems = sortedItems.filter(item => item.includeInTotal !== false && !this.isCreditCardAccount(item) && (parseFloat(item.twdAmount) || 0) > 0);
+        // 負債/信用卡帳戶 (含未繳與本期已繳清 $0 之信用卡)
+        const debtItems = sortedItems.filter(item => item.includeInTotal !== false && (this.isCreditCardAccount(item) || (parseFloat(item.twdAmount) || 0) < 0));
+        // 備用無餘額存款帳戶 ($0 且非信用卡)
+        const zeroItems = sortedItems.filter(item => item.includeInTotal !== false && !this.isCreditCardAccount(item) && (parseFloat(item.twdAmount) || 0) === 0);
         // 專款不計入總額之帳戶
         const excludedItems = sortedItems.filter(item => item.includeInTotal === false);
 
@@ -435,38 +566,70 @@ class BankView {
                 </div>`;
             });
 
-            // 2. 信用卡應繳負債專屬警戒區 (若有負債帳戶)
+            // 2. 信用卡應繳負債與繳清狀態專區 (若有信用卡或負債帳戶)
             if (debtItems.length > 0) {
-                const absTotalLiab = Math.abs(totalLiability) || 1;
+                const absTotalLiab = Math.abs(totalLiability);
+                const app = this.app || (typeof window !== 'undefined' ? window.app : this);
+                const activeMonth = this.selectedBankMonth || this.getRealCurrentMonth();
+                const headerColor = absTotalLiab === 0 ? 'var(--success)' : 'var(--danger)';
+                const headerSummary = absTotalLiab === 0 ? '✅ 本期帳單全數繳清 ($0)' : `小計 -$${Math.round(absTotalLiab).toLocaleString()}`;
+
                 rankHtml += `
                 <div style="margin-top:0.35rem; padding-top:0.4rem; border-top:1px dashed rgba(239,68,68,0.3);">
-                    <div style="font-size:0.75rem; font-weight:700; color:var(--danger); margin-bottom:0.3rem; display:flex; justify-content:space-between;">
-                        <span>💳 信用卡應繳與即期負債</span>
-                        <span class="mono">小計 -$${Math.round(absTotalLiab).toLocaleString()}</span>
+                    <div style="font-size:0.75rem; font-weight:700; color:${headerColor}; margin-bottom:0.3rem; display:flex; justify-content:space-between;">
+                        <span>💳 信用卡本期帳單與分期狀態</span>
+                        <span class="mono">${headerSummary}</span>
                     </div>`;
 
                 debtItems.forEach(item => {
                     const amt = parseFloat(item.twdAmount) || 0;
                     const absAmt = Math.abs(amt);
-                    const debtPct = ((absAmt / absTotalLiab) * 100).toFixed(1);
+                    const isSettled = amt >= 0;
+                    const debtPct = absTotalLiab > 0 ? ((absAmt / absTotalLiab) * 100).toFixed(1) : '0.0';
 
-                    rankHtml += `
-                    <div style="background:rgba(239,68,68,0.04); padding:0.4rem 0.65rem; border-radius:6px; border:1px solid rgba(239,68,68,0.15); margin-bottom:0.35rem;">
-                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.2rem;">
-                            <div style="display:flex; align-items:center; gap:0.4rem;">
-                                <span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--danger);"></span>
-                                <span style="font-weight:600; font-size:0.83rem;">${item.bankName}</span>
-                                <span class="wb-tag danger" style="font-size:0.65rem; padding:0.08rem 0.3rem;">負債</span>
+                    let instHint = '';
+                    if (typeof app.getCardInstallmentSummary === 'function') {
+                        const instSum = app.getCardInstallmentSummary(item.bankName, activeMonth);
+                        if (instSum && instSum.activeCount > 0) {
+                            instHint = ` <span class="wb-tag" style="background:rgba(245,158,11,0.15); color:#f59e0b; font-size:0.65rem; padding:0.06rem 0.3rem;">🔒未到期 $${Math.round(instSum.totalUnbilled).toLocaleString()}</span>`;
+                        }
+                    }
+
+                    if (isSettled) {
+                        rankHtml += `
+                        <div style="background:rgba(16,185,129,0.06); padding:0.4rem 0.65rem; border-radius:6px; border:1px solid rgba(16,185,129,0.25); margin-bottom:0.35rem;">
+                            <div style="display:flex; justify-content:space-between; align-items:center;">
+                                <div style="display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap;">
+                                    <span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--success);"></span>
+                                    <span style="font-weight:600; font-size:0.83rem;">${item.bankName}</span>
+                                    <span class="wb-tag success" style="font-size:0.65rem; padding:0.08rem 0.35rem;">✅ 本期已繳清</span>
+                                    ${instHint}
+                                </div>
+                                <div style="text-align:right;">
+                                    <span class="mono" style="font-weight:700; font-size:0.85rem; color:var(--success);">$0</span>
+                                </div>
                             </div>
-                            <div style="text-align:right;">
-                                <span class="mono" style="font-weight:700; font-size:0.85rem; color:var(--danger);">-$${Math.round(absAmt).toLocaleString()}</span>
-                                <span style="font-size:0.73rem; color:var(--text-muted); margin-left:0.3rem;">(${debtPct}%)</span>
+                        </div>`;
+                    } else {
+                        rankHtml += `
+                        <div style="background:rgba(239,68,68,0.04); padding:0.4rem 0.65rem; border-radius:6px; border:1px solid rgba(239,68,68,0.15); margin-bottom:0.35rem;">
+                            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.2rem;">
+                                <div style="display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap;">
+                                    <span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--danger);"></span>
+                                    <span style="font-weight:600; font-size:0.83rem;">${item.bankName}</span>
+                                    <span class="wb-tag danger" style="font-size:0.65rem; padding:0.08rem 0.3rem;">本期應繳</span>
+                                    ${instHint}
+                                </div>
+                                <div style="text-align:right;">
+                                    <span class="mono" style="font-weight:700; font-size:0.85rem; color:var(--danger);">-$${Math.round(absAmt).toLocaleString()}</span>
+                                    <span style="font-size:0.73rem; color:var(--text-muted); margin-left:0.3rem;">(${debtPct}%)</span>
+                                </div>
                             </div>
-                        </div>
-                        <div style="height:3px; background:rgba(239,68,68,0.15); border-radius:2px; overflow:hidden;">
-                            <div style="width:${debtPct}%; height:100%; background:var(--danger); border-radius:2px;"></div>
-                        </div>
-                    </div>`;
+                            <div style="height:3px; background:rgba(239,68,68,0.15); border-radius:2px; overflow:hidden;">
+                                <div style="width:${debtPct}%; height:100%; background:var(--danger); border-radius:2px;"></div>
+                            </div>
+                        </div>`;
+                    }
                 });
 
                 rankHtml += `</div>`;
