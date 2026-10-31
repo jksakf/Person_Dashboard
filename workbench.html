@@ -46,13 +46,6 @@
                     <span class="sync-text">🟢 已同步磁碟</span>
                 </div>
 
-                <!-- 手機雲端雙向同步按鈕 -->
-                <button type="button" class="wb-btn sm outline" id="cloudSyncBtn"
-                    onclick="app.openCloudSyncModal()" title="手機端 Google Apps Script 雙向同調"
-                    style="border-color: rgba(56, 189, 248, 0.4); color: #38bdf8;">
-                    ☁️ 手機同步
-                </button>
-
                 <!-- 一鍵推播真實資產至手機 PWA -->
                 <button type="button" class="wb-btn sm outline" id="pushMirrorBtn"
                     onclick="app.pushRealMirrorToPhone()" title="將電腦真實資產、14家銀行餘額與股票持倉一鍵推播至手機 PWA"
@@ -890,6 +883,11 @@
                     <div class="wb-cal-stat-pill">結餘: <strong id="calNetSavings">$0</strong></div>
                     <div class="wb-cal-stat-pill">儲蓄率: <strong id="calSavingsRate">0.0%</strong></div>
                     <div class="wb-cal-stat-pill" style="color:var(--text-muted)">共 <strong id="calRecordCount">0 筆</strong></div>
+                    <button type="button" class="wb-btn sm" onclick="app.openCashReconcileModal()"
+                        title="打開皮夾清點鈔票，3秒鐘一鍵補齊現金差額或純校正餘額"
+                        style="font-size:0.85rem; padding:0.3rem 0.65rem; border-radius:9999px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.35); color:#10b981; font-weight:600; display:flex; align-items:center; gap:0.35rem; white-space:nowrap;">
+                        ⚖️ 現金盤點
+                    </button>
                     <button type="button" class="wb-btn sm" onclick="app.openRecurringModal()"
                         style="font-size:0.85rem; padding:0.3rem 0.65rem; border-radius:9999px; background:rgba(56,189,248,0.1); border:1px solid rgba(56,189,248,0.25); color:#38bdf8; display:flex; align-items:center; gap:0.35rem; white-space:nowrap;">
                         ⚙️ 週期排程 <span id="calPendingRecBadge" class="wb-tag danger"
@@ -1301,62 +1299,95 @@
         </div>
     </div>
 
-    <!-- 手機雲端雙向同步 Modal (CloudSyncModal) -->
-    <div class="wb-modal-backdrop" id="modalCloudSync">
+    <!-- ⚖️ 電腦端現金一鍵盤點平帳 Modal (Cash Reconciliation Modal) -->
+    <div class="wb-modal-backdrop" id="modalCashReconcile" onclick="if(event.target.id==='modalCashReconcile') app.closeCashReconcileModal()">
         <div class="wb-modal" style="max-width: 520px;">
             <div class="wb-modal-header">
-                <h3>☁️ 手機雲端雙向同調設定</h3>
-                <button class="wb-modal-close" onclick="app.closeCloudSyncModal()">&times;</button>
+                <div style="display:flex; align-items:center; gap:0.5rem;">
+                    <h3 style="margin:0;">⚖️ 皮夾現金一鍵盤點平帳</h3>
+                    <span class="wb-tag" style="background:rgba(16,185,129,0.15); color:#10b981; font-size:0.75rem;">電腦端快速對帳</span>
+                </div>
+                <button class="wb-modal-close" onclick="app.closeCashReconcileModal()">&times;</button>
             </div>
             <div class="wb-modal-body">
-                <div style="font-size:0.85rem; color:var(--text-muted); margin-bottom:1rem; line-height:1.5;">
-                    將手機端透過 Google Apps Script 發布的專屬 Web App 網址連接至本機工作台。可隨時拉取手機隨手記帳，並推送最新資產計算結果至手機端。
+                <div style="font-size:0.82rem; color:var(--text-muted); margin-bottom:1rem; line-height:1.5;">
+                    不需苦苦回想漏記哪筆零頭！直接輸入目前皮夾清點的真實鈔票金額，系統將自動試算差額並一鍵平帳。
                 </div>
 
+                <!-- 1. 選擇要盤點的現金帳戶 -->
                 <div class="wb-form-group">
-                    <label class="wb-label">Google Apps Script Web App 網址 (URL)</label>
-                    <input type="url" id="syncGasUrlInput" class="wb-input" placeholder="https://script.google.com/macros/s/.../exec">
-                    <div style="font-size:0.75rem; color:var(--text-muted); margin-top:0.25rem;">
-                        請參閱 <a href="mobile/DEPLOY.md" target="_blank" style="color:var(--primary);">mobile/DEPLOY.md</a> 部署教學
+                    <label class="wb-label">盤點目標帳戶</label>
+                    <select id="cashReconAccountSelect" class="wb-select" onchange="app.onCashReconAccountChange()">
+                        <!-- 由 JS 動態填入現金/活存帳戶 -->
+                    </select>
+                </div>
+
+                <!-- 2. 並排對比：系統帳面餘額 vs 實際清點金額 -->
+                <div style="display:grid; grid-template-columns: 1fr 1fr; gap:0.85rem; margin:1rem 0;">
+                    <div style="background:rgba(255,255,255,0.03); border:1px solid var(--card-border); border-radius:10px; padding:0.85rem; text-align:center;">
+                        <div style="font-size:0.75rem; color:var(--text-muted); margin-bottom:0.35rem;">💻 系統帳面餘額</div>
+                        <div id="cashReconSystemBalance" class="mono" style="font-size:1.45rem; font-weight:700; color:var(--text-color);">$0</div>
+                    </div>
+                    <div style="background:rgba(16,185,129,0.06); border:1px solid rgba(16,185,129,0.35); border-radius:10px; padding:0.85rem; text-align:center;">
+                        <div style="font-size:0.75rem; color:#10b981; font-weight:600; margin-bottom:0.35rem;">👛 皮夾實際清點 (TWD)</div>
+                        <input type="number" id="cashReconActualInput" class="wb-input mono"
+                            placeholder="輸入實盤金額"
+                            style="text-align:center; font-size:1.25rem; font-weight:700; height:38px;"
+                            oninput="app.updateCashReconDiffPreview()">
                     </div>
                 </div>
 
-                <div class="wb-form-group">
-                    <label class="wb-label">安全同步 Token (預設: money_sync_secret_token)</label>
-                    <input type="text" id="syncTokenInput" class="wb-input" placeholder="money_sync_secret_token">
+                <!-- 3. 即時差額試算看板 -->
+                <div id="cashReconDiffBanner" style="padding:0.75rem 1rem; border-radius:8px; background:rgba(255,255,255,0.04); border:1px dashed var(--card-border); margin-bottom:1rem; display:flex; justify-content:space-between; align-items:center;">
+                    <span style="font-size:0.82rem; color:var(--text-muted);">⚡ 盤點差額試算：</span>
+                    <strong id="cashReconDiffText" class="mono" style="font-size:0.95rem; color:var(--text-muted);">請輸入皮夾實際金額</strong>
                 </div>
 
-                <div class="wb-form-group" style="display:flex; justify-content:space-between; align-items:center; background:rgba(255,255,255,0.03); padding:0.6rem 0.8rem; border-radius:8px;">
-                    <span style="font-size:0.85rem;">工作台啟動時自動同調</span>
-                    <label style="display:flex; align-items:center; cursor:pointer;">
-                        <input type="checkbox" id="syncAutoStartCheckbox" style="transform:scale(1.2);">
-                    </label>
-                </div>
-
-                <div id="syncStatusResultBox" style="margin-top:1rem; padding:0.75rem; border-radius:8px; background:rgba(0,0,0,0.2); font-size:0.8rem; color:var(--text-muted);">
-                    上次同步狀態：<span id="syncLastStatusText">尚無紀錄</span>
-                </div>
-
-                <div style="margin-top:0.75rem; display:flex; justify-content:space-between; align-items:center; background:rgba(255,255,255,0.02); padding:0.6rem 0.8rem; border-radius:8px; border:1px dashed rgba(255,255,255,0.15);">
-                    <div style="font-size:0.8rem; color:var(--text-muted);">
-                        <span>若手機已記帳但電腦遺漏：</span>
+                <!-- 4. 雙模式切換 (模式 A: 生成記帳流水 / 模式 B: 純修正餘額) -->
+                <div class="wb-form-group" style="margin-bottom:0.85rem;">
+                    <label class="wb-label">差額帳務處理方式</label>
+                    <div style="display:flex; flex-direction:column; gap:0.5rem;">
+                        <label style="display:flex; align-items:flex-start; gap:0.5rem; padding:0.65rem 0.75rem; border-radius:8px; background:rgba(56,189,248,0.08); border:1px solid rgba(56,189,248,0.25); cursor:pointer;">
+                            <input type="radio" name="cashReconMode" id="cashReconModeRecord" value="record" checked onchange="app.updateCashReconDiffPreview()" style="margin-top:0.2rem;">
+                            <div>
+                                <div style="font-size:0.85rem; font-weight:700; color:var(--text-color);">📝 補登為當月記帳流水（推薦）</div>
+                                <div style="font-size:0.74rem; color:var(--text-muted);">自動生成一筆盤點差額收支紀錄，忠實反映當月生活總開銷，日後可隨時修改分類或刪除還原。</div>
+                            </div>
+                        </label>
+                        <label style="display:flex; align-items:flex-start; gap:0.5rem; padding:0.65rem 0.75rem; border-radius:8px; background:rgba(255,255,255,0.02); border:1px solid var(--card-border); cursor:pointer;">
+                            <input type="radio" name="cashReconMode" id="cashReconModeBalanceOnly" value="balance_only" onchange="app.updateCashReconDiffPreview()" style="margin-top:0.2rem;">
+                            <div>
+                                <div style="font-size:0.85rem; font-weight:600; color:var(--text-color);">🔧 純修正帳戶餘額（不計入當月收支）</div>
+                                <div style="font-size:0.74rem; color:var(--text-muted);">直接將現金帳戶金額改為實盤數字，不產生記帳紀錄、不影響本月預算與圓餅圖。</div>
+                            </div>
+                        </label>
                     </div>
-                    <button type="button" class="wb-btn sm" id="btnForceSync" onclick="app.executeForceCloudSync()"
-                        style="color:#eab308; border-color:rgba(234,179,8,0.4);" title="向雲端索取所有暫存記錄，自動補入電腦缺漏之帳目">
-                        🔄 補拉歷史全部暫存
-                    </button>
+                </div>
+
+                <!-- 5. 若選擇模式 A，可指定歸屬分類與備註 -->
+                <div id="cashReconCategoryGroup" style="display:grid; grid-template-columns: 1fr 1fr; gap:0.75rem;">
+                    <div class="wb-form-group" style="margin-bottom:0;">
+                        <label class="wb-label">差額歸屬分類</label>
+                        <select id="cashReconCategorySelect" class="wb-select sm">
+                            <option value="📦 其他支出">📦 其他支出 (雜支漏記)</option>
+                            <option value="🍜 飲食">🍜 飲食 (餐飲零頭)</option>
+                            <option value="☕ 飲品點心">☕ 飲品點心</option>
+                            <option value="🚗 交通">🚗 交通 (停車/零錢)</option>
+                            <option value="🛍️ 購物">🛍️ 購物</option>
+                            <option value="💵 其他收入">💵 其他收入 (盤點溢餘)</option>
+                        </select>
+                    </div>
+                    <div class="wb-form-group" style="margin-bottom:0;">
+                        <label class="wb-label">自訂補充備註 (選填)</label>
+                        <input type="text" id="cashReconNoteInput" class="wb-input sm" placeholder="預設自動標註盤點前後金額">
+                    </div>
                 </div>
             </div>
-            <div class="wb-modal-footer" style="display:flex; justify-content:space-between; align-items:center;">
-                <a href="mobile/preview.html" target="_blank" class="wb-btn sm" style="text-decoration:none;">
-                    📱 預覽手機戰情版
-                </a>
-                <div style="display:flex; gap:0.5rem;">
-                    <button type="button" class="wb-btn sm" onclick="app.saveCloudSyncConfigOnly()">儲存設定</button>
-                    <button type="button" class="wb-btn sm primary" id="btnExecuteSync" onclick="app.executeCloudSyncNow()">
-                        🚀 立即雙向同步
-                    </button>
-                </div>
+            <div class="wb-modal-footer" style="display:flex; justify-content:flex-end; gap:0.5rem;">
+                <button type="button" class="wb-btn sm" onclick="app.closeCashReconcileModal()">取消</button>
+                <button type="button" class="wb-btn sm primary" id="btnConfirmCashRecon" onclick="app.executeCashReconcile()">
+                    ⚡ 確認平帳並落盤
+                </button>
             </div>
         </div>
     </div>

@@ -312,10 +312,55 @@ class CloudSyncService {
         const latestDate = dates[dates.length - 1];
 
         let newAddedCount = 0;
+        let revertedCount = 0;
         const addedRecordIds = [];
+        const revertedRecordIds = [];
+
+        // 智慧帳戶尋找器：支援完全相等與模糊包含匹配
+        const findBankInLatest = (accName) => {
+            if (!accName || !Array.isArray(data.bankAssets) || !latestDate) return null;
+            const clean = String(accName).trim().toLowerCase();
+            const monthAssets = data.bankAssets.filter(b => b.date === latestDate);
+            return monthAssets.find(b => (b.bankName || '').trim().toLowerCase() === clean)
+                || monthAssets.find(b => (b.bankName || '').toLowerCase().includes(clean))
+                || monthAssets.find(b => clean.includes((b.bankName || '').toLowerCase()));
+        };
+
+        const adjustBankBalance = (targetBank, delta) => {
+            if (!targetBank) return;
+            targetBank.twdAmount = Math.round((Number(targetBank.twdAmount) || Number(targetBank.originalAmount) || 0) + delta);
+            targetBank.originalAmount = targetBank.twdAmount;
+        };
 
         for (const rec of records) {
             if (!rec || !rec.id) continue;
+
+            // 情境 B：處理手機端發送之「已落盤撤回墓碑 (Tombstone / Deletion Notice)」
+            const isDeleteAction = rec.deleted === true || rec.action === 'delete' || rec.type === 'delete';
+            const targetId = rec.targetRecordId || (rec.id.startsWith('del_') ? rec.id.replace(/^del_/, '') : rec.id);
+
+            if (isDeleteAction) {
+                const existingIdx = data.dailyRecords.findIndex(r => r.id === targetId);
+                if (existingIdx !== -1) {
+                    const removed = data.dailyRecords[existingIdx];
+                    const amt = Number(removed.amount) || 0;
+                    // 反向回補銀行餘額
+                    if (removed.type === 'expense') {
+                        adjustBankBalance(findBankInLatest(removed.account), amt);
+                    } else if (removed.type === 'income') {
+                        adjustBankBalance(findBankInLatest(removed.account), -amt);
+                    } else if (removed.type === 'transfer') {
+                        adjustBankBalance(findBankInLatest(removed.account), amt);
+                        if (removed.toAccount) adjustBankBalance(findBankInLatest(removed.toAccount), -amt);
+                    }
+                    data.dailyRecords.splice(existingIdx, 1);
+                    existingIdMap.delete(targetId);
+                    revertedCount++;
+                    revertedRecordIds.push(targetId);
+                }
+                continue;
+            }
+
             if (!existingIdMap.has(rec.id)) {
                 const newRecord = {
                     id: rec.id,
@@ -335,45 +380,32 @@ class CloudSyncService {
                 addedRecordIds.push(rec.id);
                 newAddedCount++;
 
-                // 動態調整銀行活存餘額
+                // 動態調整銀行活存或信用卡負債餘額
                 const amt = Number(rec.amount) || 0;
                 if (data.bankAssets && latestDate) {
                     if (rec.type === 'expense') {
-                        const targetBank = data.bankAssets.find(b => b.date === latestDate && b.bankName === rec.account);
-                        if (targetBank) {
-                            targetBank.twdAmount = (Number(targetBank.twdAmount) || 0) - amt;
-                            targetBank.originalAmount = (Number(targetBank.originalAmount) || 0) - amt;
-                        }
+                        adjustBankBalance(findBankInLatest(rec.account), -amt);
                     } else if (rec.type === 'income') {
-                        const targetBank = data.bankAssets.find(b => b.date === latestDate && b.bankName === rec.account);
-                        if (targetBank) {
-                            targetBank.twdAmount = (Number(targetBank.twdAmount) || 0) + amt;
-                            targetBank.originalAmount = (Number(targetBank.originalAmount) || 0) + amt;
-                        }
+                        adjustBankBalance(findBankInLatest(rec.account), amt);
                     } else if (rec.type === 'transfer' && rec.toAccount) {
-                        const fromBank = data.bankAssets.find(b => b.date === latestDate && b.bankName === rec.account);
-                        const toBank = data.bankAssets.find(b => b.date === latestDate && b.bankName === rec.toAccount);
-                        if (fromBank) {
-                            fromBank.twdAmount = (Number(fromBank.twdAmount) || 0) - amt;
-                            fromBank.originalAmount = (Number(fromBank.originalAmount) || 0) - amt;
-                        }
-                        if (toBank) {
-                            toBank.twdAmount = (Number(toBank.twdAmount) || 0) + amt;
-                            toBank.originalAmount = (Number(toBank.originalAmount) || 0) + amt;
-                        }
+                        adjustBankBalance(findBankInLatest(rec.account), -amt);
+                        adjustBankBalance(findBankInLatest(rec.toAccount), amt);
                     }
                 }
             }
         }
 
-        if (newAddedCount > 0) {
+        if (newAddedCount > 0 || revertedCount > 0) {
             effectiveSaveFn(data);
         }
 
         return {
             success: true,
             addedCount: newAddedCount,
-            addedRecordIds: addedRecordIds
+            archivedCount: newAddedCount,
+            revertedCount: revertedCount,
+            addedRecordIds: addedRecordIds,
+            revertedRecordIds: revertedRecordIds
         };
     }
 

@@ -978,7 +978,15 @@ class WorkbenchApp {
             await this.loadData();
             this.switchView(this.currentView || 'daily');
 
-            this.showToast(`🎉 成功接收 ${json.archivedCount} 筆手機記帳，銀行帳戶餘額已自動扣減！`, 'success');
+            const added = json.archivedCount ?? json.addedCount ?? 0;
+            const reverted = json.revertedCount ?? 0;
+            let toastMsg = `🎉 成功接收 ${added} 筆手機記帳，銀行帳戶餘額已自動同步！`;
+            if (reverted > 0 && added > 0) {
+                toastMsg = `🎉 成功接收 ${added} 筆新記帳，並同步撤回 ${reverted} 筆手機刪除紀錄（餘額已自動回補）！`;
+            } else if (reverted > 0) {
+                toastMsg = `🗑️ 已同步撤回 ${reverted} 筆手機端刪除之記帳，對應銀行餘額已自動回補！`;
+            }
+            this.showToast(toastMsg, 'success');
         } catch (err) {
             console.error('[CloudSync] 接收手機記帳失敗:', err);
             this.showToast(`接收失敗: ${err.message}`, 'danger');
@@ -1037,6 +1045,20 @@ class WorkbenchApp {
                 pnlPercent: Number(h.unrealizedRate || 0)
             }));
 
+            // 附上最近 30 筆已落盤記帳流水，支援手機端「情境 B：已落盤記帳打錯一鍵撤回」
+            const recentArchivedRecords = (this.data.dailyRecords || []).slice(0, 30).map(r => ({
+                id: r.id,
+                date: r.date,
+                type: r.type,
+                category: r.category,
+                amount: Number(r.amount) || 0,
+                reimbursableAmount: Number(r.reimbursableAmount) || 0,
+                account: r.account,
+                toAccount: r.toAccount || '',
+                note: r.note || '',
+                archivedOnPc: true
+            }));
+
             const nowStr = new Date().toLocaleString('zh-TW', { hour12: false });
             const mirrorPayload = {
                 updatedAt: nowStr,
@@ -1049,6 +1071,7 @@ class WorkbenchApp {
                 totalBankCash: Math.round(metrics.bankTotalTwd || 0),
                 bankAccounts: bankAccounts,
                 stockHoldings: stockHoldings,
+                recentArchivedRecords: recentArchivedRecords,
                 expenseCategories: ['🍜 飲食', '🚌 交通', '🛍️ 購物', '☕ 飲品', '🏠 居住', '🎬 娛樂', '🩺 醫療', '📚 學習', '📦 其他支出']
             };
 

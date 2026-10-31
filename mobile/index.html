@@ -2054,7 +2054,7 @@ function renderQuickRecentList() {
   var container = document.getElementById('quickRecentList');
   if (!container) return;
 
-  var items = (state.recentInboxData || []).slice(0, 3);
+  var items = (state.recentInboxData || []).filter(function(x) { return !x.deleted && x.action !== 'delete'; }).slice(0, 3);
   if (items.length === 0) {
     container.innerHTML = '<div class="list-item" style="color: var(--text-dim); justify-content: center;">尚無暫存紀錄</div>';
     return;
@@ -2068,17 +2068,20 @@ function renderQuickRecentList() {
 
     html += '<div class="list-item">' +
       '<div class="item-left">' +
-        '<div class="item-icon">' + (item.category.slice(0, 2) || '📝') + '</div>' +
+        '<div class="item-icon">' + ((item.category || '📝').slice(0, 2)) + '</div>' +
         '<div class="item-details">' +
           '<div class="item-title">' + escapeHtml(item.category) + (item.note ? ' · ' + escapeHtml(item.note) : '') + '</div>' +
           '<div class="item-subtitle">' + escapeHtml(item.account) + ' ｜ ' + item.date + '</div>' +
         '</div>' +
       '</div>' +
-      '<div class="item-right">' +
-        '<div class="item-amount maskable-num ' + (isExp ? 'down' : (isInc ? 'up' : '')) + '">' +
-          (isExp ? '-' : (isInc ? '+' : '')) + '$' + formatCurrency(amt) +
+      '<div class="item-right" style="display:flex; align-items:center; gap:8px;">' +
+        '<div style="text-align:right;">' +
+          '<div class="item-amount maskable-num ' + (isExp ? 'down' : (isInc ? 'up' : '')) + '">' +
+            (isExp ? '-' : (isInc ? '+' : '')) + '$' + formatCurrency(amt) +
+          '</div>' +
+          '<div class="item-subtext">' + (item.synced ? '🟢 已傳雲端' : '🟡 待送出') + '</div>' +
         '</div>' +
-        '<div class="item-subtext">' + (item.synced ? '🟢 已傳雲端' : '🟡 待送出') + '</div>' +
+        '<button class="tx-action-btn" onclick="deleteTransaction(\'' + item.id + '\')" title="刪除此筆暫存記帳">🗑️</button>' +
       '</div>' +
     '</div>';
   });
@@ -2089,13 +2092,22 @@ function renderQuickRecentList() {
 
 function renderTransactionsTab() {
   var container = document.getElementById('fullTransactionsList');
-  var records = state.recentInboxData || [];
+  var pendingRecords = (state.recentInboxData || []).filter(function(x) { return !x.deleted && x.action !== 'delete'; });
+  var tombstoneIds = new Set(
+    (state.recentInboxData || [])
+      .filter(function(x) { return x.deleted || x.action === 'delete'; })
+      .map(function(x) { return x.targetRecordId || x.id.replace(/^del_/, ''); })
+  );
+  var archivedRecords = ((state.mirrorData && state.mirrorData.recentArchivedRecords) || []).filter(function(r) {
+    return !tombstoneIds.has(r.id);
+  });
 
   var totalExp = 0;
   var totalInc = 0;
   var totalReimb = 0;
 
-  records.forEach(function(r) {
+  var allActive = pendingRecords.concat(archivedRecords);
+  allActive.forEach(function(r) {
     var amt = Number(r.amount || 0);
     var reimb = Number(r.reimbursableAmount || 0);
     if (r.type === 'expense') {
@@ -2109,29 +2121,30 @@ function renderTransactionsTab() {
   document.getElementById('txMonthExpense').innerText = '-$' + formatCurrency(totalExp);
   document.getElementById('txMonthIncome').innerText = '+$' + formatCurrency(totalInc);
   document.getElementById('txMonthReimb').innerText = '+$' + formatCurrency(totalReimb);
-  document.getElementById('txPendingCount').innerText = records.length + ' 筆';
-  document.getElementById('txTotalCountBadge').innerText = '共 ' + records.length + ' 筆';
+  document.getElementById('txPendingCount').innerText = pendingRecords.length + ' 筆';
+  document.getElementById('txTotalCountBadge').innerText = '共 ' + allActive.length + ' 筆';
 
-  if (!records || records.length === 0) {
+  if (allActive.length === 0) {
     container.innerHTML = '<div class="list-card"><div class="list-item" style="color: var(--text-dim); justify-content: center;">本月尚無隨手記帳紀錄</div></div>';
     return;
   }
 
   var html = '';
-  records.forEach(function(r) {
+  pendingRecords.forEach(function(r) {
     var amt = Number(r.amount || 0);
     var isExp = r.type === 'expense';
     var isInc = r.type === 'income';
 
     html += '<div class="tx-item">' +
       '<div class="tx-left">' +
-        '<div class="tx-icon-wrap">' + (r.category.slice(0, 2) || '📝') + '</div>' +
+        '<div class="tx-icon-wrap">' + ((r.category || '📝').slice(0, 2)) + '</div>' +
         '<div class="tx-info">' +
           '<div class="tx-title">' + escapeHtml(r.category) + (r.note ? ' · ' + escapeHtml(r.note) : '') + '</div>' +
           '<div class="tx-subtitle">' +
             '<span>' + escapeHtml(r.account) + '</span>' +
             '<span>·</span>' +
             '<span>' + r.date + '</span>' +
+            '<span style="color:#38bdf8;">[雲端暫存]</span>' +
             (r.reimbursableAmount > 0 ? '<span style="color: var(--accent-amber); font-weight: 600;">[代墊 $' + formatCurrency(r.reimbursableAmount) + ']</span>' : '') +
           '</div>' +
         '</div>' +
@@ -2140,7 +2153,35 @@ function renderTransactionsTab() {
         '<div class="tx-amount maskable-num ' + (isExp ? 'exp' : (isInc ? 'inc' : 'tra')) + '">' +
           (isExp ? '-' : (isInc ? '+' : '')) + '$' + formatCurrency(amt) +
         '</div>' +
-        '<button class="tx-action-btn" onclick="deleteTransaction(\'' + r.id + '\')">刪除</button>' +
+        '<button class="tx-action-btn" onclick="deleteTransaction(\'' + r.id + '\')">🗑️ 刪除</button>' +
+      '</div>' +
+    '</div>';
+  });
+
+  archivedRecords.forEach(function(r) {
+    var amt = Number(r.amount || 0);
+    var isExp = r.type === 'expense';
+    var isInc = r.type === 'income';
+
+    html += '<div class="tx-item" style="opacity:0.92;">' +
+      '<div class="tx-left">' +
+        '<div class="tx-icon-wrap">' + ((r.category || '📝').slice(0, 2)) + '</div>' +
+        '<div class="tx-info">' +
+          '<div class="tx-title">' + escapeHtml(r.category) + (r.note ? ' · ' + escapeHtml(r.note) : '') + '</div>' +
+          '<div class="tx-subtitle">' +
+            '<span>' + escapeHtml(r.account) + '</span>' +
+            '<span>·</span>' +
+            '<span>' + r.date + '</span>' +
+            '<span style="color:#10b981;">[電腦已落盤]</span>' +
+            (r.reimbursableAmount > 0 ? '<span style="color: var(--accent-amber); font-weight: 600;">[代墊 $' + formatCurrency(r.reimbursableAmount) + ']</span>' : '') +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="tx-right">' +
+        '<div class="tx-amount maskable-num ' + (isExp ? 'exp' : (isInc ? 'inc' : 'tra')) + '">' +
+          (isExp ? '-' : (isInc ? '+' : '')) + '$' + formatCurrency(amt) +
+        '</div>' +
+        '<button class="tx-action-btn" onclick="deleteArchivedTransaction(\'' + r.id + '\')">↩️ 撤回</button>' +
       '</div>' +
     '</div>';
   });
@@ -2150,7 +2191,7 @@ function renderTransactionsTab() {
 }
 
 function deleteTransaction(id) {
-  if (!confirm('確定刪除這筆隨手記帳紀錄？')) return;
+  if (!confirm('確定刪除這筆隨手記帳紀錄？（將自雲端緩衝區直接抹除）')) return;
 
   state.recentInboxData = (state.recentInboxData || []).filter(function(r) { return r.id !== id; });
   OutboxQueue.remove(id);
@@ -2161,7 +2202,30 @@ function deleteTransaction(id) {
 
   renderTransactionsTab();
   renderQuickRecentList();
-  showToast('已刪除紀錄');
+  showToast('🗑️ 已自雲端抹除該筆暫存記帳');
+}
+
+function deleteArchivedTransaction(id) {
+  if (!confirm('此筆記帳已同步至電腦落盤。確定要發送「撤回指令」讓電腦端自動剔除並回補銀行餘額嗎？')) return;
+
+  var tombstoneId = 'del_' + id;
+  var tombstone = {
+    id: tombstoneId,
+    targetRecordId: id,
+    action: 'delete',
+    deleted: true,
+    createdAt: new Date().toISOString()
+  };
+
+  if (!state.recentInboxData) state.recentInboxData = [];
+  state.recentInboxData.unshift(tombstone);
+
+  if (window.firestoreDb) {
+    window.firestoreDb.collection('ledger_transactions').doc(tombstoneId).set(tombstone).catch(function(e){ console.warn(e); });
+  }
+
+  renderTransactionsTab();
+  showToast('↩️ 已發送撤回標記，電腦下次接收時將自動剔除並回補餘額');
 }
 
 function loadPendingFirestoreTransactions() {

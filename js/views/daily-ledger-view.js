@@ -1314,9 +1314,266 @@ class DailyLedgerView {
             this.selectedReimbIds.clear();
             this.renderDailyLedger();
             if (typeof app.showToast === 'function') {
-                app.showToast(`🎉 已成功結清 ${count} 筆代墊款 (共 ${Math.round(totalSettled).toLocaleString()}) 並落盤！`, 'success');
+                app.showToast(`🎉 已成功結清 ${count} 筆代墊款 (共 $${Math.round(totalSettled).toLocaleString()}) 並落盤！`, 'success');
             }
         }, 300);
+    }
+
+    // ==========================================
+    // ⚖️ 電腦端「皮夾現金一鍵盤點平帳 (Cash Reconciliation)」模組 (Milestone 2.3)
+    // ==========================================
+    _getTargetMonthCashCandidates() {
+        const app = this.app || (typeof window !== 'undefined' ? window.app : this);
+        const curMonth = (this.currentMonth || this.getCurrentMonthStr()).replace('-', '/');
+        if (typeof app.ensureBankAssetsForMonth === 'function') {
+            app.ensureBankAssetsForMonth(curMonth);
+        }
+
+        let monthAssets = (this.data.bankAssets || []).filter(b => (b.date || '').startsWith(curMonth));
+        if (monthAssets.length === 0 && typeof app.getLatestBankAssets === 'function') {
+            monthAssets = app.getLatestBankAssets() || [];
+        }
+
+        // 過濾出非負債/非信用卡之活存與現金帳戶，且將含「現金 / 皮夾 / 零用 / Cash」排在最前面
+        const candidates = monthAssets.filter(b => {
+            const name = (b.bankName || '').toLowerCase();
+            const type = b.accountType || '';
+            return type !== '負債' && !name.includes('信用卡') && !name.includes('負債');
+        });
+
+        candidates.sort((a, b) => {
+            const aIsCash = /現金|皮夾|零用|錢包|cash/i.test(a.bankName || '') ? 0 : 1;
+            const bIsCash = /現金|皮夾|零用|錢包|cash/i.test(b.bankName || '') ? 0 : 1;
+            return aIsCash - bIsCash;
+        });
+
+        return { curMonth, candidates, allMonthAssets: monthAssets };
+    }
+
+    openCashReconcileModal() {
+        const modal = document.getElementById('modalCashReconcile');
+        if (!modal) return;
+
+        const { candidates } = this._getTargetMonthCashCandidates();
+        const selectEl = document.getElementById('cashReconAccountSelect');
+        if (selectEl) {
+            let html = '';
+            const hasExplicitCash = candidates.some(b => /現金|皮夾|零用|錢包|cash/i.test(b.bankName || ''));
+            if (!hasExplicitCash) {
+                html += `<option value="__CREATE_CASH__">✨ 現金 (自動建立「現金」專屬帳戶)</option>`;
+            }
+            candidates.forEach(b => {
+                const bal = Math.round(parseFloat(b.twdAmount) || parseFloat(b.originalAmount) || 0);
+                html += `<option value="${b.bankName}">${b.bankName} (帳面: $${bal.toLocaleString()})</option>`;
+            });
+            selectEl.innerHTML = html;
+        }
+
+        const actualInput = document.getElementById('cashReconActualInput');
+        if (actualInput) actualInput.value = '';
+        const noteInput = document.getElementById('cashReconNoteInput');
+        if (noteInput) noteInput.value = '';
+        const modeRec = document.getElementById('cashReconModeRecord');
+        if (modeRec) modeRec.checked = true;
+
+        this.onCashReconAccountChange();
+        modal.classList.add('active');
+        setTimeout(() => {
+            if (actualInput) actualInput.focus();
+        }, 80);
+    }
+
+    closeCashReconcileModal() {
+        const modal = document.getElementById('modalCashReconcile');
+        if (modal) modal.classList.remove('active');
+    }
+
+    onCashReconAccountChange() {
+        const selectEl = document.getElementById('cashReconAccountSelect');
+        const sysBalEl = document.getElementById('cashReconSystemBalance');
+        if (!selectEl || !sysBalEl) return;
+
+        const selectedName = selectEl.value;
+        if (selectedName === '__CREATE_CASH__') {
+            sysBalEl.textContent = '$0';
+        } else {
+            const { candidates } = this._getTargetMonthCashCandidates();
+            const found = candidates.find(b => b.bankName === selectedName);
+            const bal = found ? Math.round(parseFloat(found.twdAmount) || parseFloat(found.originalAmount) || 0) : 0;
+            sysBalEl.textContent = `$${bal.toLocaleString()}`;
+        }
+        this.updateCashReconDiffPreview();
+    }
+
+    updateCashReconDiffPreview() {
+        const selectEl = document.getElementById('cashReconAccountSelect');
+        const actualInput = document.getElementById('cashReconActualInput');
+        const diffTextEl = document.getElementById('cashReconDiffText');
+        const diffBanner = document.getElementById('cashReconDiffBanner');
+        const catGroup = document.getElementById('cashReconCategoryGroup');
+        const catSelect = document.getElementById('cashReconCategorySelect');
+        const modeRecord = document.getElementById('cashReconModeRecord')?.checked !== false;
+
+        if (catGroup) {
+            catGroup.style.display = modeRecord ? 'grid' : 'none';
+        }
+        if (!selectEl || !actualInput || !diffTextEl) return;
+
+        const selectedName = selectEl.value;
+        let sysBal = 0;
+        if (selectedName !== '__CREATE_CASH__') {
+            const { candidates } = this._getTargetMonthCashCandidates();
+            const found = candidates.find(b => b.bankName === selectedName);
+            sysBal = found ? Math.round(parseFloat(found.twdAmount) || parseFloat(found.originalAmount) || 0) : 0;
+        }
+
+        const rawActual = actualInput.value.trim();
+        if (rawActual === '' || isNaN(parseFloat(rawActual))) {
+            diffTextEl.textContent = '請輸入皮夾實際金額';
+            diffTextEl.style.color = 'var(--text-muted)';
+            if (diffBanner) diffBanner.style.borderColor = 'var(--card-border)';
+            return;
+        }
+
+        const actualBal = Math.round(parseFloat(rawActual));
+        const delta = actualBal - sysBal;
+
+        if (delta === 0) {
+            diffTextEl.textContent = '✨ 帳面與皮夾完全吻合 ($0 誤差)';
+            diffTextEl.style.color = '#10b981';
+            if (diffBanner) diffBanner.style.borderColor = 'rgba(16,185,129,0.4)';
+        } else if (delta < 0) {
+            const absDiff = Math.abs(delta);
+            diffTextEl.textContent = modeRecord
+                ? `🔴 短少 -$${absDiff.toLocaleString()} (將自動補登一筆 $${absDiff.toLocaleString()} 支出)`
+                : `🔴 短少 -$${absDiff.toLocaleString()} (將直接修正帳戶餘額為 $${actualBal.toLocaleString()})`;
+            diffTextEl.style.color = 'var(--danger)';
+            if (diffBanner) diffBanner.style.borderColor = 'rgba(239,68,68,0.4)';
+            if (catSelect && catSelect.value === '💵 其他收入') {
+                catSelect.value = '📦 其他支出';
+            }
+        } else {
+            diffTextEl.textContent = modeRecord
+                ? `🟢 溢餘 +$${delta.toLocaleString()} (將自動補登一筆 +$${delta.toLocaleString()} 收入)`
+                : `🟢 溢餘 +$${delta.toLocaleString()} (將直接修正帳戶餘額為 $${actualBal.toLocaleString()})`;
+            diffTextEl.style.color = '#10b981';
+            if (diffBanner) diffBanner.style.borderColor = 'rgba(16,185,129,0.4)';
+            if (catSelect) {
+                catSelect.value = '💵 其他收入';
+            }
+        }
+    }
+
+    executeCashReconcile() {
+        const selectEl = document.getElementById('cashReconAccountSelect');
+        const actualInput = document.getElementById('cashReconActualInput');
+        if (!selectEl || !actualInput) return;
+
+        const rawActual = actualInput.value.trim();
+        if (rawActual === '' || isNaN(parseFloat(rawActual)) || parseFloat(rawActual) < 0) {
+            alert('請輸入大於或等於 0 的皮夾實際金額！');
+            actualInput.focus();
+            return;
+        }
+
+        const actualBal = Math.round(parseFloat(rawActual));
+        const modeRecord = document.getElementById('cashReconModeRecord')?.checked !== false;
+        const catSelect = document.getElementById('cashReconCategorySelect');
+        const customNote = (document.getElementById('cashReconNoteInput')?.value || '').trim();
+        const app = this.app || (typeof window !== 'undefined' ? window.app : this);
+
+        const { curMonth, candidates, allMonthAssets } = this._getTargetMonthCashCandidates();
+        let targetAccountName = selectEl.value;
+        let targetAsset = null;
+
+        if (targetAccountName === '__CREATE_CASH__') {
+            targetAccountName = '現金';
+            const latestDate = allMonthAssets.length > 0 ? allMonthAssets[0].date : `${curMonth}/01`;
+            targetAsset = {
+                id: `bank_${Date.now()}_cash`,
+                date: latestDate,
+                bankName: '現金',
+                accountType: '活存',
+                currency: 'TWD',
+                originalAmount: 0,
+                exchangeRate: 1,
+                twdAmount: 0,
+                includeInTotal: true,
+                note: '皮夾現金帳戶'
+            };
+            this.data.bankAssets = this.data.bankAssets || [];
+            this.data.bankAssets.push(targetAsset);
+            if (this.data.meta && Array.isArray(this.data.meta.accountList) && !this.data.meta.accountList.includes('現金')) {
+                this.data.meta.accountList.unshift('現金');
+            }
+        } else {
+            targetAsset = candidates.find(b => b.bankName === targetAccountName);
+        }
+
+        if (!targetAsset) {
+            alert('找不到對應的目標帳戶，請重試！');
+            return;
+        }
+
+        const sysBal = Math.round(parseFloat(targetAsset.twdAmount) || parseFloat(targetAsset.originalAmount) || 0);
+        const delta = actualBal - sysBal;
+
+        if (delta === 0) {
+            this.closeCashReconcileModal();
+            if (typeof app.showToast === 'function') {
+                app.showToast(`✨ [${targetAccountName}] 帳面與實盤完全吻合 ($${actualBal.toLocaleString()})，無須調整！`, 'info');
+            }
+            return;
+        }
+
+        const absDiff = Math.abs(delta);
+        const defaultNote = `[⚖️ 現金盤點] 帳面 $${sysBal.toLocaleString()} ➔ 實盤 $${actualBal.toLocaleString()}`;
+        const finalNote = customNote ? `${defaultNote} (${customNote})` : defaultNote;
+
+        if (modeRecord) {
+            // 模式 A：生成記帳流水並透過 applyRecordToBank 同步餘額
+            const isShortage = delta < 0;
+            const recordType = isShortage ? 'expense' : 'income';
+            const chosenCat = isShortage
+                ? ((catSelect && catSelect.value !== '💵 其他收入') ? catSelect.value : '📦 其他支出')
+                : '💵 其他收入';
+
+            const recDate = this.selectedDate && this.selectedDate.startsWith(curMonth)
+                ? this.selectedDate
+                : this.getTodayDateStr();
+
+            const newRecord = {
+                id: `rec_cash_recon_${Date.now()}`,
+                date: recDate,
+                type: recordType,
+                category: chosenCat,
+                amount: absDiff,
+                reimbursableAmount: 0,
+                reimbursableTarget: '',
+                account: targetAccountName,
+                toAccount: '',
+                note: finalNote
+            };
+
+            this.data.dailyRecords = this.data.dailyRecords || [];
+            this.data.dailyRecords.unshift(newRecord);
+            this.applyRecordToBank(newRecord, false);
+        } else {
+            // 模式 B：純修正帳戶餘額，不計入當月收支流水
+            targetAsset.twdAmount = actualBal;
+            targetAsset.originalAmount = actualBal;
+        }
+
+        if (typeof app.saveData === 'function') app.saveData();
+        this.closeCashReconcileModal();
+        this.renderDailyLedger();
+        if (typeof app.renderBankTable === 'function') app.renderBankTable();
+        if (typeof app.renderMetrics === 'function') app.renderMetrics();
+
+        if (typeof app.showToast === 'function') {
+            const modeLabel = modeRecord ? '已自動補登差額流水並平帳' : '已純校正帳戶餘額 (不計收支)';
+            app.showToast(`⚖️ [${targetAccountName}] 盤點完成！實盤 $${actualBal.toLocaleString()} (${modeLabel})`, 'success');
+        }
     }
 }
 
