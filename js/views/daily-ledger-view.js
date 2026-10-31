@@ -1911,6 +1911,19 @@ class DailyLedgerView {
         }
     }
 
+    renameInstallmentPlan(planId) {
+        const plan = (this.data.installmentPlans || []).find(p => p.id === planId);
+        if (!plan) return;
+        const newTitle = prompt('請輸入新的分期品項名稱：', plan.title || '');
+        if (newTitle === null || !newTitle.trim()) return;
+        plan.title = newTitle.trim();
+        const app = this.app || (typeof window !== 'undefined' ? window.app : this);
+        if (typeof app.saveData === 'function') app.saveData();
+        this.renderInstallmentModalList();
+        if (typeof app.renderBankTable === 'function') app.renderBankTable();
+        if (typeof app.showToast === 'function') app.showToast(`✏️ 已更新分期名稱為「${plan.title}」`, 'success');
+    }
+
     deleteInstallmentPlan(planId) {
         if (!confirm('確定要刪除此筆分期合約嗎？（已入帳的歷史流水將保留，未來期數不再派發）')) return;
         this.data.installmentPlans = (this.data.installmentPlans || []).filter(p => p.id !== planId);
@@ -1967,6 +1980,7 @@ class DailyLedgerView {
                 <td style="text-align:center;">${statusBadge}</td>
                 <td style="text-align:center; white-space:nowrap;">
                     ${(!st.isCompleted && !st.isPostedThisMonth) ? `<button class="wb-btn sm primary" onclick="app.postInstallmentForCurrentMonth('${p.id}')" style="font-size:0.72rem; padding:0.18rem 0.45rem;">⚡ 入帳本期</button>` : ''}
+                    <button class="wb-btn sm" onclick="app.renameInstallmentPlan('${p.id}')" style="font-size:0.72rem; padding:0.18rem 0.45rem;" title="修改分期名稱">✏️</button>
                     <button class="wb-btn sm danger" onclick="app.deleteInstallmentPlan('${p.id}')" style="font-size:0.72rem; padding:0.18rem 0.45rem;" title="刪除分期">🗑️</button>
                 </td>
             </tr>`;

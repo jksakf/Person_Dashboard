@@ -197,6 +197,53 @@ class WorkbenchApp {
 
         this.data.latestPrices = this.data.latestPrices || {};
         this.data.monthlySnapshots = this.data.monthlySnapshots || {};
+        this.data.installmentPlans = this.data.installmentPlans || [];
+
+        // v2.1 一次性既有台新信用卡雙分期 ($26,600/12期 與 $5,243/6期) 雙軌隔離遷移
+        if (this.data.meta && !this.data.meta.taishinInstallmentMigratedV21) {
+            if (this.data.installmentPlans.length === 0) {
+                this.data.installmentPlans = [
+                    {
+                        id: 'inst_taishin_26600_12m',
+                        cardAccount: '台新信用卡(負債)',
+                        title: '台新分期 A ($26,600 / 12期)',
+                        category: '🛍️ 購物',
+                        totalAmount: 26600,
+                        totalTerms: 12,
+                        paidTermsBeforeStart: 2,
+                        firstTermAmount: 2224,
+                        regularTermAmount: 2216,
+                        startMonth: '2026/08',
+                        postedMonths: ['2026/10'],
+                        enabled: true
+                    },
+                    {
+                        id: 'inst_taishin_5243_6m',
+                        cardAccount: '台新信用卡(負債)',
+                        title: '台新分期 B ($5,243 / 6期)',
+                        category: '🛍️ 購物',
+                        totalAmount: 5243,
+                        totalTerms: 6,
+                        paidTermsBeforeStart: 2,
+                        firstTermAmount: 878,
+                        regularTermAmount: 873,
+                        startMonth: '2026/08',
+                        postedMonths: ['2026/10'],
+                        enabled: true
+                    }
+                ];
+            }
+            const taishinOct = (this.data.bankAssets || []).find(
+                b => (b.date || '').startsWith('2026/10') && b.bankName === '台新信用卡(負債)' && Math.round(parseFloat(b.twdAmount) || 0) === -30425
+            );
+            if (taishinOct) {
+                taishinOct.originalAmount = -7224;
+                taishinOct.twdAmount = -7224;
+                taishinOct.accountType = '負債';
+            }
+            this.data.meta.taishinInstallmentMigratedV21 = true;
+            this.scheduleAutoSave();
+        }
 
         // 清洗 meta.accountList 雜質防呆 (避免舊快取殘留 [object Object])
         if (this.data.meta && Array.isArray(this.data.meta.accountList)) {
