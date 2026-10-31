@@ -163,72 +163,8 @@
                 </div>
             </div>
 
-            <!-- 個人總資產成長趨勢曲線 (全幅展開) -->
-            <div class="wb-chart-card" style="min-height:320px;">
-                <div class="wb-section-title">
-                    <div style="display:flex; align-items:center; gap:0.6rem;">
-                        <span style="font-weight:700;">📈 個人總資產成長趨勢曲線</span>
-                        <span style="font-size:0.78rem; color:var(--text-muted);">(含各月存款與持股市值快照)</span>
-                    </div>
-                    <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap;">
-                        <!-- 膠囊按鈕群 -->
-                        <div class="wb-pill-group" id="trendTimeRangeGroup">
-                            <button type="button" class="wb-pill-btn" onclick="app.setTrendTimeRange('6M')"
-                                data-range="6M">6M</button>
-                            <button type="button" class="wb-pill-btn" onclick="app.setTrendTimeRange('1Y')"
-                                data-range="1Y">1Y</button>
-                            <button type="button" class="wb-pill-btn" onclick="app.setTrendTimeRange('3Y')"
-                                data-range="3Y">3Y</button>
-                            <button type="button" class="wb-pill-btn active" onclick="app.setTrendTimeRange('ALL')"
-                                data-range="ALL">全部 (ALL)</button>
-                        </div>
-                        <span id="trendSummaryBadge" class="wb-tag bank">載入中...</span>
-                    </div>
-                </div>
-                <div class="wb-chart-container" style="min-height:260px;">
-                    <canvas id="netWorthTrendChart"></canvas>
-                </div>
-            </div>
-
-            <!-- 📑 月度資產結算總表 (Monthly Net Worth Ledger) -->
-            <div class="wb-table-wrapper" style="margin-top: 1.25rem;">
-                <div class="wb-table-header-box"
-                    style="display:flex; justify-content:space-between; align-items:center;">
-                    <div style="display:flex; align-items:center; gap:0.6rem;">
-                        <strong style="font-size: 0.98rem;">📑 月度資產結算總表</strong>
-                        <span style="font-size:0.8rem; color:var(--text-muted);">(月末最後一日結算，點擊「✏️ 編輯」可手動校準)</span>
-                    </div>
-                    <div style="display:flex; align-items:center; gap:0.5rem;">
-                        <button class="wb-btn sm" id="btnToggleLedgerExpand" onclick="app.toggleLedgerExpand()"
-                            style="font-size:0.78rem; padding:0.25rem 0.6rem;">
-                            展開全部月份 ▼
-                        </button>
-                    </div>
-                </div>
-                <div class="wb-table-scroll-container">
-                    <table class="wb-table">
-                        <thead>
-                            <tr>
-                                <th>月份期次</th>
-                                <th>結算基準日</th>
-                                <th class="text-right">純存款餘額 (TWD)</th>
-                                <th class="text-right">持股市值 (TWD)</th>
-                                <th class="text-right">總資產淨值 (TWD)</th>
-                                <th class="text-right">月增減額 (成長率)</th>
-                                <th style="text-align:center;">結算狀態</th>
-                                <th>備註</th>
-                                <th style="text-align:center;">操作</th>
-                            </tr>
-                        </thead>
-                        <tbody id="settlementLedgerBody">
-                            <!-- 由 JavaScript 動態填入 -->
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            <!-- 輔助圖表網格 -->
-            <div class="wb-chart-grid">
+            <!-- 核心戰情圖表網格：資產配置比重 ＆ 財務安全防守線 -->
+            <div class="wb-chart-grid" style="margin-bottom: 1.25rem;">
                 <!-- 資產分佈圓餅圖 -->
                 <div class="wb-chart-card">
                     <div class="wb-section-title">
@@ -369,7 +305,72 @@
                     </div>
                 </div>
             </div>
-        </section>
+
+            <!-- 個人總資產成長趨勢曲線 (全幅展開) -->
+            <div class="wb-chart-card" style="min-height:320px;">
+                <div class="wb-section-title">
+                    <div style="display:flex; align-items:center; gap:0.6rem;">
+                        <span style="font-weight:700;">📈 個人總資產成長趨勢曲線</span>
+                        <span style="font-size:0.78rem; color:var(--text-muted);">(含各月存款與持股市值快照)</span>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap;">
+                        <!-- 膠囊按鈕群 -->
+                        <div class="wb-pill-group" id="trendTimeRangeGroup">
+                            <button type="button" class="wb-pill-btn" onclick="app.setTrendTimeRange('6M')"
+                                data-range="6M">6M</button>
+                            <button type="button" class="wb-pill-btn" onclick="app.setTrendTimeRange('1Y')"
+                                data-range="1Y">1Y</button>
+                            <button type="button" class="wb-pill-btn" onclick="app.setTrendTimeRange('3Y')"
+                                data-range="3Y">3Y</button>
+                            <button type="button" class="wb-pill-btn active" onclick="app.setTrendTimeRange('ALL')"
+                                data-range="ALL">全部 (ALL)</button>
+                        </div>
+                        <span id="trendSummaryBadge" class="wb-tag bank">載入中...</span>
+                    </div>
+                </div>
+                <div class="wb-chart-container" style="min-height:260px;">
+                    <canvas id="netWorthTrendChart"></canvas>
+                </div>
+            </div>
+
+            <!-- 📑 月度資產結算總表 (Monthly Net Worth Ledger) -->
+            <div class="wb-table-wrapper" style="margin-top: 1.25rem;">
+                <div class="wb-table-header-box"
+                    style="display:flex; justify-content:space-between; align-items:center;">
+                    <div style="display:flex; align-items:center; gap:0.6rem;">
+                        <strong style="font-size: 0.98rem;">📑 月度資產結算總表</strong>
+                        <span style="font-size:0.8rem; color:var(--text-muted);">(月末最後一日結算，點擊「✏️ 編輯」可手動校準)</span>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:0.5rem;">
+                        <button class="wb-btn sm" id="btnToggleLedgerExpand" onclick="app.toggleLedgerExpand()"
+                            style="font-size:0.78rem; padding:0.25rem 0.6rem;">
+                            展開全部月份 ▼
+                        </button>
+                    </div>
+                </div>
+                <div class="wb-table-scroll-container">
+                    <table class="wb-table">
+                        <thead>
+                            <tr>
+                                <th>月份期次</th>
+                                <th>結算基準日</th>
+                                <th class="text-right">純存款餘額 (TWD)</th>
+                                <th class="text-right">持股市值 (TWD)</th>
+                                <th class="text-right">總資產淨值 (TWD)</th>
+                                <th class="text-right">月增減額 (成長率)</th>
+                                <th style="text-align:center;">結算狀態</th>
+                                <th>備註</th>
+                                <th style="text-align:center;">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="settlementLedgerBody">
+                            <!-- 由 JavaScript 動態填入 -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+                    </section>
 
         <!-- ==============================================
              View 2: 🏦 銀行資產頁面 (Bank Assets)

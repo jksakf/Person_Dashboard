@@ -1694,7 +1694,8 @@ header.wb-header {
 }
 
 @media (max-width: 900px) {
-    .wb-category-analytics-grid {
+    .wb-category-analytics-grid,
+    .wb-chart-grid {
         grid-template-columns: 1fr;
     }
 }
