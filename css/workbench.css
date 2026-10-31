@@ -1,4 +1,4 @@
-:root {
+﻿:root {
     /* 淺色主題 (Light Theme) */
     --bg-color: #f1f5f9;
     --text-color: #0f172a;
@@ -1677,57 +1677,119 @@ header.wb-header {
     box-shadow: 0 0 8px rgba(239, 68, 68, 0.4);
 }
 
-/* 3. 支出分類佔比與排行榜 */
-.wb-category-analytics-card {
-    background: var(--card-bg);
-    border: 1px solid var(--card-border);
+/* =================================================================
+   🏷️ 天天記帳：互動式分類膠囊濾鏡條 (Category Filter Deck)
+   ================================================================= */
+.wb-category-deck-card {
+    background-color: var(--preview-card-bg);
+    border: 1px solid var(--preview-border);
     border-radius: var(--radius-md);
-    padding: 1.25rem;
-    margin-top: 1.25rem;
-}
-
-.wb-category-analytics-grid {
-    display: grid;
-    grid-template-columns: minmax(320px, 380px) 1fr;
-    gap: 1.5rem;
-    align-items: center;
-}
-
-@media (max-width: 900px) {
-    .wb-category-analytics-grid,
-    .wb-chart-grid {
-        grid-template-columns: 1fr;
-    }
-}
-
-.wb-category-rank-list {
+    padding: 0.65rem 0.95rem;
+    box-shadow: var(--card-shadow);
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
-    max-height: 280px;
-    overflow-y: auto;
-    padding-right: 0.4rem;
 }
 
-.wb-category-rank-item {
-    background: rgba(255, 255, 255, 0.02);
-    border: 1px solid rgba(255, 255, 255, 0.05);
-    border-radius: 6px;
-    padding: 0.5rem 0.75rem;
-}
-
-.wb-category-rank-item-header {
+.wb-category-deck-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 0.3rem;
+    font-size: 0.8rem;
 }
 
-.wb-category-rank-item-bar {
+.wb-category-deck-scroll {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    overflow-x: auto;
+    padding-bottom: 0.2rem;
+    scrollbar-width: thin;
+}
+
+.wb-category-deck-scroll::-webkit-scrollbar {
     height: 4px;
+}
+
+.wb-category-deck-scroll::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.15);
+    border-radius: 4px;
+}
+
+.wb-cat-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.35rem 0.65rem;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid var(--card-border);
+    border-radius: 20px;
+    font-size: 0.78rem;
+    color: var(--text-color);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.18s ease;
+    user-select: none;
+}
+
+[data-theme="light"] .wb-cat-pill {
+    background: rgba(15, 23, 42, 0.03);
+    border-color: rgba(15, 23, 42, 0.1);
+}
+
+.wb-cat-pill:hover {
+    background: rgba(56, 189, 248, 0.08);
+    border-color: rgba(56, 189, 248, 0.35);
+    transform: translateY(-1px);
+}
+
+.wb-cat-pill.active {
+    background: rgba(14, 165, 233, 0.18);
+    border-color: #38bdf8;
+    color: #38bdf8;
+    font-weight: 700;
+    box-shadow: 0 0 10px rgba(56, 189, 248, 0.2);
+}
+
+.wb-cat-pill-amount {
+    color: var(--danger);
+    font-family: var(--font-mono);
+    font-weight: 600;
+}
+
+.wb-cat-pill.active .wb-cat-pill-amount {
+    color: #f87171;
+}
+
+.wb-cat-pill-badge {
     background: rgba(255, 255, 255, 0.08);
-    border-radius: 2px;
-    overflow: hidden;
+    border-radius: 10px;
+    padding: 1px 5px;
+    font-size: 0.7rem;
+    color: var(--text-muted);
+}
+
+.wb-cat-pill.active .wb-cat-pill-badge {
+    background: rgba(56, 189, 248, 0.25);
+    color: #38bdf8;
+}
+
+.wb-feed-filter-banner {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: rgba(56, 189, 248, 0.06);
+    border: 1px solid rgba(56, 189, 248, 0.25);
+    border-radius: var(--radius-sm);
+    padding: 0.5rem 0.75rem;
+    margin-bottom: 0.75rem;
+    font-size: 0.8rem;
+}
+
+@media (max-width: 900px) {
+    .wb-chart-grid {
+        grid-template-columns: 1fr;
+    }
 }
 
 /* 4. 排程開關 Switch Toggle */
