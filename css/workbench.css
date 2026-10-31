@@ -190,22 +190,26 @@ header.wb-header {
 .wb-header-actions {
     display: flex;
     align-items: center;
-    gap: 0.6rem;
+    gap: 0.5rem;
+    flex-wrap: wrap;
 }
 
 .wb-kpi-summary-pill {
-    display: flex;
+    display: inline-flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.45rem;
     background-color: var(--input-bg);
     border: 1px solid var(--card-border);
-    padding: 0.35rem 0.75rem;
+    padding: 0 0.75rem;
+    height: 30px;
     border-radius: 9999px;
-    font-size: 0.85rem;
+    font-size: 0.82rem;
+    white-space: nowrap;
 }
 
 .wb-kpi-val {
     font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
     font-weight: 700;
     color: var(--primary);
 }
@@ -213,15 +217,17 @@ header.wb-header {
 .wb-sync-badge-pill {
     display: inline-flex;
     align-items: center;
-    gap: 0.45rem;
+    gap: 0.4rem;
     background-color: var(--input-bg);
     border: 1px solid var(--card-border);
-    padding: 0.35rem 0.75rem;
+    padding: 0 0.7rem;
+    height: 30px;
     border-radius: 9999px;
-    font-size: 0.78rem;
+    font-size: 0.76rem;
     color: var(--text-muted);
     transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     user-select: none;
+    white-space: nowrap;
 }
 
 .wb-sync-badge-pill .sync-dot {
@@ -361,6 +367,7 @@ header.wb-header {
 
 .wb-kpi-num {
     font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
     font-size: 1.45rem;
     font-weight: 700;
 }
@@ -410,20 +417,24 @@ header.wb-header {
     position: sticky;
     top: 0;
     z-index: 10;
+    white-space: nowrap;
 }
 
 .wb-table td {
-    padding: 0.65rem 0.85rem;
+    padding: 0.62rem 0.85rem;
     border-bottom: 1px solid var(--card-border);
     color: var(--text-color);
+    vertical-align: middle;
 }
 
 .wb-table tr:hover td {
     background-color: var(--primary-light);
 }
 
-.wb-table td.mono {
+.wb-table td.mono,
+.mono {
     font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
 }
 
 .wb-table td.text-right,
@@ -1037,52 +1048,229 @@ header.wb-header {
     }
 }
 
-/* 月曆頂部導航與統計看板 */
-.wb-calendar-header {
+/* =================================================================
+   📅 天天記帳：一體化雙層指揮艙卡片 (FinTech Unified Command Deck)
+   ================================================================= */
+.wb-daily-command-deck {
+    background-color: var(--preview-card-bg);
+    border: 1px solid var(--preview-border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--card-shadow);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+
+.wb-daily-deck-top {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 1rem;
+    padding: 0.7rem 1.15rem;
+    border-bottom: 1px solid var(--card-border);
+    background: rgba(255, 255, 255, 0.015);
+    gap: 0.75rem;
     flex-wrap: wrap;
-    gap: 0.5rem;
+}
+
+[data-theme="light"] .wb-daily-deck-top {
+    background: rgba(15, 23, 42, 0.015);
 }
 
 .wb-calendar-title-box {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.55rem;
 }
 
-.wb-calendar-month-title {
-    font-size: 1.25rem;
-    font-weight: 700;
-    color: var(--text-color);
-    min-width: 140px;
-}
-
-.wb-calendar-stats {
-    display: flex;
+/* 一體化分段式月份切換器 (Segmented Month Stepper) */
+.wb-month-stepper {
+    display: inline-flex;
     align-items: center;
-    gap: 0.45rem;
-    flex-wrap: wrap;
-}
-
-.wb-cal-stat-pill {
-    padding: 0.3rem 0.65rem;
-    border-radius: 9999px;
-    font-size: 0.88rem;
-    font-weight: 600;
-    background: rgba(255, 255, 255, 0.05);
+    background-color: var(--input-bg);
     border: 1px solid var(--card-border);
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
-    line-height: 1.35;
+    border-radius: var(--radius-sm);
+    height: 32px;
+    padding: 2px;
+}
+
+.wb-stepper-btn {
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 0 0.65rem;
+    height: 100%;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.15s ease;
     white-space: nowrap;
 }
 
-[data-theme="light"] .wb-cal-stat-pill {
-    background: rgba(0, 0, 0, 0.04);
+.wb-stepper-btn:hover {
+    background-color: rgba(56, 189, 248, 0.12);
+    color: var(--primary);
+}
+
+.wb-calendar-month-title {
+    font-size: 1.02rem;
+    font-weight: 700;
+    color: var(--text-color);
+    min-width: 128px;
+    text-align: center;
+    padding: 0 0.5rem;
+    letter-spacing: 0.3px;
+    border-left: 1px solid var(--card-border);
+    border-right: 1px solid var(--card-border);
+}
+
+.wb-daily-deck-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.wb-deck-action-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.38rem;
+    height: 32px;
+    padding: 0 0.85rem;
+    border-radius: var(--radius-sm);
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.16s ease;
+    white-space: nowrap;
+}
+
+.wb-deck-action-btn.emerald {
+    background: rgba(16, 185, 129, 0.1);
+    border: 1px solid rgba(16, 185, 129, 0.32);
+    color: #10b981;
+}
+.wb-deck-action-btn.emerald:hover {
+    background: rgba(16, 185, 129, 0.2);
+    border-color: #10b981;
+    transform: translateY(-1px);
+}
+
+.wb-deck-action-btn.amber {
+    background: rgba(245, 158, 11, 0.1);
+    border: 1px solid rgba(245, 158, 11, 0.32);
+    color: #f59e0b;
+}
+.wb-deck-action-btn.amber:hover {
+    background: rgba(245, 158, 11, 0.2);
+    border-color: #f59e0b;
+    transform: translateY(-1px);
+}
+
+.wb-deck-action-btn.sky {
+    background: rgba(56, 189, 248, 0.1);
+    border: 1px solid rgba(56, 189, 248, 0.3);
+    color: #38bdf8;
+}
+.wb-deck-action-btn.sky:hover {
+    background: rgba(56, 189, 248, 0.2);
+    border-color: #38bdf8;
+    transform: translateY(-1px);
+}
+
+/* 第二層：5 欄滿版對稱財務指標帶 (5-Column Full-Width Metric Strip) */
+.wb-daily-metric-strip {
+    display: grid;
+    grid-template-columns: 1.65fr 1fr 1fr 0.9fr 0.8fr;
+    width: 100%;
+}
+
+@media (max-width: 1100px) {
+    .wb-daily-metric-strip {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+.wb-daily-metric-cell {
+    padding: 0.7rem 1.15rem;
+    border-right: 1px solid var(--card-border);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.28rem;
+    min-width: 0;
+    transition: background-color 0.15s ease;
+}
+
+.wb-daily-metric-cell:last-child {
+    border-right: none;
+}
+
+.wb-daily-metric-cell.interactive {
+    cursor: pointer;
+}
+
+.wb-daily-metric-cell.interactive:hover {
+    background-color: rgba(56, 189, 248, 0.05);
+}
+
+.wb-metric-cell-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+}
+
+.wb-metric-cell-label {
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+.wb-metric-cell-sub {
+    font-size: 0.74rem;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.wb-metric-cell-main {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+}
+
+.wb-metric-cell-val {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 1.18rem;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.3px;
+}
+
+.wb-budget-progress-track {
+    flex: 1;
+    max-width: 110px;
+    min-width: 55px;
+    height: 6px;
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+[data-theme="light"] .wb-budget-progress-track {
+    background: rgba(15, 23, 42, 0.1);
+}
+
+.wb-budget-progress-fill {
+    height: 100%;
+    background: #10b981;
+    border-radius: 999px;
+    transition: width 0.3s ease;
 }
 
 /* 月曆網格 (7 欄) */

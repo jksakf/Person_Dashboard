@@ -352,43 +352,46 @@ class BankView {
                 : (isNegative ? 'var(--danger)' : (isCard && twdAmt === 0 ? 'var(--success)' : '#38bdf8'));
             const meta = this.getAccountTypeMeta(item.accountType, isNegative, isCard);
 
-            // 查詢該卡是否有未到期分期尾款
-            let instBadgeHtml = '';
-            if (isCard && typeof app.getCardInstallmentSummary === 'function') {
-                const instSummary = app.getCardInstallmentSummary(item.bankName, activeMonth);
-                if (instSummary && instSummary.activeCount > 0) {
-                    instBadgeHtml = ` <span class="wb-tag" style="background:rgba(245,158,11,0.15); color:#f59e0b; border:1px solid rgba(245,158,11,0.35); font-size:0.72rem;" title="尚未到期的未來分期總尾款（已與本期應繳帳單隔離）">🔒 未到期分期: $${Math.round(instSummary.totalUnbilled).toLocaleString()} (${instSummary.activeCount}筆)</span>`;
-                }
-            }
-
-            const tagHtml = `<span class="wb-tag" style="${meta.style}">${meta.icon} ${meta.text}</span>` +
-                instBadgeHtml +
+            // 帳戶類型欄：統一只放類型主徽章 (與專款標記)，確保整欄寬度一致不歪斜
+            const tagHtml = `<span class="wb-tag" style="${meta.style}; display:inline-flex; align-items:center; justify-content:center; min-width:110px;">${meta.icon} ${meta.text}</span>` +
                 (isExcluded ? ` <span class="wb-tag" style="background:rgba(255,255,255,0.06); color:var(--text-muted); border:1px solid rgba(255,255,255,0.12);" title="此帳戶為專款或受限資金，不計入存款總額與淨值計算">專款/不計入</span>` : '');
 
-            const rowStyle = isExcluded ? 'style="opacity: 0.72;"' : '';
-            const twdDisplay = (isCard && twdAmt === 0)
-                ? `<span style="color:var(--success); font-weight:700;">✅ $0 (已繳清)</span>`
-                : `${isNegative ? '-' : ''}$${Math.round(Math.abs(twdAmt)).toLocaleString()}`;
+            // 備註欄：針對信用卡顯示可點擊的「🔒 未到期分期尾款」與「🔧 校準/分期」快捷膠囊，並保留原備註
+            const noteParts = [];
+            if (isCard) {
+                if (typeof app.getCardInstallmentSummary === 'function') {
+                    const instSummary = app.getCardInstallmentSummary(item.bankName, activeMonth);
+                    if (instSummary && instSummary.activeCount > 0) {
+                        noteParts.push(`<span class="wb-tag" onclick="event.stopPropagation(); app.openInstallmentModal('${item.bankName}')" style="cursor:pointer; background:rgba(245,158,11,0.15); color:#f59e0b; border:1px solid rgba(245,158,11,0.35); font-size:0.72rem; padding:0.15rem 0.5rem;" title="點擊檢視或管理尚未到期的分期合約">🔒 未到期分期: $${Math.round(instSummary.totalUnbilled).toLocaleString()} (${instSummary.activeCount}筆) ▸</span>`);
+                    }
+                }
+                noteParts.push(`<span class="wb-tag" onclick="event.stopPropagation(); app.openInstallmentModal('${item.bankName}')" style="cursor:pointer; background:rgba(56,189,248,0.1); color:#38bdf8; border:1px solid rgba(56,189,248,0.28); font-size:0.72rem; padding:0.15rem 0.45rem;" title="點擊校準本期應繳卡費或新增分期">🔧 校準/分期</span>`);
+            }
+            if (item.note) {
+                noteParts.push(`<span>${item.note}</span>`);
+            }
+            const noteCellHtml = `<div style="display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap;">${noteParts.join('')}</div>`;
 
-            const cardCalibBtn = isCard
-                ? `<button class="wb-btn sm" onclick="event.stopPropagation(); app.openInstallmentModal('${item.bankName}')" style="background:rgba(245,158,11,0.15); color:#f59e0b; border:1px solid rgba(245,158,11,0.35);" title="校準本期應繳卡費或管理分期計畫">🔧 校準/分期</button>`
-                : '';
+            const rowStyle = isExcluded ? 'style="opacity: 0.72;"' : '';
+            // 折合台幣欄：100% 純等寬數字靠右對齊，不混入文字，確保個位數垂直切齊
+            const twdDisplay = `${isNegative ? '-' : ''}$${Math.round(Math.abs(twdAmt)).toLocaleString()}`;
 
             html += `
             <tr class="wb-inventory-row" ${rowStyle} onclick="app.openBankDrawerForEdit('${item.id}')">
                 <td class="mono">${item.date || ''}</td>
                 <td><strong>${item.bankName || ''}</strong></td>
-                <td>${tagHtml}</td>
+                <td style="white-space:nowrap;">${tagHtml}</td>
                 <td class="mono">${item.currency || 'TWD'}</td>
                 <td class="text-right mono">${isNegative ? '-' : ''}${Math.abs(originalAmt).toLocaleString()}</td>
                 <td class="text-right mono">${item.exchangeRate || 1.0}</td>
                 <td class="text-right mono" style="font-weight:700; color:${amtColor};">${twdDisplay}</td>
-                <td style="color:var(--text-muted); font-size:0.82rem;">${item.note || ''}</td>
+                <td style="color:var(--text-muted); font-size:0.82rem;">${noteCellHtml}</td>
                 <td style="text-align:center; white-space:nowrap;">
-                    ${cardCalibBtn}
-                    <button class="wb-btn sm primary" onclick="event.stopPropagation(); app.openAccountReconDrawer('${item.bankName}')" title="查看該帳戶月度收支、轉帳與結餘對帳流水">📊 對帳</button>
-                    <button class="wb-btn sm" onclick="event.stopPropagation(); app.openBankDrawerForEdit('${item.id}')">✏️ 編輯</button>
-                    <button class="wb-btn sm danger" onclick="event.stopPropagation(); app.deleteBankAsset('${item.id}')">🗑️</button>
+                    <div style="display:inline-flex; align-items:center; justify-content:center; gap:0.35rem;">
+                        <button class="wb-btn sm primary" onclick="event.stopPropagation(); app.openAccountReconDrawer('${item.bankName}')" title="查看該帳戶月度收支、轉帳與結餘對帳流水">📊 對帳</button>
+                        <button class="wb-btn sm" onclick="event.stopPropagation(); app.openBankDrawerForEdit('${item.id}')">✏️ 編輯</button>
+                        <button class="wb-btn sm danger" onclick="event.stopPropagation(); app.deleteBankAsset('${item.id}')">🗑️</button>
+                    </div>
                 </td>
             </tr>`;
         });
