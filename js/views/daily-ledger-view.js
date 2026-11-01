@@ -6,9 +6,14 @@
 class DailyLedgerView {
     constructor(app) {
         this.app = app;
-        this.currentMonth = this.getCurrentMonthStr();
-        this.selectedDate = this.getTodayDateStr();
-        
+        this._currentMonth = this.getCurrentMonthStr();
+        this._selectedDate = this.getTodayDateStr();
+        this._selectedCategoryFilter = null;
+        if (this.app) {
+            if (!this.app.currentMonth) this.app.currentMonth = this._currentMonth;
+            if (!this.app.selectedDate) this.app.selectedDate = this._selectedDate;
+        }
+
         // 常用分類定義
         this.categories = {
             expense: ['🍜 飲食', '🚗 交通', '🛍️ 購物', '☕ 飲品點心', '🏠 居住水電', '🎬 休閒娛樂', '💊 醫療保健', '📚 學習教育', '📱 通信網路', '📦 其他支出'],
@@ -16,11 +21,58 @@ class DailyLedgerView {
             transfer: ['🔄 帳戶互轉', '💳 繳信用卡費', '📉 證券交割存入', '💰 提領現金']
         };
         this.categoryChart = null;
-        this.selectedCategoryFilter = null;
         this.isCalendarCollapsed = false;
         this.expandedMonths = new Set();
         this.selectedReimbIds = new Set();
         this.reimbGroupCollapsed = {};
+    }
+
+    get currentMonth() {
+        if (this.app && this.app !== this && this.app.currentMonth) {
+            return this.app.currentMonth;
+        }
+        return this._currentMonth || this.getCurrentMonthStr();
+    }
+    set currentMonth(val) {
+        this._currentMonth = val;
+        if (this.app && this.app !== this) {
+            this.app.currentMonth = val;
+        }
+        if (this.app && this.app.dailyLedgerView && this.app.dailyLedgerView !== this) {
+            this.app.dailyLedgerView._currentMonth = val;
+        }
+    }
+
+    get selectedDate() {
+        if (this.app && this.app !== this && this.app.selectedDate) {
+            return this.app.selectedDate;
+        }
+        return this._selectedDate || this.getTodayDateStr();
+    }
+    set selectedDate(val) {
+        this._selectedDate = val;
+        if (this.app && this.app !== this) {
+            this.app.selectedDate = val;
+        }
+        if (this.app && this.app.dailyLedgerView && this.app.dailyLedgerView !== this) {
+            this.app.dailyLedgerView._selectedDate = val;
+        }
+    }
+
+    get selectedCategoryFilter() {
+        if (this.app && this.app !== this && this.app.selectedCategoryFilter !== undefined) {
+            return this.app.selectedCategoryFilter;
+        }
+        return this._selectedCategoryFilter || null;
+    }
+    set selectedCategoryFilter(val) {
+        this._selectedCategoryFilter = val;
+        if (this.app && this.app !== this) {
+            this.app.selectedCategoryFilter = val;
+        }
+        if (this.app && this.app.dailyLedgerView && this.app.dailyLedgerView !== this) {
+            this.app.dailyLedgerView._selectedCategoryFilter = val;
+        }
     }
 
     get data() {
@@ -347,7 +399,9 @@ class DailyLedgerView {
             });
 
             if (titleEl) {
-                titleEl.textContent = `🏷️ 分類下鑽：${filterCat}`;
+                const [y, m] = (monthPrefix || '').split('/');
+                const monthText = (y && m) ? ` (${y} 年 ${parseInt(m, 10)} 月)` : '';
+                titleEl.textContent = `🏷️ 分類下鑽：${filterCat}${monthText}`;
             }
             if (dayTotalEl) {
                 dayTotalEl.innerHTML = `<span>當月共 ${displayRecords.length} 筆</span> <span style="opacity:0.4;">｜</span> <span>實質支出: -$${Math.round(catTotalExp).toLocaleString()}</span>`;
@@ -500,7 +554,13 @@ class DailyLedgerView {
     renderCategoryRankList(records, monthPrefix) {
         const listEl = document.getElementById('categoryRankList');
         const badgeEl = document.getElementById('rankTotalExpenseBadge');
+        const titleEl = document.getElementById('rankCardMonthTitle');
         if (!listEl) return;
+
+        if (titleEl) {
+            const [y, m] = (monthPrefix || '').split('/');
+            titleEl.textContent = (y && m) ? `📊 ${y} 年 ${parseInt(m, 10)} 月 支出分類排行` : `📊 支出分類排行`;
+        }
 
         // 統計當月實質支出 (依分類)
         const catMap = {};
@@ -548,7 +608,7 @@ class DailyLedgerView {
 
             html += `
             <div class="wb-category-rank-row ${isActive ? 'active' : ''}" 
-                 onclick="(app.dailyLedgerView || app.dailyView).onCategoryRankClick('${cat}')"
+                 onclick="app.onCategoryRankClick ? app.onCategoryRankClick : (app.dailyLedgerView || app.dailyView).onCategoryRankClick('${cat}')"
                  title="點擊穿透查看 ${cat} 的 ${item.count} 筆明細 (佔比 ${pct}%)">
                 <div class="wb-category-rank-label">
                     <span>${icon}</span>
