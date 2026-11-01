@@ -955,20 +955,17 @@
                 </div>
             </div>
 
-            <!-- 月曆熱力圖 (上方，可折疊) 與 全歷史月份對帳流水區 (下方) -->
+            <!-- 中間核心區：左右黃金雙欄 (左側月曆熱力盤 ＋ 右側時間軸明細) -->
             <div class="wb-ledger-container">
-                <!-- 上方：月曆熱力圖卡片 (支援一鍵收合) -->
+                <!-- 左欄：月度日曆熱力盤 -->
                 <div class="wb-card" id="dailyCalendarCard" style="padding:1.1rem 1.25rem;">
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem;">
                         <div style="display:flex; align-items:center; gap:0.5rem;">
                             <span style="font-weight:700; font-size:0.95rem; color:var(--text-color);">📅 月度日曆熱力盤</span>
                             <span style="font-size:0.75rem; color:var(--text-muted);">(點選任一日期即時對應明細)</span>
                         </div>
-                        <button type="button" class="wb-btn xs outline" id="btnToggleCalendar" onclick="(app.dailyLedgerView || app.dailyView).toggleCalendarCollapse()" style="font-size:0.75rem;">
-                            收合日曆 ▲
-                        </button>
                     </div>
-                    <div id="calendarContentWrapper">
+                    <div>
                         <div class="wb-calendar-grid" style="margin-bottom:0.5rem;">
                             <div class="wb-calendar-weekday">日</div>
                             <div class="wb-calendar-weekday">一</div>
@@ -990,27 +987,24 @@
                                 <span style="color:var(--text-muted);">🔄 轉帳</span>
                                 <span>🌱 綠點: 無消費日</span>
                             </div>
-                            <div style="font-size:0.72rem; opacity:0.75;">
-                                <span>💡 點選任一日期可直接滾動並展開該月對帳明細</span>
-                            </div>
                         </div>
                     </div>
                 </div>
 
-                <!-- 下方：全歷史月份對帳手風琴串流卡片 -->
+                <!-- 右欄：時間軸流水明細面板 -->
                 <div class="wb-card wb-timeline-pane" style="padding:1.25rem;">
                     <div class="wb-timeline-header" style="flex-wrap:wrap; gap:0.75rem;">
                         <div>
-                            <div class="wb-timeline-date" id="timelineSelectedDateTitle">📑 歷史對帳流水清單</div>
+                            <div class="wb-timeline-date" id="timelineSelectedDateTitle">📝 記帳明細</div>
                             <div style="font-size:0.75rem; color:var(--text-muted); margin-top:0.2rem;"
-                                id="timelineDayTotal">全歷史月份彙總</div>
+                                id="timelineDayTotal">載入中...</div>
                         </div>
-                        <div style="display:flex; gap:0.6rem; align-items:center; flex-wrap:wrap;">
-                            <!-- 簡潔種類篩選下拉選單 -->
-                            <select id="dailyCategorySelect" onchange="(app.dailyLedgerView || app.dailyView).onCategorySelectChange(this.value)" 
-                                    style="padding:0.35rem 0.65rem; font-size:0.8rem; background:rgba(255,255,255,0.06); color:var(--text-color); border:1px solid var(--border-color); border-radius:6px; cursor:pointer;">
-                                <option value="">🏷️ 全部種類 (ALL)</option>
-                            </select>
+                        <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+                            <button type="button" class="wb-btn xs outline" id="btnResetTimelineFilter"
+                                onclick="(app.dailyLedgerView || app.dailyView).resetTimelineFilter()"
+                                style="display:none; font-size:0.75rem; padding:0.25rem 0.6rem;">
+                                ✕ 清除篩選
+                            </button>
                             <button type="button" class="wb-btn sm primary"
                                 onclick="app.openDailyDrawerForCreate('expense')">
                                 ＋ 記一筆
@@ -1018,8 +1012,22 @@
                         </div>
                     </div>
                     <div class="wb-timeline-feed" id="timelineRecordFeed">
-                        <!-- 由 JavaScript 動態填入月度對帳手風琴串流 -->
+                        <!-- 由 JavaScript 動態填入時間軸明細 -->
                     </div>
+                </div>
+            </div>
+
+            <!-- 下方：單一「📊 當月支出分類排行卡片」（支援同屏穿透下鑽） -->
+            <div class="wb-card" id="dailyCategoryRankCard" style="padding:1.15rem 1.35rem; margin-top:1.25rem;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.9rem; flex-wrap:wrap; gap:0.5rem;">
+                    <div style="display:flex; align-items:center; gap:0.6rem;">
+                        <span style="font-weight:700; font-size:0.95rem; color:var(--text-color);">📊 當月支出分類排行</span>
+                        <span id="rankTotalExpenseBadge" class="wb-tag danger" style="font-size:0.75rem;">實支 -$0</span>
+                        <span style="font-size:0.75rem; color:var(--text-muted);">(點擊任一項目右側即時穿透查看明細)</span>
+                    </div>
+                </div>
+                <div id="categoryRankList" class="wb-category-rank-grid">
+                    <!-- 由 JavaScript 動態填入各類別排行進度條 -->
                 </div>
             </div>
         </section>

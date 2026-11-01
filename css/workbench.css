@@ -1035,10 +1035,17 @@ header.wb-header {
    =================================================== */
 
 .wb-ledger-container {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: 1.15fr 0.85fr;
     gap: 1.25rem;
+    align-items: start;
     margin-top: 0.75rem;
+}
+
+@media (max-width: 1024px) {
+    .wb-ledger-container {
+        grid-template-columns: 1fr;
+    }
 }
 
 /* =================================================================
@@ -1641,6 +1648,96 @@ header.wb-header {
     gap: 0.25rem;
     align-items: center;
 }
+
+/* ===================================================
+   📊 當月支出分類排行條樣式 (Category Expense Ranking Bar)
+   =================================================== */
+
+.wb-category-rank-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 0.75rem 1.25rem;
+}
+
+.wb-category-rank-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.55rem 0.85rem;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.02);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    cursor: pointer;
+    user-select: none;
+    transition: all 0.18s ease;
+}
+
+[data-theme="light"] .wb-category-rank-row {
+    background: rgba(0, 0, 0, 0.02);
+    border-color: rgba(0, 0, 0, 0.06);
+}
+
+.wb-category-rank-row:hover {
+    background: rgba(56, 189, 248, 0.06);
+    border-color: rgba(56, 189, 248, 0.35);
+    transform: translateY(-1px);
+}
+
+.wb-category-rank-row.active {
+    background: rgba(56, 189, 248, 0.12);
+    border-color: #38bdf8;
+    box-shadow: 0 0 10px rgba(56, 189, 248, 0.2);
+}
+
+.wb-category-rank-label {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+    min-width: 95px;
+    color: var(--text-color);
+}
+
+.wb-category-rank-track {
+    flex: 1;
+    height: 7px;
+    background: rgba(255, 255, 255, 0.06);
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+[data-theme="light"] .wb-category-rank-track {
+    background: rgba(0, 0, 0, 0.06);
+}
+
+.wb-category-rank-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #38bdf8, #f43f5e);
+    border-radius: 999px;
+    transition: width 0.4s ease;
+}
+
+.wb-category-rank-metrics {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-family: var(--font-mono, monospace);
+    font-size: 0.82rem;
+    min-width: 105px;
+    justify-content: flex-end;
+}
+
+.wb-category-rank-amt {
+    font-weight: 700;
+    color: var(--danger);
+}
+
+.wb-category-rank-pct {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+}
+
 
 /* ===================================================
    📑 全歷史月份對帳手風琴串流 (Month Reconciliation Accordion Stream)
