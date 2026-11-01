@@ -954,6 +954,25 @@ body::after {
   cursor: pointer;
 }
 
+.cash-recon-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(16, 185, 129, 0.15);
+  border: 1px solid rgba(16, 185, 129, 0.4);
+  color: #10b981;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.cash-recon-btn:active {
+  transform: scale(0.95);
+  background: rgba(16, 185, 129, 0.25);
+}
+
 .drawer-overlay {
   position: fixed;
   top: 0;
@@ -1122,8 +1141,16 @@ body::after {
         </div>
 
         <div class="form-group" style="margin-bottom: 8px;">
-          <label class="form-label" id="ledgerAccountLabel">扣款帳戶</label>
-          <select id="ledgerAccountSelect" class="form-control"></select>
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+            <label class="form-label" id="ledgerAccountLabel" style="margin: 0;">扣款帳戶</label>
+            <div id="cashReconTrigger" style="display: none; align-items: center; gap: 6px;">
+              <span id="cashReconSystemBalPill" style="font-size: 11px; color: var(--text-dim); font-family: var(--font-mono, monospace);">餘額: $0</span>
+              <button type="button" class="cash-recon-btn" onclick="openMobileCashReconcile()" title="核對皮夾現金餘額">
+                <span>⚖️</span> 盤點
+              </button>
+            </div>
+          </div>
+          <select id="ledgerAccountSelect" class="form-control" onchange="onLedgerAccountSelectChange()"></select>
         </div>
 
         <div class="form-group" id="toAccountGroup" style="display: none; margin-bottom: 8px;">
@@ -1332,6 +1359,53 @@ body::after {
       <button class="num-btn" style="width: 100%; border-radius: 12px; height: 46px; font-size: 15px; margin-top: 12px; background: rgba(244, 63, 94, 0.15); border: 1px solid var(--accent-rose); color: var(--accent-rose); font-weight: 600;" onclick="lockAppNow()">
         立即鎖定 App
       </button>
+    </div>
+  </div>
+
+  <!-- 4. 現金皮夾 3 秒盤點抽屜 (Mobile Cash Reconcile Drawer) -->
+  <div class="drawer-overlay" id="cashReconDrawer" onclick="handleCashReconOverlayClick(event)">
+    <div class="drawer-content">
+      <div class="drawer-handle"></div>
+      <div class="drawer-title">
+        <span style="display: flex; align-items: center; gap: 6px;">
+          <span>⚖️</span> 現金皮夾盤點
+        </span>
+        <button class="icon-btn" style="width: 30px; height: 30px;" onclick="closeMobileCashReconcile()">✕</button>
+      </div>
+
+      <div style="background: rgba(255, 255, 255, 0.03); border: 1px solid var(--border-color); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+          <span style="font-size: 12px; color: var(--text-dim);">帳戶：<strong id="mobileCashReconAccountName" style="color: var(--text-main);">現金</strong></span>
+          <span style="font-size: 12px; color: var(--text-dim);">目前系統記載帳面</span>
+        </div>
+        <div style="font-size: 1.35rem; font-weight: 700; color: var(--text-main); font-family: var(--font-mono, monospace);" id="mobileCashReconSysBalanceDisplay">
+          $0
+        </div>
+      </div>
+
+      <div class="form-group" style="margin-bottom: 10px;">
+        <label class="form-label">皮夾實際現鈔金額 (TWD)</label>
+        <div class="amount-input-wrap">
+          <span class="amount-prefix">$</span>
+          <input type="tel" id="mobileCashReconActualInput" class="amount-input" placeholder="請輸入實數金額" oninput="onMobileCashReconInputChange()" style="font-size: 1.35rem;">
+        </div>
+      </div>
+
+      <!-- 即時動態差額指示器 -->
+      <div id="mobileCashReconDiffBanner" style="background: rgba(0,0,0,0.25); border: 1px solid var(--border-color); border-radius: 10px; padding: 8px 12px; margin-bottom: 14px; font-size: 12px; display: flex; align-items: center; justify-content: space-between;">
+        <span style="color: var(--text-dim);">試算差額：</span>
+        <strong id="mobileCashReconDiffText" style="color: var(--text-muted); font-family: var(--font-mono, monospace);">請輸入皮夾實數現鈔</strong>
+      </div>
+
+      <!-- 操作按鈕群 -->
+      <div style="display: flex; flex-direction: column; gap: 8px;">
+        <button type="button" class="btn btn-primary" id="btnMobileCashReconRecord" onclick="submitMobileCashReconcile('record')" style="width: 100%; height: 42px; font-weight: 700;">
+          ✨ 補齊差額入帳 (記入 📦 其他支出)
+        </button>
+        <button type="button" class="btn" id="btnMobileCashReconAdjustOnly" onclick="submitMobileCashReconcile('adjustOnly')" style="width: 100%; height: 36px; background: rgba(255,255,255,0.06); color: var(--text-dim); border: 1px solid var(--border-color); font-size: 12px;">
+          僅校準餘額 (不產生支出)
+        </button>
+      </div>
     </div>
   </div>
 
@@ -1911,6 +1985,7 @@ function updateAccountSelectOptions(accounts) {
 
   select.innerHTML = optHtml;
   if (toSelect) toSelect.innerHTML = optHtml;
+  updateCashReconTriggerVisibility();
 }
 
 function setLedgerType(type) {
@@ -2305,6 +2380,211 @@ function escapeHtml(str) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+// ==========================================
+// ⚖️ 現金皮夾 3 秒快速盤點模組 (Mobile Cash Reconcile)
+// ==========================================
+
+function getCashAccountInfo() {
+  var select = document.getElementById('ledgerAccountSelect');
+  var selectedName = select ? select.value : '現金';
+  var balance = 0;
+  var isCash = false;
+
+  if (selectedName && /現金|皮夾|零用|cash/i.test(selectedName)) {
+    isCash = true;
+  }
+
+  if (state.mirrorData && Array.isArray(state.mirrorData.bankAccounts)) {
+    var found = state.mirrorData.bankAccounts.find(function(a) { return a.name === selectedName; });
+    if (!found && isCash) {
+      found = state.mirrorData.bankAccounts.find(function(a) { return /現金|皮夾|零用|cash/i.test(a.name || ''); });
+    }
+    if (found) {
+      balance = Math.round(Number(found.balance || 0));
+      selectedName = found.name;
+      isCash = true;
+    }
+  }
+
+  return { isCash: isCash, name: selectedName, balance: balance };
+}
+
+function updateCashReconTriggerVisibility() {
+  var trigger = document.getElementById('cashReconTrigger');
+  var pill = document.getElementById('cashReconSystemBalPill');
+  if (!trigger) return;
+
+  var info = getCashAccountInfo();
+  if (info.isCash) {
+    trigger.style.display = 'inline-flex';
+    if (pill) pill.innerText = '餘額: $' + formatCurrency(info.balance);
+  } else {
+    trigger.style.display = 'none';
+  }
+}
+
+function onLedgerAccountSelectChange() {
+  updateCashReconTriggerVisibility();
+}
+
+function openMobileCashReconcile() {
+  var drawer = document.getElementById('cashReconDrawer');
+  if (!drawer) return;
+
+  var info = getCashAccountInfo();
+  var nameEl = document.getElementById('mobileCashReconAccountName');
+  var sysBalEl = document.getElementById('mobileCashReconSysBalanceDisplay');
+  var actualInput = document.getElementById('mobileCashReconActualInput');
+
+  if (nameEl) nameEl.innerText = info.name;
+  if (sysBalEl) sysBalEl.innerText = '$' + formatCurrency(info.balance);
+  if (actualInput) actualInput.value = '';
+
+  onMobileCashReconInputChange();
+  drawer.classList.add('active');
+
+  setTimeout(function() {
+    if (actualInput) actualInput.focus();
+  }, 100);
+}
+
+function closeMobileCashReconcile() {
+  var drawer = document.getElementById('cashReconDrawer');
+  if (drawer) drawer.classList.remove('active');
+}
+
+function handleCashReconOverlayClick(event) {
+  if (event.target && event.target.id === 'cashReconDrawer') {
+    closeMobileCashReconcile();
+  }
+}
+
+function onMobileCashReconInputChange() {
+  var info = getCashAccountInfo();
+  var actualInput = document.getElementById('mobileCashReconActualInput');
+  var diffText = document.getElementById('mobileCashReconDiffText');
+  var btnRecord = document.getElementById('btnMobileCashReconRecord');
+
+  if (!actualInput || !diffText) return;
+
+  var raw = actualInput.value.trim();
+  if (raw === '' || isNaN(Number(raw))) {
+    diffText.innerText = '請輸入皮夾目前現鈔';
+    diffText.style.color = 'var(--text-muted)';
+    if (btnRecord) {
+      btnRecord.disabled = true;
+      btnRecord.innerText = '✨ 補齊差額入帳';
+    }
+    return;
+  }
+
+  var actualBal = Math.round(Number(raw));
+  var delta = actualBal - info.balance;
+
+  if (btnRecord) btnRecord.disabled = false;
+
+  if (delta === 0) {
+    diffText.innerText = '✨ 帳面與皮夾完全吻合 ($0 誤差)';
+    diffText.style.color = '#10b981';
+    if (btnRecord) {
+      btnRecord.innerText = '✨ 帳面吻合，無需補登';
+      btnRecord.disabled = true;
+    }
+  } else if (delta < 0) {
+    var absDiff = Math.abs(delta);
+    diffText.innerText = '🔴 支出少記 -$' + formatCurrency(absDiff);
+    diffText.style.color = '#f87171';
+    if (btnRecord) {
+      btnRecord.innerText = '✨ 自動補齊支出 -$' + formatCurrency(absDiff) + ' (入 📦 其他支出)';
+    }
+  } else {
+    diffText.innerText = '🟢 收入少記 +$' + formatCurrency(delta);
+    diffText.style.color = '#10b981';
+    if (btnRecord) {
+      btnRecord.innerText = '✨ 自動補齊收入 +$' + formatCurrency(delta) + ' (入 💸 其他收入)';
+    }
+  }
+}
+
+function submitMobileCashReconcile(mode) {
+  var info = getCashAccountInfo();
+  var actualInput = document.getElementById('mobileCashReconActualInput');
+  if (!actualInput) return;
+
+  var raw = actualInput.value.trim();
+  if (raw === '' || isNaN(Number(raw)) || Number(raw) < 0) {
+    alert('請輸入大於或等於 0 的皮夾現鈔金額！');
+    actualInput.focus();
+    return;
+  }
+
+  var actualBal = Math.round(Number(raw));
+  var delta = actualBal - info.balance;
+  var todayStr = (document.getElementById('ledgerDateInput')?.value || new Date().toISOString().split('T')[0]).replace(/-/g, '/');
+
+  if (mode === 'record' && delta !== 0) {
+    var isExpense = delta < 0;
+    var absAmount = Math.abs(delta);
+    var entry = {
+      id: 'rec_recon_' + Date.now() + '_' + Math.floor(Math.random() * 900 + 100),
+      date: todayStr,
+      type: isExpense ? 'expense' : 'income',
+      category: isExpense ? '📦 其他支出' : '💸 其他收入',
+      amount: absAmount,
+      reimbursableAmount: 0,
+      reimbursableTarget: '',
+      account: info.name,
+      toAccount: '',
+      note: '現金盤點差額自動補齊',
+      secretToken: 'money_sync_secret_token',
+      createdAt: new Date().toISOString(),
+      synced: false
+    };
+
+    if (!state.recentInboxData) state.recentInboxData = [];
+    state.recentInboxData.unshift(entry);
+
+    OutboxQueue.add(entry);
+
+    if (window.firestoreDb) {
+      window.firestoreDb.collection('ledger_transactions').doc(entry.id).set(entry)
+        .then(function() {
+          OutboxQueue.remove(entry.id);
+          entry.synced = true;
+          renderQuickRecentList();
+          if (state.currentTab === 'transactions') renderTransactionsTab();
+        })
+        .catch(function(err) {
+          console.warn('雲端推播稍後重試:', err);
+        });
+    }
+
+    renderQuickRecentList();
+    showToast(isExpense ? ('🔴 已補登支出 -$' + formatCurrency(absAmount)) : ('🟢 已補登收入 +$' + formatCurrency(absAmount)));
+  } else {
+    showToast('⚖️ 已成功校準現金為 $' + formatCurrency(actualBal));
+  }
+
+  // 本地鏡像餘額立即零延遲更新，並重新渲染
+  if (state.mirrorData && Array.isArray(state.mirrorData.bankAccounts)) {
+    var found = state.mirrorData.bankAccounts.find(function(a) { return a.name === info.name; });
+    if (found) {
+      var oldBal = Number(found.balance || 0);
+      found.balance = actualBal;
+      state.mirrorData.totalBankCash = (Number(state.mirrorData.totalBankCash) || 0) + (actualBal - oldBal);
+      state.mirrorData.totalNetWorth = (Number(state.mirrorData.totalNetWorth) || 0) + (actualBal - oldBal);
+      renderMirrorDashboard();
+      updateAccountSelectOptions(state.mirrorData.bankAccounts);
+    }
+  }
+
+  closeMobileCashReconcile();
+  updateCashReconTriggerVisibility();
+  if (navigator.vibrate) {
+    try { navigator.vibrate([10, 40, 20]); } catch(e){}
+  }
 }
 
 function getMockMirrorData() {

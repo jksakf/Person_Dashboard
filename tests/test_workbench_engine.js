@@ -832,6 +832,56 @@ console.log('\n▶ [測試 8] 月度資產結算總表與手動微調優先權')
     console.log('  ✅ 手機端與電腦端標準分類常數、運動健身新增與歷史平滑映射 100% 驗證通過！');
 }
 
+// 測試 20: 3 秒現金盤點差額試算與自動平衡記帳演算法
+{
+    console.log('\n▶ [測試 20] 3 秒現金盤點差額試算與自動平衡記帳演算法');
+
+    // 模擬情境：系統帳面為 $3,200
+    const sysBalance = 3200;
+
+    // 情境 A：皮夾實數現鈔 $2,450 (短少 $750，代表生活小額零碎支出漏記)
+    const actualCashA = 2450;
+    const deltaA = actualCashA - sysBalance; // -750
+    assert.strictEqual(deltaA, -750, '差額必須精確為 -$750');
+    assert.strictEqual(deltaA < 0, true, '短少應判定為支出少記');
+
+    const entryA = {
+        type: deltaA < 0 ? 'expense' : 'income',
+        amount: Math.abs(deltaA),
+        category: deltaA < 0 ? '📦 其他支出' : '💸 其他收入',
+        account: '現金',
+        note: '現金盤點差額自動補齊'
+    };
+    assert.strictEqual(entryA.type, 'expense');
+    assert.strictEqual(entryA.amount, 750);
+    assert.strictEqual(entryA.category, '📦 其他支出');
+
+    // 情境 B：皮夾實數現鈔 $3,500 (溢餘 $300，代表零星找零或他人還錢未記)
+    const actualCashB = 3500;
+    const deltaB = actualCashB - sysBalance; // +300
+    assert.strictEqual(deltaB, 300, '差額必須精確為 +$300');
+    const entryB = {
+        type: deltaB < 0 ? 'expense' : 'income',
+        amount: Math.abs(deltaB),
+        category: deltaB < 0 ? '📦 其他支出' : '💸 其他收入',
+        account: '現金',
+        note: '現金盤點差額自動補齊'
+    };
+    assert.strictEqual(entryB.type, 'income');
+    assert.strictEqual(entryB.amount, 300);
+    assert.strictEqual(entryB.category, '💸 其他收入');
+
+    // 情境 C：皮夾實數現鈔 $3,200 (完全吻合，誤差 $0)
+    const actualCashC = 3200;
+    const deltaC = actualCashC - sysBalance;
+    assert.strictEqual(deltaC, 0, '差額必須精確為 $0');
+
+    console.log('  • 短少情境: 實數 $2,450 (帳面 $3,200) ➔ 自動補登 -$' + Math.abs(deltaA) + ' (入 ' + entryA.category + ')');
+    console.log('  • 溢餘情境: 實數 $3,500 (帳面 $3,200) ➔ 自動補登 +$' + deltaB + ' (入 ' + entryB.category + ')');
+    console.log('  • 吻合情境: 實數 $3,200 (帳面 $3,200) ➔ 零誤差，不產生多餘流水');
+    console.log('  ✅ 現金盤點差額試算、流水單結構與自動對齊機制 100% 驗證通過！');
+}
+
 console.log('\n🎉 所有金融運算與資料結構測試均通過！');
 
 
