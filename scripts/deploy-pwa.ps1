@@ -1,5 +1,13 @@
 ﻿# 繁體中文說明：Person Dashboard - PWA Firebase Hosting 部署工具
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+
+$scriptDirectory = $PSScriptRoot
+if (-not $scriptDirectory) {
+    $scriptDirectory = Split-Path -Parent $MyInvocation.MyCommand.Path
+}
+$rootDirectory = Split-Path -Parent $scriptDirectory
+Set-Location $rootDirectory
+
 Write-Host "========================================================" -ForegroundColor Cyan
 Write-Host "  Person Dashboard - PWA Firebase Hosting 部署工具" -ForegroundColor Cyan
 Write-Host "========================================================" -ForegroundColor Cyan

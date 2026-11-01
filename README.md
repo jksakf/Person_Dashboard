@@ -233,16 +233,13 @@ person_dashboard/
 ├── assets_data.template.json         # 資料庫結構範本 (供新環境初始化使用)
 ├── cloud_sync_config.json            # 雲端同步私密設定 (Firebase/GAS Token)
 ├── cloud_sync_config.template.json   # 雲端同步設定範本
-├── deploy-pwa.bat                    # 一鍵部署 PWA 至 Firebase Hosting 批次檔
-├── deploy-pwa.ps1                    # PWA 部署 PowerShell 自動化腳本
+├── deploy-pwa.bat                    # 一鍵部署 PWA 至 Firebase Hosting (捷徑調用 scripts/deploy-pwa.ps1)
 ├── firebase.json                     # Firebase 部署規則與託管配置
 ├── firestore.rules                   # Firestore 雲端資料庫安全存取規則
 ├── README.md                         # 專案總體說明與技術規格書 (本檔案)
 ├── server.js                         # 原生 Node.js 本地微服務 (TWSE現價轉接/自動存檔)
-├── Start-Workbench.bat               # 啟動腳本 (自動開瀏覽器並掛起地端服務)
-├── Start-Workbench.cs                # 原生 C# 輕量無黑窗背景啟動程式原始碼
-├── Start-Workbench.exe               # 編譯後之原生 Windows 桌面捷徑啟動器
-├── Stop-Workbench.bat                # 關閉地端工作台後台服務腳本
+├── Start-Workbench.exe               # 【一鍵啟動】原生 Windows 桌面捷徑啟動器 (無黑窗靜默)
+├── Stop-Workbench.bat                # 【一鍵停止】關閉地端工作台後台服務腳本
 ├── workbench.html                    # 【主應用程式】個人資產一體化工作台 SPA
 │
 ├── css/
@@ -276,6 +273,12 @@ person_dashboard/
 ├── mobile/                           # 行動端 PWA 戰情室
 │   └── index.html                    # 手機端獨立單頁應用 (含 FaceID/PIN/3秒現金盤點)
 │
+├── scripts/                          # 幕後建置與自動化工具庫
+│   ├── build-launcher.ps1            # C# 啟動器編譯建置腳本 (調用 csc.exe)
+│   ├── deploy-pwa.ps1                # Firebase Hosting 部署核心腳本
+│   ├── Start-Workbench.bat           # 終端機備用命令列啟動腳本
+│   └── Start-Workbench.cs            # 原生 C# 輕量無黑窗背景啟動程式原始碼
+│
 ├── snapshots/                        # 時光機歷史快照池 (自動產生，安全留底)
 │
 ├── tests/                            # 單元測試套件
@@ -289,7 +292,7 @@ person_dashboard/
 ## 8. 快速啟動指南 (Quick Start)
 
 ### 1. 啟動地端工作台 (電腦端)
-直接雙擊執行根目錄的 **`Start-Workbench.exe`**（或執行 `Start-Workbench.bat`）：
+直接雙擊執行根目錄的 **`Start-Workbench.exe`**（或執行 `scripts/Start-Workbench.bat`）：
 1. 自動於背景啟動 Node.js 微服務 (`http://127.0.0.1:8080`)。
 2. 自動呼叫預設瀏覽器開啟 `workbench.html`。
 3. 關閉時可雙擊 `Stop-Workbench.bat` 終止服務，或閒置 30 分鐘自動休眠。

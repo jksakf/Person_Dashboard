@@ -16,12 +16,13 @@ param()
 
 $errorActionPreference = "Stop"
 
-# 設定工作目錄為腳本所在目錄
+# 設定工作目錄為專案根目錄
 $scriptDirectory = $PSScriptRoot
 if (-not $scriptDirectory) {
     $scriptDirectory = Split-Path -Parent $MyInvocation.MyCommand.Path
 }
-Set-Location $scriptDirectory
+$rootDirectory = Split-Path -Parent $scriptDirectory
+Set-Location $rootDirectory
 
 Write-Host "==========================================================" -ForegroundColor Cyan
 Write-Host "  個人資產工作台 - 原生微型啟動器建置流程 (build-launcher)  " -ForegroundColor Cyan
@@ -49,7 +50,7 @@ if (-not $cscPath) {
 Write-Host "[1/3] 已定位 C# 編譯器: $cscPath" -ForegroundColor Gray
 
 $sourceFile = Join-Path $scriptDirectory "Start-Workbench.cs"
-$targetExe = Join-Path $scriptDirectory "Start-Workbench.exe"
+$targetExe = Join-Path $rootDirectory "Start-Workbench.exe"
 
 if (-not (Test-Path $sourceFile)) {
     Write-Error "找不到原始碼檔案: $sourceFile"
