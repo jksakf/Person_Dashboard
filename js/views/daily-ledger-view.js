@@ -388,7 +388,14 @@ class DailyLedgerView {
             // 模式 A：分類下鑽穿透模式 (點擊下方排行條時，右側同屏穿透展示該分類明細)
             if (btnReset) btnReset.style.display = 'inline-block';
 
-            displayRecords = records.filter(r => (r.date || '').startsWith(monthPrefix) && (r.category || '').trim() === filterCat);
+            const cleanFilter = filterCat.replace(/^(\p{Emoji_Presentation}|\p{Extended_Pictographic})/u, '').trim();
+            displayRecords = records.filter(r => {
+                if (!(r.date || '').startsWith(monthPrefix)) return false;
+                const cat = (r.category || '').trim();
+                if (cat === filterCat) return true;
+                const cleanCat = cat.replace(/^(\p{Emoji_Presentation}|\p{Extended_Pictographic})/u, '').trim();
+                return cleanCat === cleanFilter;
+            });
             displayRecords.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
             let catTotalExp = 0;
@@ -404,7 +411,7 @@ class DailyLedgerView {
                 titleEl.textContent = `🏷️ 分類下鑽：${filterCat}${monthText}`;
             }
             if (dayTotalEl) {
-                dayTotalEl.innerHTML = `<span>當月共 ${displayRecords.length} 筆</span> <span style="opacity:0.4;">｜</span> <span>實質支出: -$${Math.round(catTotalExp).toLocaleString()}</span>`;
+                dayTotalEl.innerHTML = `<span>共 ${displayRecords.length} 筆明細</span> <span style="opacity:0.4;">｜</span> <span>實質支出: -$${Math.round(catTotalExp).toLocaleString()}</span>`;
             }
         } else {
             // 模式 B：單日焦點模式 (點選左側日曆中某一天)
@@ -608,7 +615,7 @@ class DailyLedgerView {
 
             html += `
             <div class="wb-category-rank-row ${isActive ? 'active' : ''}" 
-                 onclick="app.onCategoryRankClick ? app.onCategoryRankClick : (app.dailyLedgerView || app.dailyView).onCategoryRankClick('${cat}')"
+                 onclick="(app.onCategoryRankClick ? app : (app.dailyLedgerView || app.dailyView)).onCategoryRankClick('${cat.replace(/'/g, "\\'")}')"
                  title="點擊穿透查看 ${cat} 的 ${item.count} 筆明細 (佔比 ${pct}%)">
                 <div class="wb-category-rank-label">
                     <span>${icon}</span>
@@ -634,11 +641,31 @@ class DailyLedgerView {
         } else {
             this.selectedCategoryFilter = category;
         }
+        if (this.app) {
+            this.app.selectedCategoryFilter = this.selectedCategoryFilter;
+            this.app.currentMonth = this.currentMonth;
+        }
+        if (this.app && this.app.dailyLedgerView) {
+            this.app.dailyLedgerView.selectedCategoryFilter = this.selectedCategoryFilter;
+            this.app.dailyLedgerView.currentMonth = this.currentMonth;
+        }
         this.renderDailyLedger();
+
+        // 點擊後平滑滾動至右側時間軸明細面板
+        const feedPane = document.querySelector('.wb-timeline-pane');
+        if (feedPane) {
+            feedPane.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
     }
 
     resetTimelineFilter() {
         this.selectedCategoryFilter = null;
+        if (this.app) {
+            this.app.selectedCategoryFilter = null;
+        }
+        if (this.app && this.app.dailyLedgerView) {
+            this.app.dailyLedgerView.selectedCategoryFilter = null;
+        }
         this.renderDailyLedger();
     }
 
