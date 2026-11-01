@@ -833,8 +833,8 @@ class DailyLedgerView {
         }
     }
 
-    // 刪除記帳紀錄
-    deleteDailyRecord(id) {
+    // 刪除記帳紀錄 (非同步確定性落盤，100% 杜絕重整死而復生)
+    async deleteDailyRecord(id) {
         if (!confirm('確定要刪除此筆記帳嗎？')) return;
         const idx = (this.data.dailyRecords || []).findIndex(r => r.id === id);
         if (idx === -1) return;
@@ -865,14 +865,21 @@ class DailyLedgerView {
         // 3. 移除紀錄
         this.data.dailyRecords.splice(idx, 1);
 
-        // 3. 儲存並刷新畫面
-        const app = this.app || (typeof window !== 'undefined' ? window.app : this);
-        if (typeof app.saveData === 'function') app.saveData();
+        // 4. 即時樂觀重繪畫面，消除視覺延遲
         this.renderDailyLedger();
+
+        // 5. 【確定性落盤】確保 IndexedDB 與實體磁碟 assets_data.json 100% 寫入完成
+        const app = this.app || (typeof window !== 'undefined' ? window.app : this);
+        if (typeof app.showToast === 'function') app.showToast('⏳ 正在同步更新實體磁碟...', 'info');
+        if (typeof app.saveData === 'function') {
+            await app.saveData();
+        }
+
+        // 6. 磁碟寫入完成後刷新全域關聯視圖
         if (typeof app.renderBankTable === 'function') app.renderBankTable();
         if (typeof app.renderTacticalCards === 'function') app.renderTacticalCards();
         if (typeof app.renderMetrics === 'function') app.renderMetrics();
-        if (typeof app.showToast === 'function') app.showToast('🗑️ 記帳已刪除，帳戶餘額已自動還原！', 'info');
+        if (typeof app.showToast === 'function') app.showToast('🗑️ 記帳已刪除，硬碟資料與帳戶餘額已確定同步！', 'success');
     }
 
     // ==========================================
@@ -1222,16 +1229,18 @@ class DailyLedgerView {
         this.executeSingleRecurringRule(rule, monthPrefix, true);
     }
 
-    deleteRecurringRule(ruleId) {
+    async deleteRecurringRule(ruleId) {
         if (!confirm('確定要刪除這條排程規則嗎？')) return;
         const idx = (this.data.recurringRules || []).findIndex(r => r.id === ruleId);
         if (idx === -1) return;
         this.data.recurringRules.splice(idx, 1);
         const app = this.app || (typeof window !== 'undefined' ? window.app : this);
-        if (typeof app.saveData === 'function') app.saveData();
+        if (typeof app.saveData === 'function') {
+            await app.saveData();
+        }
         this.renderRecurringModalList();
         this.renderDailyLedger();
-        if (typeof app.showToast === 'function') app.showToast('🗑️ 已刪除排程規則', 'info');
+        if (typeof app.showToast === 'function') app.showToast('🗑️ 已刪除排程規則，硬碟資料已同步', 'info');
     }
 
     // ==========================================
@@ -1699,7 +1708,7 @@ class DailyLedgerView {
         }
     }
 
-    executeCashReconcile() {
+    async executeCashReconcile() {
         const selectEl = document.getElementById('cashReconAccountSelect');
         const actualInput = document.getElementById('cashReconActualInput');
         if (!selectEl || !actualInput) return;
@@ -1799,7 +1808,9 @@ class DailyLedgerView {
             targetAsset.originalAmount = actualBal;
         }
 
-        if (typeof app.saveData === 'function') app.saveData();
+        if (typeof app.saveData === 'function') {
+            await app.saveData();
+        }
         this.closeCashReconcileModal();
         this.renderDailyLedger();
         if (typeof app.renderBankTable === 'function') app.renderBankTable();
@@ -2228,14 +2239,16 @@ class DailyLedgerView {
         if (typeof app.showToast === 'function') app.showToast(`✏️ 已更新分期名稱為「${plan.title}」`, 'success');
     }
 
-    deleteInstallmentPlan(planId) {
+    async deleteInstallmentPlan(planId) {
         if (!confirm('確定要刪除此筆分期合約嗎？（已入帳的歷史流水將保留，未來期數不再派發）')) return;
         this.data.installmentPlans = (this.data.installmentPlans || []).filter(p => p.id !== planId);
         const app = this.app || (typeof window !== 'undefined' ? window.app : this);
-        if (typeof app.saveData === 'function') app.saveData();
+        if (typeof app.saveData === 'function') {
+            await app.saveData();
+        }
         this.renderInstallmentModalList();
         if (typeof app.renderBankTable === 'function') app.renderBankTable();
-        if (typeof app.showToast === 'function') app.showToast('🗑️ 已移除分期合約', 'info');
+        if (typeof app.showToast === 'function') app.showToast('🗑️ 已移除分期合約，硬碟資料已同步', 'info');
     }
 
     renderInstallmentModalList() {

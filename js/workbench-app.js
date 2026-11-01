@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 個人資產一體化工作台 - 主應用控制器 (WorkbenchApp v1.3.0)
  * 職責：5 大獨立全寬度視圖切換、Datalist 智慧連動、FIFO 金融計算、滑出抽屜與傳統儀表板同步
  * 編碼：UTF-8 with BOM
@@ -361,6 +361,15 @@ class WorkbenchApp {
     }
 
     bindEvents() {
+        // 頁面重整或關閉時，若正在同步寫入實體磁碟，提供防中斷保護
+        window.addEventListener('beforeunload', (e) => {
+            if (window.isSavingToDisk) {
+                e.preventDefault();
+                e.returnValue = '資料正在寫入實體磁碟中，此時重新整理或離開可能導致變更遺失，確定要離開嗎？';
+                return e.returnValue;
+            }
+        });
+
         // Esc 鍵關閉彈窗、選單或抽屜
         window.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') {
@@ -466,6 +475,7 @@ class WorkbenchApp {
     }
 
     async saveData() {
+        if (typeof window !== 'undefined') window.isSavingToDisk = true;
         try {
             this.data.meta.lastUpdated = new Date().toISOString();
             await this.storage.set('assets_data', this.data);
@@ -475,6 +485,8 @@ class WorkbenchApp {
         } catch (e) {
             console.error('儲存失敗:', e);
             this.showToast('本地儲存失敗: ' + (e.message || e), 'danger');
+        } finally {
+            if (typeof window !== 'undefined') window.isSavingToDisk = false;
         }
     }
 
@@ -1094,7 +1106,15 @@ class WorkbenchApp {
                 bankAccounts: bankAccounts,
                 stockHoldings: stockHoldings,
                 recentArchivedRecords: recentArchivedRecords,
-                expenseCategories: ['🍜 飲食', '🚌 交通', '🛍️ 購物', '☕ 飲品', '🏠 居住', '🎬 娛樂', '🩺 醫療', '📚 學習', '📦 其他支出']
+                expenseCategories: typeof CategoryConstants !== 'undefined'
+                    ? CategoryConstants.EXPENSE_CATEGORIES
+                    : ['🍜 飲食日常', '🚗 交通通勤', '🛍️ 購物消費', '☕ 飲品點心', '🏋️ 運動健身', '🏠 居住水電', '🎬 休閒娛樂', '💊 醫療保健', '📚 學習教育', '📱 通信網路', '📦 其他支出'],
+                incomeCategories: typeof CategoryConstants !== 'undefined'
+                    ? CategoryConstants.INCOME_CATEGORIES
+                    : ['💼 薪資收入', '📈 投資理財', '🎁 獎金紅利', '🤝 兼職外快', '🧧 禮金紅包', '💸 其他收入'],
+                transferCategories: typeof CategoryConstants !== 'undefined'
+                    ? CategoryConstants.TRANSFER_CATEGORIES
+                    : ['🔄 帳戶互轉', '💳 信用卡繳款', '📉 證券交割', '💰 提領現金']
             };
 
             // 2. 推送至 Firestore 集合 dashboard_mirror 中的 latest 文件

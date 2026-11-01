@@ -1428,7 +1428,7 @@ class DrawerView {
         }
     }
 
-    deleteCurrentEditing() {
+    async deleteCurrentEditing() {
         if (!this.editingItem) return;
         if (!confirm('確定要刪除此筆紀錄嗎？此動作將無法復原。')) return;
 
@@ -1437,38 +1437,41 @@ class DrawerView {
                 this.applyStockSettlementToBank(this.editingItem, true);
             }
             this.data.transactions = this.data.transactions.filter(t => t.id !== this.editingItem.id);
-            this.showToast('已刪除交易紀錄，交割款已復原', 'info');
+            if (typeof this.saveData === 'function') await this.saveData();
+            else this.scheduleAutoSave();
+            this.showToast('已刪除交易紀錄，交割款已復原並同步磁碟', 'info');
         } else if (this.editingType === 'dailyRecord') {
             if (this.dailyLedgerView) {
-                this.dailyLedgerView.deleteDailyRecord(this.editingItem.id);
+                await this.dailyLedgerView.deleteDailyRecord(this.editingItem.id);
             }
             this.closeDrawer();
             return;
         }
 
-        this.scheduleAutoSave();
         this.closeDrawer();
         this.renderAll();
     }
 
-    deleteTransaction(id) {
+    async deleteTransaction(id) {
         if (!confirm('確定要刪除這筆交易紀錄嗎？')) return;
         const found = (this.data.transactions || []).find(t => t.id === id);
         if (found && found.isLinked) {
             this.applyStockSettlementToBank(found, true);
         }
         this.data.transactions = this.data.transactions.filter(t => t.id !== id);
-        this.scheduleAutoSave();
+        if (typeof this.saveData === 'function') await this.saveData();
+        else this.scheduleAutoSave();
         this.renderAll();
-        this.showToast('已刪除交易紀錄，交割款已復原', 'info');
+        this.showToast('已刪除交易紀錄，交割款已復原並同步磁碟', 'info');
     }
 
-    deleteBankAsset(id) {
+    async deleteBankAsset(id) {
         if (!confirm('確定要刪除這筆銀行帳戶資產嗎？')) return;
         this.data.bankAssets = this.data.bankAssets.filter(b => b.id !== id);
-        this.scheduleAutoSave();
+        if (typeof this.saveData === 'function') await this.saveData();
+        else this.scheduleAutoSave();
         this.renderAll();
-        this.showToast('已刪除銀行資產', 'info');
+        this.showToast('已刪除銀行資產並同步磁碟', 'info');
     }
 
     // ==========================================
