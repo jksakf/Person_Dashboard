@@ -1,25 +1,38 @@
 ﻿# 個人資產一體化工作台 (Personal Asset Workbench)
 
-[![Version](https://img.shields.io/badge/version-v2.1.0-blue.svg)](file:///c:/person/Me/Money/person_dashboard/design_spec.md)
-[![Test Passing](https://img.shields.io/badge/core__tests-15%2F15%20passed-success.svg)](file:///c:/person/Me/Money/person_dashboard/tests/test_workbench_engine.js)
+[![Version](https://img.shields.io/badge/version-v2.5.0-blue.svg)](docs/SYSTEM_DESIGN_SPEC_V2.5_MOBILE_CASH_RECONCILE.md)
+[![Test Passing](https://img.shields.io/badge/core__tests-20%2F20%20passed-success.svg)](tests/test_workbench_engine.js)
 [![Encoding](https://img.shields.io/badge/encoding-UTF--8%20with%20BOM-orange.svg)](#8-開發與編碼規範-development-guidelines)
 [![License](https://img.shields.io/badge/license-Private%20Personal-lightgrey.svg)]()
 
-> **專業級地端個人資產管理終端 ＋ 手機雲端雙向戰情室**：結合金融級 FIFO 會計庫存沖銷引擎、現代化極簡暗黑玻璃擬態單頁應用 (SPA)、地端原生 Node.js 微服務，以及基於 Google Apps Script (GAS) 的手機端無伺服器雙向同步中繼站。在 100% 保留地端磁碟最高隱私與券商對帳單級演算法的同時，讓您外出隨時用手機查看最新總資產損益，並隨手記錄日常生活收支。
+> **專業級地端個人資產管理終端 ＋ 手機雲端雙向戰情室**：結合金融級 FIFO 會計庫存沖銷引擎、現代化極簡暗黑玻璃擬態單頁應用 (SPA)、地端原生 Node.js 微服務，以及基於 Firebase Firestore ＋ IndexedDB 離線出件箱的手機端雙向同步中繼站。在 100% 保留地端磁碟最高隱私與券商對帳單級演算法的同時，外出隨時以手機查看最新資產損益、隨手記帳，並透過 3 秒極速現金盤點自動抹平零碎雜支差額。
 
 ---
 
 ## 📑 目錄
 
-0. [🚀 v2.1 系統升級與模組化演進規劃書 (Roadmap)](docs/SYSTEM_UPGRADE_ROADMAP_V2.1.md)
+0. [🚀 系統升級規格書總覽 (Roadmap & Specifications)](#0-系統升級規格書總覽)
 1. [專案簡介與核心價值](#1-專案簡介與核心價值)
 2. [系統架構與運作原理](#2-系統架構與運作原理)
-3. [六大業務視圖與手機端戰情室](#3-六大業務視圖與手機端戰情室)
-4. [金融計算引擎規格 (Financial Engine Spec)](#4-金融計算引擎規格-financial-engine-spec)
-5. [目錄結構說明 (Repository Structure)](#5-目錄結構說明-repository-structure)
-6. [快速啟動指南 (Quick Start)](#6-快速啟動指南-quick-start)
-7. [測試與品質保證 (Quality Assurance)](#7-測試與品質保證-quality-assurance)
-8. [開發與編碼規範 (Development Guidelines)](#8-開發與編碼規範-development-guidelines)
+3. [核心視圖與手機端 PWA 戰情室](#3-核心視圖與手機端-pwa-戰情室)
+4. [全域標準分類體系 (CategoryConstants)](#4-全域標準分類體系-categoryconstants)
+5. [現金管理哲學與 3 秒盤點 SOP](#5-現金管理哲學與-3-秒盤點-sop)
+6. [金融計算引擎規格 (Financial Engine 20 大測試)](#6-金融計算引擎規格-financial-engine-20-大測試)
+7. [目錄結構說明 (Repository Structure)](#7-目錄結構說明-repository-structure)
+8. [快速啟動指南 (Quick Start)](#8-快速啟動指南-quick-start)
+9. [開發與編碼規範 (Development Guidelines)](#9-開發與編碼規範-development-guidelines)
+
+---
+
+## 0. 系統升級規格書總覽
+
+本系統歷經多次重大演進，所有架構設計均完整持久化收錄於 `docs/`：
+
+* 📘 [**v2.1 系統升級藍圖 (Roadmap)**](docs/SYSTEM_UPGRADE_ROADMAP_V2.1.md)：介面淨化、手機雙向撤回同調與信用卡分期雙軌隔離。
+* 📘 [**v2.2 資產核心戰情室 (Asset-Centric)**](docs/SYSTEM_DESIGN_SPEC_V2.2_ASSET_CENTRIC.md)：流動性水位防禦、持股佔比重構與天天記帳互動穿透。
+* 📘 [**v2.3 信用卡分期備忘錄 (Installment Pool)**](docs/SYSTEM_DESIGN_SPEC_V2.3_DAILY_LEDGER_AND_INSTALLMENT.md)：3 籃帳單切分、分期期數追蹤與防跳票警示。
+* 📘 [**v2.4 全域標準分類體系 (Category Unification)**](docs/SYSTEM_DESIGN_SPEC_V2.4_CATEGORY_UNIFICATION.md)：手機與電腦 4 字標準統一、新增運動健身、既有資料平滑映射。
+* 📘 [**v2.5 手機端 PWA 現金快速盤點 (Mobile Cash Reconcile)**](docs/SYSTEM_DESIGN_SPEC_V2.5_MOBILE_CASH_RECONCILE.md)：半屏滑出抽屜、零延遲鏡像校準、自動平衡零碎開銷。
 
 ---
 
@@ -30,16 +43,16 @@
 - 依靠零散 Excel / CSV 試算表，缺乏先進先出 (FIFO) 庫存批次追蹤，歷史賣出真實獲利難以回溯。
 - 銀行帳戶、即期信用卡負債、日常生活開銷與股票現值彼此割裂，無法掌握真正的「流動性防守縱深」。
 - 市面記帳軟體多需上傳雲端，涉及高度隱私的個人資產數據有外洩風險，且無法精準對齊證券對帳單。
-- 在外臨時消費想記帳，但又不想將完整的交易隱私全盤託管在第三方雲端平台。
+- 現金領出後，因大量 30~50 元零星消費（飲料、小吃、停車）漏記，導致後期帳面嚴重失真、心力交瘁。
 
 **個人資產一體化工作台**徹底解決了上述問題：
 
 * 🛡️ **100% 離線隱私優先**：財務核心資料均儲存在本地端檔案 (`assets_data.json`)，無任何第三方商業資料庫帳號或月租訂閱費。
-* 📱 **手機雲端雙向同調 (v2.1 新增)**：透過 Google Apps Script 建立專屬私有中繼站，外出手機一秒開網址查資產（支援 FaceID/指紋解鎖），隨手記帳自動暫存，電腦啟動/存檔時全自動雙向拉取與回推！
-* ⚡ **極致輕量與流暢體驗**：基於 Vanilla HTML5 + CSS3 + 原生 JavaScript 打造，解耦為 7 大視圖類別，無重型框架負擔，一秒瞬間啟動。
+* 📱 **手機 PWA 雲端雙向同調**：外出手機一秒開網址查資產（支援 FaceID/指紋解鎖），隨手記帳自動暫存，電腦啟動/存檔時全自動雙向拉取與回推！
+* ⚡ **極致輕量與流暢體驗**：基於 Vanilla HTML5 + CSS3 + 原生 JavaScript 打造，解耦為 7 大視圖模組，無重型框架負擔，一秒瞬間啟動。
 * 📈 **券商對帳單級精度**：內建台股標準手續費低消折讓、證交稅試算、零股手續費整數分攤演算法（如訊芯-KY 測試案例），損益試算與真實券商 APP 100% 一致。
 * 🔄 **股票與銀行雙向一體化連動**：買賣交割款自動扣入指定交割銀行戶，現金股利自動入帳，天天記帳動態增減存款餘額。
-* 🌐 **智慧行情整合**：地端微服務無縫介接台灣證券交易所 (TWSE) 公開行情，隨時一鍵更新最新未實現損益。
+* ⚖️ **手機端 3 秒現金皮夾快速盤點**：出門在外翻開皮夾輸入現鈔，一鍵自動將零錢差額補齊抹平，數字永遠精準對齊。
 
 ---
 
@@ -50,7 +63,7 @@
 ```text
 ┌────────────────────────────────────────────────────────────────────────┐
 │                   【展示與互動層】 Presentation Tier                     │
-│  workbench.html ＋ workbench-app.js ＋ js/views/*.js (6 大獨立視圖 SPA)  │
+│  workbench.html ＋ workbench-app.js ＋ js/views/*.js (7 大獨立視圖 SPA)  │
 │  ├─ 總覽戰情 (OverviewView)           ├─ 股票持倉 (HoldingsView)        │
 │  ├─ 交易紀錄 (HistoryView)            ├─ 銀行資產 (BankView)            │
 │  ├─ 已實現損益 (PnLView)              ├─ 天天記帳 (DailyLedgerView)     │
@@ -59,243 +72,241 @@
                                     │ 事件驅動 / DOM 雙向渲染
 ┌───────────────────────────────────▼────────────────────────────────────┐
 │                 【金融計算核心引擎層】 Core Engine Tier                   │
-│  workbench-engine.js (無 DOM 純邏輯運算 / 15 大單元測試 100% 覆蓋)        │
+│  category-constants.js ＋ workbench-engine.js (20 大單元測試 100% 通過)│
+│  ├─ 全域收支與轉帳標準分類定義         ├─ 歷史舊資料自動平滑遷移映射     │
 │  ├─ FIFO 先進先出庫存沖銷與損益撮合     ├─ 券商標準整數分攤 (低消/稅率/零股) │
 │  ├─ 歷史任意基準日月末估值回溯推算     ├─ 實質流動性防守縱深與破防警戒運算   │
 │  ├─ 銀行專款排除 (includeInTotal)      ├─ 股票買賣/反向沖銷/股息自動扣入帳   │
-│  └─ 週期性固定收支自動排程試算         └─ 最新手機鏡像封裝 (Mirror Builder)  │
+│  ├─ 信用卡分期備忘錄雙軌隔離池         ├─ 週期性固定收支自動排程試算         │
+│  └─ 現金盤點差額試算與自動平衡記帳     └─ 最新手機鏡像封裝 (Mirror Builder)  │
 └───────────────────────────────────┬────────────────────────────────────┘
                                     │ 300ms 本地防抖 ＋ 1.5s 背景自動雲端推播
 ┌───────────────────────────────────▼────────────────────────────────────┐
 │                    【資料與持久化層】 Data & Service Tier                 │
 │  1. 地端 IndexedDB 快取 (AssetWorkbenchDB) ──> 支援離線極速秒開          │
 │  2. 原生 Node.js 微服務 (server.js:8080)                                │
-│     ├─ TWSE 證交所即時現價與歷史收盤價 API 轉接                         │
-│     ├─ POST /api/save-all-data ──> 原子化寫入磁碟 (含 .backup.json)     │
+│     ├─ TWSE 證交所即時現價 API 轉接                                     │
+│     ├─ POST /api/save-all-data ──> 原子化寫入磁碟 (含 UTF-8 with BOM)   │
 │     ├─ GET /api/snapshots/list & detail ──> 時光機歷史快照查閱與還原    │
 │     ├─ POST /api/cloud-sync/execute ──> 雙向拉取記帳並回推最新鏡像      │
 │     └─ 30 分鐘無心跳網頁閒置自動休眠防護                                │
 │  3. 單一真理來源 (Single Source of Truth): assets_data.json (UTF-8 BOM)│
 └───────────────────────────────────▲────────────────────────────────────┘
-                                    │ HTTPS 雙向佇列 API (Sync Token 防護)
-┌───────────────────────────────────▼────────────────────────────────────┐
-│           ☁️ 手機雲端中繼站 (Google Apps Script + Google Sheets)        │
-│  1. 分頁 [DashboardMirror] ──> 儲存最新總資產、各銀行餘額與股票持倉快照 │
-│  2. 分頁 [LedgerInbox]     ──> 暫存手機隨手記帳 (待電腦同調佇列)        │
-│  3. 手機 Web App (mobile/index.html) ──> FaceID/PIN 解鎖，秒查戰情與記帳│
+                                    │ Firebase Firestore 即時雙向佇列 (Sync Token)
+┌───────────────────────────────────┴────────────────────────────────────┐
+│                【手機端行動戰情室】 Mobile PWA Tier (v2.5)              │
+│  mobile/index.html (Vanilla SPA ＋ PWA 離線支援 ＋ FaceID/PIN 鎖定)     │
+│  ├─ 快速記帳 (含時段智慧推薦)          ├─ 3 秒現金皮夾快速盤點           │
+│  ├─ 當月流水即時查閱與撤回             ├─ 個人總資產/持股市值隨身戰情   │
+│  └─ IndexedDB Outbox 離線出件箱        └─ 零延遲本地鏡像餘額即刻校準     │
 └────────────────────────────────────────────────────────────────────────┘
 ```
 
-### 核心運作機制解密
+---
 
-1. **單一資料來源 ＋ 雙重持久化 (Dual Persistence Sync)**：
-   - 應用程式啟動時，優先由 IndexedDB 讀取快取迅速呈現介面，背景同步獲取伺服器端 [assets_data.json](file:///c:/person/Me/Money/person_dashboard/assets_data.json) 最新快照進行校準。
-   - 使用者編輯帳戶、記帳或新增交易時，前端觸發 300ms 自動防抖存檔至 IndexedDB，並透過後端 `/api/save-all-data` 端點，採用 `.tmp` 暫存檔與原子性替換寫入實體磁碟，同時自動生成 `assets_data.backup.json` 備份檔。
-2. **存檔自動防抖背景推播 (Debounced Auto Push)**：
-   - 當電腦端有任何資料變更（買賣股票、記帳、修改銀行存款或更新現價），後端微服務在 1.5 秒防抖後**全自動在背景推送最新鏡像至 Google 試算表**，使用者完全不需手動點擊同步。
-3. **純粹的計算解耦 (Decoupled Engine)**：
-   - [workbench-engine.js](file:///c:/person/Me/Money/person_dashboard/js/core/workbench-engine.js) 為純 JavaScript 類別，不依賴任何瀏覽器 DOM 物件或第三方套件，兼具極高的運算效能與 15 項自動化單元測試覆蓋能力。
-4. **手機離線容錯與防衝突 (Conflict-Free Inbox Queue)**：
-   - 手機記帳寫入獨立的 `LedgerInbox` 佇列，電腦拉取時依唯一的 UUID 逐筆核對並寫入本地流水帳，徹底杜絕分散式環境中的資料覆蓋衝突。
+## 3. 核心視圖與手機端 PWA 戰情室
+
+### 1. 總覽戰情室 (OverviewView)
+* **核心 KPI 看板**：總資產淨值、實質純存款、持股市值、未實現總損益。
+* **資產配置比例**：動態甜甜圈圓餅圖（存款 vs 股票市值）。
+* **全幅資產趨勢曲線**：支援 6M / 1Y / 3Y / ALL 時序膠囊切換。
+* **月度資產結算總表**：月末基準日資產快照，支援手動覆寫校準與歷史展開。
+
+### 2. 銀行資產庫 (BankView)
+* **帳戶分類**：活存、證券交割戶、外幣存款、信用卡即期負債。
+* **專款排除 (includeInTotal)**：支援設定不計入總額之特定專戶。
+* **防跳票安全水位警示**：動態預測信用卡扣款後的流動性防守縱深。
+
+### 3. 股票持倉庫 (HoldingsView)
+* **FIFO 先進先出沖銷**：批次買進成本精準追蹤，支援折溢價試算。
+* **即時現價更新**：一鍵向證交所 API 抓取成交現價，更新損益與報酬率。
+* **持股佔比圖**：市值權重排行榜與各標的分佈。
+
+### 4. 交易紀錄庫 (HistoryView)
+* **完整交易日誌**：買入、賣出、現金股利，支援多條件搜尋與市場類別過濾。
+* **摩擦成本分析**：券商手續費、證券交易稅與摩擦佔比統計。
+
+### 5. 已實現損益庫 (PnLView)
+* **平倉戰績回顧**：歷史平倉獲利/虧損標的分析、勝率戰績、盈虧比圖表。
+
+### 6. 天天記帳終端 (DailyLedgerView v2.4)
+* **頂部 FinTech 指揮艙**：月份步進器、現金盤點、分期/卡費、週期排程工作鈕、5 欄滿版對稱指標帶。
+* **月度日曆熱力盤**：視覺化收支熱力格子（綠色收入/紅色支出/綠點無消費日）。
+* **雙行結構化時間軸明細**：徹底根除文字垂直擠壓跑版，第一行備註與代墊標籤，第二行日期與帳戶。
+* **幽靈微動效圖示按鈕**：✏️ 編輯、🗑️ 刪除按鈕平時低調融入背景，Hover 時優雅發光。
+* **當月支出結構排行卡**：結構化漸層進度條，點選任一分類上方時間軸**即時穿透篩選下鑽**。
+
+### 7. 手機端 PWA 行動戰情室 (Mobile Quick Ledger v2.5)
+* **極速記帳**：自訂大字鍵盤、橫向滑動分類標籤條、早午晚餐/通勤/休閒智慧時段推薦。
+* **3 秒現金皮夾快速盤點**：快速記帳頁選中現金時，直接滑出半屏盤點抽屜，輸入實數現鈔一鍵自動補齊差額。
+* **離線與安全**：支援 FaceID / 6 位數 PIN 碼、離線 IndexedDB 佇列，隨開隨記。
 
 ---
 
-## 3. 六大業務視圖與手機端戰情室
+## 4. 全域標準分類體系 (CategoryConstants)
 
-工作台採用現代化全寬度單頁應用 (SPA) 佈局，頂部導航列提供 6 大專業視圖一鍵切換，並附帶手機專屬戰情室：
+為消除兩端標籤不一致，全系統由 [`js/core/category-constants.js`](js/core/category-constants.js) 統一定義 4 字精確命名與圖示：
 
-### 1️⃣ 總覽儀表板 (`#view-overview`)
-* **淨資產圓環看板**：採用 Chart.js 甜甜圈圖，中心清晰呈現「總資產淨值」，並外環動態展現「純存款」與「股票持股市值」配比。
-* **🛡️ 財務安全防守線（水庫防守覆蓋模型）**：
-  - 揭露「實質可用流動現金」、「信用卡應繳負債」與「流動負債比率」。
-  - **正常充足時**：藍色條顯示扣除即期負債後的實質安全厚度，紅色條顯示負債侵蝕率。
-  - **超額負債赤字時**：藍色水位自動歸零 (`0.0% 防線遭擊穿`)，整條滿載深紅警戒條 (`100.0% 超額負債`)，並觸發動態破防警戒評語。
-* **⚔️ 年度戰果看板**：
-  - 支援智慧年份動態錨定與隨時切換（如切換 2025、2026 年度）。
-  - 精準彙總當年度「淨資產增長」、「已實現平倉獲利」與「平倉戰績勝率（幾勝幾負）」。
-* **月度結算時序膠囊總表**：
-  - 支援 6M / 1Y / 3Y / ALL 歷史區間快速切換。
-  - 自動依歷史基準日推算 FIFO 庫存市值，支援手動覆寫 (`isManualOverride`) 與優先保護機制。
+| 收支類型 | 項目數 | 標準分類項目清單 |
+| :--- | :---: | :--- |
+| **💸 生活支出** | **11 項** | `🍜 飲食日常`、`🚗 交通通勤`、`🛍️ 購物消費`、`☕ 飲品點心`、`🏋️ 運動健身` (新增)、`🏠 居住水電`、`🎬 休閒娛樂`、`💊 醫療保健`、`📚 學習教育`、`📱 通信網路`、`📦 其他支出` |
+| **💰 日常收入** | **6 項** | `💼 薪資收入`、`📈 投資理財`、`🎁 獎金紅利`、`🤝 兼職外快`、`🧧 禮金紅包`、`💸 其他收入` |
+| **🔄 帳戶轉帳** | **4 項** | `🔄 帳戶互轉`、`💳 信用卡繳款`、`📉 證券交割`、`💰 提領現金` |
 
-### 2️⃣ 股票持倉頁面 (`#view-stock`)
-* **3 大持倉核心 KPI**：即時呈現「持股市值」、「投入總成本」與「帳面未實現損益」（遵循台灣證券習慣：**紅色獲利賺、綠色虧損賠**）。
-* **雙直欄獨立排版**：明細表獨立呈現「成本均價 / 最新現價」與「投入總成本 / 持股市值」，排版緊湊大氣。
-* **雙維度對稱排序**：
-  - 金額維度：📈 未實現損益 (由大到小) ｜ 📉 未實現損益 (由小到大)
-  - 投報效率：🚀 報酬率 (由高到低) ｜ 🪂 報酬率 (由低到高)
-* **⚡ 一鍵更新現價**：透過地端微服務向證交所 API 批次抓取最新成交市價，重新計算未實現損益。
-
-### 3️⃣ 交易紀錄頁面 (`#view-history`)
-* **金流摩擦成本看板**：彙整累計買入、累計賣出、手續費總和、證交稅總和與總摩擦成本率。
-* **標籤與按鈕規範**：
-  - 買賣方向標籤：**🔴 買入 (紅底)**、**🟢 賣出 (綠底)**。
-  - 操作列絕對齊平：`🗑️ 刪除` 與 `✏️ 編輯` 垂直方向 100% 絕對齊平，徹底消除視覺鋸齒感。
-  - 快速直達穿透：賣出單提供 `🔍 查平倉`，買入在庫單提供 `📦 庫存` 跳轉。
-
-### 4️⃣ 銀行資產頁面 (`#view-bank`)
-* **流動資金監控**：即時彙總各銀行帳戶、外幣帳戶與信用卡負債餘額。
-* **專款帳戶排除 (includeInTotal)**：支援將保險金、專款備用金標記為不計入流動總額，全域精確聯動排除。
-
-### 5️⃣ 已實現損益頁面 (`#view-pnl`)
-* **券商級歷史平倉回溯**：每一筆平倉均詳載賣出單號、對應買入批次、持有天數與真實淨獲利。
-* **個股獲利貢獻分佈**：圓餅圖視覺化展現各標的之累積已實現損益比重。
-
-### 6️⃣ 天天記帳頁面 (`#view-daily`)
-* **日常生活收支流水**：分類記錄每日餐飲、交通、居家等開銷，支援帳戶互轉。
-* **固定收支自動排程**：週期性房租、薪資、保險費自動提醒與入帳。
-
-### 📱 手機雲端戰情室 (`mobile/`)
-* **原生級 PWA 體驗**：支援 iOS Safari「加入主畫面」與 Android Chrome「加到主螢幕」，全螢幕無框開啟。
-* **安全生物辨識**：支援 iOS FaceID / Android 指紋辨識鑰匙圈與 6 位數 PIN 碼，免繁瑣輸入。
-* **防窺遮罩模式**：右上角一鍵隱藏敏感金額 (`NT$ ******`)，通勤場合防窺首選。
-* **浮動隨手記帳 (FAB ➕)**：大按鈕觸控彈窗，10 秒內快速記錄支出、選擇扣款銀行並送入待同調收件匣。
+* 內建向後相容映射表（`CATEGORY_MIGRATION_MAP`），自動將歷史紀錄中的舊格式（如 `🚌 交通`、`🩺 醫療`、`💵 其他收入`）平滑升級，歷史報表 100% 完美歸戶。
 
 ---
 
-## 4. 金融計算引擎規格 (Financial Engine Spec)
+## 5. 現金管理哲學與 3 秒盤點 SOP
 
-詳細會計演算法與業務邊界規範，請參閱：  
-👉 **[完整系統設計規格書 (design_spec.md)](file:///c:/person/Me/Money/person_dashboard/design_spec.md)**  
-👉 **[手機雲端雙向同調架構規範 (docs/CLOUD_SYNC_DESIGN.md)](file:///c:/person/Me/Money/person_dashboard/docs/CLOUD_SYNC_DESIGN.md)**
+### 核心管理哲學：「大額實記 ＋ 零星靠盤點吸收」
+
+```
+┌────────────────────────────────────────────────────────┐
+│ 1. ATM 提領現金 $3,000                                 │
+│    ➔ 記【🔄 帳戶轉帳】：銀行 ➔ 現金 (分類: 💰 提領現金)   │
+│    （淨資產完全不變，皮夾帳面增加 $3,000）              │
+└────────────────────────────────────────────────────────┘
+                           │
+       ┌───────────────────┴───────────────────┐
+       ▼                                       ▼
+【幾百元 ~ 一千多元的大額開銷】         【幾十元的飲料、小吃、停車費】
+例如：朋友聚餐 $1,200                   例如：手搖飲 $45、茶葉蛋 $15
+➔ 隨手拿出手機記一筆                     ➔ 【完全不用記！放過自己！】
+   分類選「🍜 飲食日常」                  （零心理負擔，不用邊走邊記）
+   扣款選「現金」
+                           │
+                           ▼
+┌────────────────────────────────────────────────────────┐
+│ 2. 週末或外出想起來時（只要 3 秒鐘）                  │
+│    ➔ 打開皮夾數一下現鈔（例如剩下 $1,400）               │
+│    ➔ 手機點擊【⚖️ 盤點】（或電腦頂部【⚖️ 現金盤點】）     │
+│    ➔ 系統自動計算差額（-$400），一鍵生成：             │
+│       【📦 其他支出 -$400】（備註：現金盤點差額補齊）    │
+│    （皮夾現鈔與系統帳面瞬間 100% 完美對齊！）          │
+└────────────────────────────────────────────────────────┘
+```
 
 ---
 
-## 5. 目錄結構說明 (Repository Structure)
+## 6. 金融計算引擎規格 (Financial Engine 20 大測試)
+
+核心純邏輯計算引擎位於 [`js/core/workbench-engine.js`](js/core/workbench-engine.js) 與 [`tests/test_workbench_engine.js`](tests/test_workbench_engine.js)，100% 覆蓋以下 20 大測試場景：
+
+* **[測試 1]** 手續費低消與證交稅試算
+* **[測試 2]** FIFO 先進先出批次庫存與平倉損益撮合
+* **[測試 3]** 超賣防護 (Oversell Prevention) 捕捉驗證
+* **[測試 4]** assets_data.json 資料庫結構與聚合指標驗證
+* **[測試 5]** 歷史基準日持股回溯與月末市值推算驗證
+* **[測試 6]** 實際交割扣款金額手動覆寫防錯機制
+* **[測試 7]** 外幣股票匯率折算與歷史月末估值驗證
+* **[測試 8]** 月度資產結算總表與手動微調優先權驗證
+* **[測試 9]** 結算時序膠囊切片 (6M / 1Y / 3Y / ALL) 與動態成長試算
+* **[測試 10]** 券商對帳單標準整數分攤模式驗證 (訊芯-KY 損益精準對齊)
+* **[測試 11]** 銀行專款與不計入總額帳戶排除驗證 (includeInTotal: false)
+* **[測試 12]** 週期性固定收支排程與月度預算試算邏輯驗證
+* **[測試 13]** 資料庫時光機快照引擎、防護還原與自動滾動清理驗證
+* **[測試 14]** 股票交易交割扣款、反向沖銷與現金股利模組驗證
+* **[測試 15]** 代墊款 (Reimbursable Expense) 個人真實生活支出扣除演算法
+* **[測試 16]** aggregateAccountLedger 單一帳戶月度收支轉帳與結餘滾算
+* **[測試 17]** 全量前端視圖模組與主調度控制器 JavaScript 語法健全度防呆
+* **[測試 18]** 代墊款收回 (Reimbursement Recovery) 個人生活總收入排除演算法
+* **[測試 19]** 收支與轉帳全域標準分類常數 (CategoryConstants) 與平滑遷移映射
+* **[測試 20]** 3 秒現金盤點差額試算與自動平衡記帳演算法
+
+執行測試指令：
+```powershell
+node tests/test_workbench_engine.js
+```
+
+---
+
+## 7. 目錄結構說明 (Repository Structure)
 
 ```text
 person_dashboard/
-├── .gitignore                  # Git 忽略規則 (排除暫存、日誌與編輯器設定)
-├── README.md                   # 專案總說明文件 (v2.1.0)
-├── design_spec.md              # 系統架構規格書與完整決策紀錄
-├── assets_data.json            # 核心資料庫 (單一真理來源，UTF-8 with BOM)
-├── assets_data.backup.json     # 原子儲存安全自動備份檔
-├── cloud_sync_config.json      # 手機雲端同步金鑰與網址組態
-├── account_list.txt            # 銀行帳戶預設種子名單
-├── stock_list.txt              # 股票標的預設種子名單
-├── Start-Workbench.exe         # 原生極簡微型啟動器 (100% 零黑視窗背景載入)
-├── Start-Workbench.cs          # 啟動器 C# 原始碼 (開源安全透明)
-├── build-launcher.ps1          # 啟動器一鍵編譯腳本 (使用 Windows 內建 csc.exe)
-├── Start-Workbench.bat         # 備用命令列啟動批次檔
-├── Stop-Workbench.bat          # 一鍵停止背景服務釋放 Port 8080
-├── server.js                   # 原生 Node.js 地端微服務 (含自動雲端推播與 5 分鐘心跳休眠)
-├── workbench.html              # 主工作台單頁應用 (SPA 骨架佈局，含手機同步彈窗)
-│
-├── mobile/                     # 📱 手機雲端中繼套件 (Google Apps Script 無伺服器端)
-│   ├── Code.gs                 # GAS 核心後端 (雙向佇列、PIN 驗證與 REST API)
-│   ├── index.html              # 手機戰情室一體化前端 (已內嵌 CSS/JS，防呆免拆檔)
-│   ├── preview.html            # 本機單檔極速體驗版 (雙擊瀏覽器直接免部署預覽)
-│   ├── DEPLOY.md               # 兩步驟極速部署指南
-│   ├── css.html                # 模組化樣式原始碼 (暗黑玻璃擬態)
-│   └── js.html                 # 模組化邏輯原始碼 (生物辨識與記帳佇列)
+├── .firebaserc                       # Firebase 專案設定檔
+├── .gitignore                        # Git 忽略清單 (保護真實資產、快照與報告)
+├── account_list.txt                  # 常用帳戶快選字典清單
+├── stock_list.txt                    # 常用持股快選字典清單
+├── assets_data.json                  # 【個人真實資產資料庫】(Single Source of Truth, 本地儲存)
+├── assets_data.template.json         # 資料庫結構範本 (供新環境初始化使用)
+├── cloud_sync_config.json            # 雲端同步私密設定 (Firebase/GAS Token)
+├── cloud_sync_config.template.json   # 雲端同步設定範本
+├── deploy-pwa.bat                    # 一鍵部署 PWA 至 Firebase Hosting 批次檔
+├── deploy-pwa.ps1                    # PWA 部署 PowerShell 自動化腳本
+├── firebase.json                     # Firebase 部署規則與託管配置
+├── firestore.rules                   # Firestore 雲端資料庫安全存取規則
+├── README.md                         # 專案總體說明與技術規格書 (本檔案)
+├── server.js                         # 原生 Node.js 本地微服務 (TWSE現價轉接/自動存檔)
+├── Start-Workbench.bat               # 啟動腳本 (自動開瀏覽器並掛起地端服務)
+├── Start-Workbench.cs                # 原生 C# 輕量無黑窗背景啟動程式原始碼
+├── Start-Workbench.exe               # 編譯後之原生 Windows 桌面捷徑啟動器
+├── Stop-Workbench.bat                # 關閉地端工作台後台服務腳本
+├── workbench.html                    # 【主應用程式】個人資產一體化工作台 SPA
 │
 ├── css/
-│   └── workbench.css           # 現代暗黑玻璃擬態設計系統 (CSS 變數、Flexbox、Grid)
+│   └── workbench.css                 # 暗黑玻璃擬態全域樣式表 (FinTech Dark Slate Glow)
 │
-├── js/
-│   ├── workbench-app.js        # 前端主控制器 (資料載入、視圖分發、雲端同步控制)
+├── docs/                             # 系統架構演進規格書目錄
+│   ├── DAILY_LEDGER_INTERACTIVE_CHART_SPEC.md
+│   ├── SYSTEM_DESIGN_SPEC_V2.2_ASSET_CENTRIC.md
+│   ├── SYSTEM_DESIGN_SPEC_V2.3_DAILY_LEDGER_AND_INSTALLMENT.md
+│   ├── SYSTEM_DESIGN_SPEC_V2.4_CATEGORY_UNIFICATION.md
+│   ├── SYSTEM_DESIGN_SPEC_V2.5_MOBILE_CASH_RECONCILE.md
+│   └── SYSTEM_UPGRADE_ROADMAP_V2.1.md
+│
+├── js/                               # 核心業務邏輯模組
 │   ├── core/
-│   │   ├── workbench-engine.js # 純金融核心計算引擎 (FIFO、稅費、歷史回溯、鏡像打包)
-│   │   ├── cloud-sync-service.js # 雲端手機雙向同步核心服務 (防重入鎖、HTTPS 302 跟隨)
-│   │   ├── storage-service.js  # 本地 IndexedDB 快取與持久化服務
-│   │   └── data-converter.js   # 歷史 CSV 與資料模型轉換工具
-│   └── views/
-│       ├── overview-view.js    # 視圖 1: 總覽戰情、水庫模型、月度結算總表
-│       ├── holdings-view.js    # 視圖 2: 股票在庫持倉、未實現損益、即時行情
-│       ├── history-view.js     # 視圖 3: 歷史交易明細、金流摩擦成本
-│       ├── bank-view.js        # 視圖 4: 銀行資產配置、專款帳戶管理
-│       ├── pnl-view.js         # 視圖 5: 已實現平倉損益大表、獲利貢獻圓餅圖
-│       ├── daily-ledger-view.js# 視圖 6: 天天日常收支記帳、週期排程
-│       └── drawer-view.js      # 全域模態滑出抽屜、自選池、常用清單管理
+│   │   ├── category-constants.js     # 全域標準分類模組 (11支出/6收入/4轉帳/平滑映射)
+│   │   ├── cloud-sync-service.js     # 雲端手機雙向同步中繼服務
+│   │   ├── data-converter.js         # CSV / JSON / TXT 多格式轉換匯入匯出
+│   │   ├── storage-service.js        # IndexedDB 與磁碟資料持久化
+│   │   └── workbench-engine.js       # 金融計算核心引擎 (FIFO/整數分攤/月末估值)
+│   ├── views/
+│   │   ├── bank-view.js              # 🏦 銀行資產頁面視圖 (含扣款安全水位預警)
+│   │   ├── daily-ledger-view.js      # 📅 天天記帳終端視圖 (指揮艙/熱力日曆/分類排行)
+│   │   ├── drawer-view.js            # 📑 滑出抽屜表單與字典管理模組
+│   │   ├── history-view.js           # 📜 交易紀錄庫視圖
+│   │   ├── overview-view.js          # 📊 總覽戰情室視圖 (資產配置/趨勢曲線)
+│   │   ├── pnl-view.js               # 💸 已實現損益頁面視圖
+│   │   └── stock-view.js             # 📦 股票持倉庫視圖
+│   └── workbench-app.js              # 主調度控制器 (SPA View Router & Event Bus)
 │
-├── docs/                       # 專案規範與架構文檔
-│   ├── CLOUD_SYNC_DESIGN.md    # 手機雲端雙向同步系統設計規範 (雙工作表佇列模式)
-│   └── SYSTEM_OPTIMIZATION_ROADMAP.md # 系統完備度評估與未來優化藍圖
+├── mobile/                           # 行動端 PWA 戰情室
+│   └── index.html                    # 手機端獨立單頁應用 (含 FaceID/PIN/3秒現金盤點)
 │
-├── tests/                      # 自動化測試套件 (15 項 100% 通過)
-│   ├── test_workbench_engine.js# 14 大金融運算核心自動化單元測試
-│   └── test_cloud_sync.js      # 雲端手機雙向同調單元測試
+├── snapshots/                        # 時光機歷史快照池 (自動產生，安全留底)
 │
-└── archive/                    # 歷史舊系統與舊藍圖封存歸檔
-    └── legacy_system/          # 舊版 PowerShell 模組、早期優化藍圖與舊選單
+├── tests/                            # 單元測試套件
+│   └── test_workbench_engine.js      # 20 大金融引擎自動化驗證腳本
+│
+└── archive/                          # 舊系統歷史封存目錄 (v1.0 時代存檔)
 ```
 
 ---
 
-## 6. 快速啟動指南 (Quick Start)
+## 8. 快速啟動指南 (Quick Start)
 
-### 環境需求
+### 1. 啟動地端工作台 (電腦端)
+直接雙擊執行根目錄的 **`Start-Workbench.exe`**（或執行 `Start-Workbench.bat`）：
+1. 自動於背景啟動 Node.js 微服務 (`http://127.0.0.1:8080`)。
+2. 自動呼叫預設瀏覽器開啟 `workbench.html`。
+3. 關閉時可雙擊 `Stop-Workbench.bat` 終止服務，或閒置 30 分鐘自動休眠。
 
-* **作業系統**：Windows 10 / 11（繁體中文環境）
-* **執行環境**：Node.js v16.0.0 以上
-
-### 一鍵啟動電腦端工作台
-
-* **🚀 日常極簡無痕啟動（推薦）**：
-  直接雙擊專案根目錄的 **`Start-Workbench.exe`**。完全不彈出黑底命令提示字元視窗，純背景喚醒 Node.js 並自動開啟預設瀏覽器（若需重新編譯可執行 `build-launcher.ps1`）。
-* **⚡ 備用命令列啟動**：
-  雙擊 **`Start-Workbench.bat`**。
-* **🛑 自動優雅休眠與手動停止**：
-  * **自動休眠**：關閉所有工作台網頁分頁後，背景伺服器若超過 **5 分鐘**未收到前端心跳續約，將自動釋放 Port 8080 並安全退出。
-  * **手動停止**：隨時點擊 **`Stop-Workbench.bat`** 立即強制關閉。
-
-瀏覽器預設訪問位址：  
-👉 **`http://127.0.0.1:8080/workbench.html`**
-
-### 手機端戰情室啟用
-
-1. **本機單檔免部署體驗**：
-   直接以瀏覽器開啟 [`mobile/preview.html`](file:///c:/person/Me/Money/person_dashboard/mobile/preview.html)，預設 PIN 碼 `888888` 即可進入體驗。
-2. **正式發布至手機**：
-   請依照 [`mobile/DEPLOY.md`](file:///c:/person/Me/Money/person_dashboard/mobile/DEPLOY.md) 的兩步驟，將 `Code.gs` 與 `index.html` 貼入 Google 試算表的 Apps Script 並發布為 Web App（誰可以存取設定為「所有人」）。
-3. **建立雙向連線**：
-   在電腦端工作台導覽列點擊 **「☁️ 手機同步」**，貼上 Web App 網址後點擊「立即雙向同步」。此後電腦有任何存檔，系統將全自動背景推播至手機！
+### 2. 開啟手機端 PWA (外出隨身查閱與記帳)
+1. 確保已執行 `deploy-pwa.bat` 將 `mobile/` 部署至您的私有 Firebase Hosting。
+2. 以手機瀏覽器開啟專屬網址，並點擊「加入主畫面 (Add to Home Screen)」。
+3. 外出即可享受原生 App 般的離線記帳與 3 秒現金盤點！
 
 ---
 
-## 7. 測試與品質保證 (Quality Assurance)
+## 9. 開發與編碼規範 (Development Guidelines)
 
-本系統具備完備的自動化金融與同調單元測試，執行方式：
+依據專案核心規則，所有參與本專案之程式開發均強制遵循以下標準：
 
-```bash
-# 執行金融核心 14 項測試
-node tests/test_workbench_engine.js
-
-# 執行雲端手機雙向同步測試
-node tests/test_cloud_sync.js
-```
-
-測試涵蓋 **15 大關鍵金融、資料模型與分散式同步場景**（全數 100% 通過）：
-
-- ✅ [測試 1] 手續費低消 ($20) 與證交稅 ($0.3\%$) 試算
-- ✅ [測試 2] FIFO 先進先出批次庫存與平倉損益精準撮合
-- ✅ [測試 3] 超賣防護 (Oversell Prevention) 例外攔截
-- ✅ [測試 4] assets_data.json 結構與聚合計標一致性驗證
-- ✅ [測試 5] 歷史基準日持股回溯與月末市值推算
-- ✅ [測試 6] 實際交割扣款金額手動覆寫防錯機制
-- ✅ [測試 7] 外幣股票匯率折算與歷史月末估值
-- ✅ [測試 8] 月度資產結算總表與手動微調 (`isManualOverride`) 優先權保護
-- ✅ [測試 9] 結算時序膠囊切片 (6M / 1Y / 3Y / ALL) 與動態成長試算
-- ✅ [測試 10] 券商對帳單標準整數分攤模式（訊芯-KY 零股尾數結轉對齊）
-- ✅ [測試 11] 銀行專款與不計入總額帳戶排除驗證 (`includeInTotal: false`)
-- ✅ [測試 12] 週期性固定收支排程與月度預算試算邏輯
-- ✅ [測試 13] 資料庫時光機快照引擎、防護還原與自動滾動清理驗證
-- ✅ [測試 14] 股票交易交割扣款、反向沖銷與現金股利模組驗證
-- ✅ [測試 15] 雲端手機雙向同步引擎、鏡像數據結構與原子寫入驗證
-
----
-
-## 8. 開發與編碼規範 (Development Guidelines)
-
-參與維護與修改本系統時，必須嚴格遵守以下開發守則：
-
-1. **檔案編碼強制規範**：
-   - 所有的 `.html`、`.js`、`.json`、`.md`、`.ps1` 檔案**強制採用 UTF-8 with BOM (Byte Order Mark)** 編碼儲存。
-   - 【絕對禁止】使用無 BOM 的 UTF-8，以防止 Windows PowerShell 5.1 解析繁體中文字串時發生語法報錯或亂碼。
-2. **版本控制規範**：
-   - Git 提交訊息（Commit Message）一律統一使用清楚明瞭的**繁體中文**描述變更目的（例如：`feat: 新增手機雲端雙向同步功能`、`文檔: 更新 README.md 至 v2.1.0`）。
-3. **純粹無外部框架原則**：
-   - 前端堅持使用原生 Vanilla HTML/CSS/JS，保持輕盈秒開特性。
-   - 第三方視覺庫僅採用已地端化的 [Chart.js](https://www.chartjs.org/)，不任意引進龐大套件袱包。
-4. **金融資料修改三不原則**：
-   - 嚴禁直接在 UI 層計算複雜損益，所有商業會計邏輯必須收斂於 `WorkbenchEngine`。
-   - 任何改動不得破壞歷史快照與 15 大單元測試套件的正確性。
+* **檔案編碼**：全專案原始碼（`.js`, `.html`, `.css`, `.md`, `.json`, `.ps1`）**強制統一採用 UTF-8 with BOM (`0xEF, 0xBB, 0xBF`)**，嚴禁使用無 BOM 的 UTF-8，以確保在繁體中文 Windows PowerShell 5.1 環境中執行中文完全不亂碼。
+* **語言風格**：所有註解與說明文件一律採用**繁體中文**。
+* **命名慣例**：物件、變數、函數一律採用 **Camel Case**（駝峰式命名），名詞保持**單數**。
+* **程式關鍵字**：程式語言關鍵字一律維持**小寫**（lowercase）。
+* **可重複執行性與資料安全**：重大結構遷移前必須自動留底快照（Safety Snapshot），所有核心演算法變更必須通過 `tests/test_workbench_engine.js` 驗證。
