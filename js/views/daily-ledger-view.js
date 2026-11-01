@@ -545,8 +545,8 @@ class DailyLedgerView {
                 <div class="wb-record-right">
                     <div class="wb-record-amount ${amtClass}">${amtPrefix}${Math.round(amt).toLocaleString()}</div>
                     <div class="wb-record-actions" onclick="event.stopPropagation();">
-                        <button type="button" class="wb-btn xs" onclick="app.openDailyDrawerForEdit('${r.id}')" title="編輯此筆記帳">✏️</button>
-                        <button type="button" class="wb-btn xs danger" onclick="app.deleteDailyRecord('${r.id}')" title="刪除此筆記帳">🗑️</button>
+                        <button type="button" class="wb-action-icon-btn" onclick="app.openDailyDrawerForEdit('${r.id}')" title="編輯此筆記帳">✏️</button>
+                        <button type="button" class="wb-action-icon-btn delete" onclick="app.deleteDailyRecord('${r.id}')" title="刪除此筆記帳">🗑️</button>
                     </div>
                 </div>
             </div>`;
@@ -618,15 +618,15 @@ class DailyLedgerView {
                  onclick="(app.onCategoryRankClick ? app : (app.dailyLedgerView || app.dailyView)).onCategoryRankClick('${cat.replace(/'/g, "\\'")}')"
                  title="點擊穿透查看 ${cat} 的 ${item.count} 筆明細 (佔比 ${pct}%)">
                 <div class="wb-category-rank-label">
-                    <span>${icon}</span>
-                    <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${cleanName}</span>
+                    <div class="wb-category-rank-badge">${icon}</div>
+                    <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${cleanName}${isActive ? ' (下鑽中)' : ''}</span>
                 </div>
                 <div class="wb-category-rank-track">
                     <div class="wb-category-rank-fill" style="width:${pct}%;"></div>
                 </div>
                 <div class="wb-category-rank-metrics">
                     <span class="wb-category-rank-amt">-$${Math.round(item.amt).toLocaleString()}</span>
-                    <span class="wb-category-rank-pct">(${pct}%)</span>
+                    <span class="wb-category-rank-pct">${pct}% · ${item.count}筆</span>
                 </div>
             </div>`;
         });
