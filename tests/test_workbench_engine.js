@@ -729,6 +729,7 @@ console.log('\n▶ [測試 8] 月度資產結算總表與手動微調優先權')
     console.log('\n▶ [測試 17] 全量前端視圖模組與主調度控制器 JavaScript 語法健全度防呆 (Syntax Check)');
     const { execSync } = require('child_process');
     const jsFiles = [
+        'js/core/category-constants.js',
         'js/core/storage-service.js',
         'js/core/workbench-engine.js',
         'js/core/data-converter.js',
@@ -791,6 +792,44 @@ console.log('\n▶ [測試 8] 月度資產結算總表與手動微調優先權')
     console.log('  • 代墊款收回額: $' + totalRecovery.toLocaleString());
     console.log('  • 個人實質生活收入: $' + personalLifeIncome.toLocaleString());
     console.log('  ✅ 收入端代墊還款不虛增生活收入、帳戶 100% 正確存入之分流機制驗證通過！');
+}
+
+// 測試 19: 收支與轉帳全域標準分類常數 (CategoryConstants) 與平滑遷移映射
+{
+    console.log('\n▶ [測試 19] 收支與轉帳全域標準分類常數 (CategoryConstants) 與平滑遷移映射');
+    const CategoryConstants = require('../js/core/category-constants.js');
+
+    // 1. 驗證標準分類項目數量與必備項
+    assert.strictEqual(CategoryConstants.EXPENSE_CATEGORIES.length, 11, '支出分類必須精確為 11 項');
+    assert.strictEqual(CategoryConstants.INCOME_CATEGORIES.length, 6, '收入分類必須精確為 6 項');
+    assert.strictEqual(CategoryConstants.TRANSFER_CATEGORIES.length, 4, '轉帳分類必須精確為 4 項');
+    assert.ok(CategoryConstants.EXPENSE_CATEGORIES.includes('🏋️ 運動健身'), '支出分類必須包含 🏋️ 運動健身');
+    assert.ok(CategoryConstants.EXPENSE_CATEGORIES.includes('🚗 交通通勤'), '支出分類必須包含 🚗 交通通勤');
+    assert.ok(CategoryConstants.EXPENSE_CATEGORIES.includes('🍜 飲食日常'), '支出分類必須包含 🍜 飲食日常');
+    assert.ok(CategoryConstants.EXPENSE_CATEGORIES.includes('📱 通信網路'), '支出分類必須包含 📱 通信網路');
+
+    // 2. 驗證平滑遷移映射演算法 (normalizeCategory)
+    assert.strictEqual(CategoryConstants.normalizeCategory('🚌 交通'), '🚗 交通通勤', '舊版 🚌 交通 必須平滑升級為 🚗 交通通勤');
+    assert.strictEqual(CategoryConstants.normalizeCategory('🚗 交通'), '🚗 交通通勤', '舊版 🚗 交通 必須平滑升級為 🚗 交通通勤');
+    assert.strictEqual(CategoryConstants.normalizeCategory('🍜 飲食'), '🍜 飲食日常', '舊版 🍜 飲食 必須平滑升級為 🍜 飲食日常');
+    assert.strictEqual(CategoryConstants.normalizeCategory('🩺 醫療'), '💊 醫療保健', '舊版 🩺 醫療 必須平滑升級為 💊 醫療保健');
+    assert.strictEqual(CategoryConstants.normalizeCategory('🏋️運動'), '🏋️ 運動健身', '舊版 🏋️運動 必須平滑升級為 🏋️ 運動健身');
+    assert.strictEqual(CategoryConstants.normalizeCategory('💼 薪資'), '💼 薪資收入', '舊版 💼 薪資 必須平滑升級為 💼 薪資收入');
+    assert.strictEqual(CategoryConstants.normalizeCategory('💵 其他收入'), '💸 其他收入', '舊版 💵 其他收入 必須平滑升級為 💸 其他收入');
+    assert.strictEqual(CategoryConstants.normalizeCategory('💳 繳信用卡費'), '💳 信用卡繳款', '舊版 💳 繳信用卡費 必須平滑升級為 💳 信用卡繳款');
+
+    // 3. 自訂自定義標籤保護驗證
+    assert.strictEqual(CategoryConstants.normalizeCategory('🎸 樂器練習'), '🎸 樂器練習', '自訂分類必須完整保留原值');
+
+    // 4. getCategoriesByType 驗證
+    assert.deepStrictEqual(CategoryConstants.getCategoriesByType('expense'), CategoryConstants.EXPENSE_CATEGORIES);
+    assert.deepStrictEqual(CategoryConstants.getCategoriesByType('income'), CategoryConstants.INCOME_CATEGORIES);
+    assert.deepStrictEqual(CategoryConstants.getCategoriesByType('transfer'), CategoryConstants.TRANSFER_CATEGORIES);
+
+    console.log('  • 支出標準分類 (11項): ' + CategoryConstants.EXPENSE_CATEGORIES.join(' / '));
+    console.log('  • 收入標準分類 (6項): ' + CategoryConstants.INCOME_CATEGORIES.join(' / '));
+    console.log('  • 轉帳標準分類 (4項): ' + CategoryConstants.TRANSFER_CATEGORIES.join(' / '));
+    console.log('  ✅ 手機端與電腦端標準分類常數、運動健身新增與歷史平滑映射 100% 驗證通過！');
 }
 
 console.log('\n🎉 所有金融運算與資料結構測試均通過！');

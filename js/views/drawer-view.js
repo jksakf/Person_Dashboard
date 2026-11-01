@@ -874,7 +874,9 @@ class DrawerView {
                 badge.style = '';
             }
 
-            const categories = (this.dailyLedgerView && this.dailyLedgerView.categories[item.type]) || ['🍜 飲食', '🚗 交通', '🛍️ 購物', '☕ 飲品點心', '🏠 居住水電', '🎬 休閒娛樂'];
+            const categories = (typeof CategoryConstants !== 'undefined' && typeof CategoryConstants.getCategoriesByType === 'function' ? CategoryConstants.getCategoriesByType(item.type) : null) || 
+                               (this.dailyLedgerView && this.dailyLedgerView.categories && this.dailyLedgerView.categories[item.type]) || 
+                               ['🍜 飲食日常', '🚗 交通通勤', '🛍️ 購物消費', '☕ 飲品點心', '🏋️ 運動健身', '🏠 居住水電', '🎬 休閒娛樂', '💊 醫療保健', '📚 學習教育', '📱 通信網路', '📦 其他支出'];
             let catOptions = '<option value="">-- 請選擇收支類別 --</option>';
             if (item.category && !categories.includes(item.category)) {
                 catOptions += `<option value="${item.category}" selected>${item.category}</option>`;

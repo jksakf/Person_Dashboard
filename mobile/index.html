@@ -1368,14 +1368,17 @@ var state = {
   isAuthenticated: false,
   isMasked: false,
   currentType: 'expense',
-  currentCategory: '🍜 飲食',
+  currentCategory: '🍜 飲食日常',
   currentTab: 'quickLedger',
   mirrorData: null,
   recentInboxData: [],
   cachedAccounts: ['現金', '富邦', '國泰證券交割戶'],
-  expenseCategories: ['🍜 飲食', '🚌 交通', '🛍️ 購物', '☕ 飲品', '🏠 居住', '🎬 娛樂', '🩺 醫療', '📚 學習', '📦 其他支出'],
-  incomeCategories: ['💼 薪資', '📈 投資收益', '🎁 獎金', '🤝 兼職', '🧧 紅包', '💸 其他收入'],
-  transferCategories: ['🔄 帳戶互轉', '💳 繳卡費', '📉 證券交割', '💰 提領現金']
+  expenseCategories: [
+    '🍜 飲食日常', '🚗 交通通勤', '🛍️ 購物消費', '☕ 飲品點心', '🏋️ 運動健身', 
+    '🏠 居住水電', '🎬 休閒娛樂', '💊 醫療保健', '📚 學習教育', '📱 通信網路', '📦 其他支出'
+  ],
+  incomeCategories: ['💼 薪資收入', '📈 投資理財', '🎁 獎金紅利', '🤝 兼職外快', '🧧 禮金紅包', '💸 其他收入'],
+  transferCategories: ['🔄 帳戶互轉', '💳 信用卡繳款', '📉 證券交割', '💰 提領現金']
 };
 
 var currentReimbTarget = '家人';
@@ -1480,24 +1483,30 @@ var Numpad = {
 function predictCategoryByTime() {
   var hour = new Date().getHours();
   var badge = document.getElementById('timePredictBadge');
-  var predicted = '🍜 飲食';
+  var predicted = '🍜 飲食日常';
   var badgeText = '時段推薦';
 
-  if (hour >= 5 && hour < 10) {
-    predicted = '🍳 早餐';
-    badgeText = '早晨時段';
-  } else if (hour >= 10 && hour < 14) {
-    predicted = '🍱 午餐';
-    badgeText = '午間時段';
+  if ((hour >= 7 && hour < 9) || (hour >= 17 && hour < 19)) {
+    predicted = '🚗 交通通勤';
+    badgeText = '通勤時段';
+  } else if (hour >= 5 && hour < 10) {
+    predicted = '🍜 飲食日常';
+    badgeText = '早晨餐飲';
+  } else if (hour >= 11 && hour < 14) {
+    predicted = '🍜 飲食日常';
+    badgeText = '午間餐飲';
   } else if (hour >= 14 && hour < 17) {
-    predicted = '☕ 飲品';
-    badgeText = '午後飲品';
-  } else if (hour >= 17 && hour < 21) {
-    predicted = '🍲 晚餐';
-    badgeText = '傍晚時段';
+    predicted = '☕ 飲品點心';
+    badgeText = '午後點心';
+  } else if (hour >= 19 && hour < 21) {
+    predicted = '🏋️ 運動健身';
+    badgeText = '運動健身';
+  } else if (hour >= 21) {
+    predicted = '🎬 休閒娛樂';
+    badgeText = '夜間休閒';
   } else {
-    predicted = '🌙 宵夜';
-    badgeText = '夜間時段';
+    predicted = '🍜 飲食日常';
+    badgeText = '日常餐飲';
   }
 
   if (badge) badge.innerText = '★ ' + badgeText;

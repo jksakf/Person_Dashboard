@@ -107,7 +107,8 @@ class CloudSyncService {
             totalBankCash: Math.round(metrics.bankTotalTwd || 0),
             bankAccounts: bankAccounts,
             stockHoldings: stockHoldings,
-            expenseCategories: ['🍜 飲食', '🚌 交通', '🛍️ 購物', '🏠 居家', '🎮 娛樂', '🩺 醫療', '📈 投資收益', '💼 薪資', '🔄 帳戶互轉']
+            expenseCategories: (typeof CategoryConstants !== 'undefined' && CategoryConstants.EXPENSE_CATEGORIES) || 
+                ['🍜 飲食日常', '🚗 交通通勤', '🛍️ 購物消費', '☕ 飲品點心', '🏋️ 運動健身', '🏠 居住水電', '🎬 休閒娛樂', '💊 醫療保健', '📚 學習教育', '📱 通信網路', '📦 其他支出']
         };
     }
 

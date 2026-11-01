@@ -14,11 +14,12 @@ class DailyLedgerView {
             if (!this.app.selectedDate) this.app.selectedDate = this._selectedDate;
         }
 
-        // 常用分類定義
+        // 常用分類定義 (優先引用全域 CategoryConstants)
+        const C = typeof CategoryConstants !== 'undefined' ? CategoryConstants : null;
         this.categories = {
-            expense: ['🍜 飲食', '🚗 交通', '🛍️ 購物', '☕ 飲品點心', '🏠 居住水電', '🎬 休閒娛樂', '💊 醫療保健', '📚 學習教育', '📱 通信網路', '📦 其他支出'],
-            income: ['💼 薪資', '🎁 年終獎金', '📈 投資收益', '🤝 兼職外快', '🧧 禮金紅包', '💵 其他收入'],
-            transfer: ['🔄 帳戶互轉', '💳 繳信用卡費', '📉 證券交割存入', '💰 提領現金']
+            expense: C ? C.EXPENSE_CATEGORIES : ['🍜 飲食日常', '🚗 交通通勤', '🛍️ 購物消費', '☕ 飲品點心', '🏋️ 運動健身', '🏠 居住水電', '🎬 休閒娛樂', '💊 醫療保健', '📚 學習教育', '📱 通信網路', '📦 其他支出'],
+            income: C ? C.INCOME_CATEGORIES : ['💼 薪資收入', '📈 投資理財', '🎁 獎金紅利', '🤝 兼職外快', '🧧 禮金紅包', '💸 其他收入'],
+            transfer: C ? C.TRANSFER_CATEGORIES : ['🔄 帳戶互轉', '💳 信用卡繳款', '📉 證券交割', '💰 提領現金']
         };
         this.categoryChart = null;
         this.isCalendarCollapsed = false;
@@ -730,7 +731,7 @@ class DailyLedgerView {
             id: `rec_${Date.now()}_${randId}`,
             date: this.selectedDate || this.getTodayDateStr(),
             type: type,
-            category: type === 'expense' ? '🍜 飲食' : (type === 'income' ? '💼 薪資' : '🔄 帳戶互轉'),
+            category: type === 'expense' ? '🍜 飲食日常' : (type === 'income' ? '💼 薪資收入' : '🔄 帳戶互轉'),
             amount: '',
             account: (this.data.meta && this.data.meta.accountList && this.data.meta.accountList[0]) || '台新Richart',
             toAccount: '',
@@ -1004,10 +1005,13 @@ class DailyLedgerView {
     }
 
     getCategoriesForType(type) {
+        if (typeof CategoryConstants !== 'undefined' && typeof CategoryConstants.getCategoriesByType === 'function') {
+            return CategoryConstants.getCategoriesByType(type);
+        }
         const defaultCats = {
-            expense: ['🍜 飲食', '🚗 交通', '🛍️ 購物', '☕ 飲品點心', '🏠 居住水電', '🎬 休閒娛樂', '💊 醫療保健', '📚 學習教育', '📱 通信網路', '📦 其他支出'],
-            income: ['💼 薪資', '🎁 年終獎金', '📈 投資收益', '🤝 兼職外快', '🧧 禮金紅包', '💵 其他收入'],
-            transfer: ['🔄 帳戶互轉', '💳 繳信用卡費', '📉 證券交割存入', '💰 提領現金']
+            expense: ['🍜 飲食日常', '🚗 交通通勤', '🛍️ 購物消費', '☕ 飲品點心', '🏋️ 運動健身', '🏠 居住水電', '🎬 休閒娛樂', '💊 醫療保健', '📚 學習教育', '📱 通信網路', '📦 其他支出'],
+            income: ['💼 薪資收入', '📈 投資理財', '🎁 獎金紅利', '🤝 兼職外快', '🧧 禮金紅包', '💸 其他收入'],
+            transfer: ['🔄 帳戶互轉', '💳 信用卡繳款', '📉 證券交割', '💰 提領現金']
         };
         const app = this.app || (typeof window !== 'undefined' ? window.app : this);
         const view = app.dailyLedgerView || this;
