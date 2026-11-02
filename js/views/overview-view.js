@@ -753,7 +753,7 @@ class OverviewView {
             updatedAt: new Date().toISOString()
         };
 
-        await this.saveData();
+        await this.triggerSave();
 
         this.closeSettlementEditModal();
         this.renderMonthlyLedger();
@@ -771,7 +771,7 @@ class OverviewView {
             delete this.data.monthlySnapshots[month].note;
         }
 
-        await this.saveData();
+        await this.triggerSave();
 
         this.closeSettlementEditModal();
         this.renderMonthlyLedger();
@@ -780,11 +780,10 @@ class OverviewView {
         this.showToast(`↩️ 已還原 ${month} 為系統自動計算！`, 'info');
     }
 
-    async saveData() {
-        if (this.app && typeof this.app.saveData === 'function') {
-            await this.app.saveData();
-        } else if (typeof window !== 'undefined' && window.app && typeof window.app.saveData === 'function') {
-            await window.app.saveData();
+    async triggerSave() {
+        const app = this.app || (typeof window !== 'undefined' ? window.app : null);
+        if (app && typeof app.saveData === 'function') {
+            await app.saveData();
         }
     }
 

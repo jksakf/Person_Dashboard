@@ -306,20 +306,33 @@ class CloudSyncService {
         const clean = String(accName).trim().toLowerCase();
         const normRecMonth = (recordMonth || '').slice(0, 7).replace('-', '/');
 
-        const matchingAssets = data.bankAssets.filter(b => {
+        const eligibleAssets = data.bankAssets.filter(b => {
             const bMonth = (b.date || '').slice(0, 7).replace('-', '/');
-            if (bMonth < normRecMonth) return false;
-            const bName = String(b.bankName || '').trim().toLowerCase();
-            return bName === clean || bName.includes(clean) || clean.includes(bName);
+            return bMonth >= normRecMonth;
         });
 
+        let targetBankName = null;
+        const exactItem = eligibleAssets.find(b => String(b.bankName || '').trim().toLowerCase() === clean);
+        if (exactItem) {
+            targetBankName = exactItem.bankName;
+        } else {
+            const subItem = eligibleAssets.find(b => {
+                const bName = String(b.bankName || '').trim().toLowerCase();
+                return bName === clean || bName.includes(clean) || clean.includes(bName);
+            });
+            if (subItem) targetBankName = subItem.bankName;
+        }
+
+        if (!targetBankName) return null;
+
+        const matchingAssets = eligibleAssets.filter(b => String(b.bankName || '').trim().toLowerCase() === targetBankName.trim().toLowerCase());
         matchingAssets.forEach(target => {
             const currentTwd = Number(target.twdAmount) || Number(target.originalAmount) || 0;
             target.twdAmount = Math.round(currentTwd + delta);
             target.originalAmount = target.twdAmount;
         });
 
-        return matchingAssets.length > 0 ? matchingAssets[0].bankName : null;
+        return targetBankName;
     }
 
     async archiveAndCleanLedger(records = [], saveFn) {

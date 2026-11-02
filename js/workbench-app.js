@@ -85,6 +85,8 @@ class WorkbenchApp {
         const proto = Object.getPrototypeOf(viewInstance);
         Object.getOwnPropertyNames(proto).forEach(name => {
             if (name !== 'constructor' && typeof viewInstance[name] === 'function') {
+                // 核心防護：嚴禁子視圖方法覆寫 WorkbenchApp 自身已定義的原生核心方法 (如 saveData, loadData, switchView 等)
+                if (typeof this[name] === 'function') return;
                 this[name] = viewInstance[name].bind(this);
             }
         });

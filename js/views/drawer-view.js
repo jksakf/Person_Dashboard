@@ -1429,11 +1429,11 @@ class DrawerView {
         if (typeof app.saveData === 'function') {
             const ok = await app.saveData();
             if (ok) {
-                this.showToast(`🎉 已記錄: ${this.editingItem.category} ${Math.round(amount).toLocaleString()}，已安全寫入實體磁碟！`, 'success');
+                this.showToast(`🎉 已記錄: ${this.editingItem.category} ${(Math.round(parseFloat(this.editingItem.amount) || 0)).toLocaleString()}，已安全寫入實體磁碟！`, 'success');
             }
         } else {
             this.scheduleAutoSave();
-            this.showToast(`🎉 已記錄: ${this.editingItem.category} ${Math.round(amount).toLocaleString()}，帳戶已即時連動！`, 'success');
+            this.showToast(`🎉 已記錄: ${this.editingItem.category} ${(Math.round(parseFloat(this.editingItem.amount) || 0)).toLocaleString()}，帳戶已即時連動！`, 'success');
         }
     }
 

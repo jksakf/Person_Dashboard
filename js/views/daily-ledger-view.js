@@ -780,21 +780,35 @@ class DailyLedgerView {
         const applyCascadingDelta = (accName, delta) => {
             if (!accName || delta === 0) return null;
             const clean = accName.trim().toLowerCase();
-            const matchingAssets = (this.data.bankAssets || []).filter(b => {
-                const bMonth = (b.date || '').slice(0, 7).replace('-', '/');
-                if (bMonth < recordMonth) return false;
-                const bName = (b.bankName || '').trim().toLowerCase();
-                return bName === clean || bName.includes(clean) || clean.includes(bName);
-            });
 
+            // 優先判定是否有完全符合之帳戶名稱 (Exact Match 優先)，避免「富邦」誤扣「富邦信用卡(負債)」
+            let targetBankName = null;
+            const eligibleAssets = (this.data.bankAssets || []).filter(b => {
+                const bMonth = (b.date || '').slice(0, 7).replace('-', '/');
+                return bMonth >= recordMonth;
+            });
+            const exactItem = eligibleAssets.find(b => (b.bankName || '').trim().toLowerCase() === clean);
+            if (exactItem) {
+                targetBankName = exactItem.bankName;
+            } else {
+                const subItem = eligibleAssets.find(b => {
+                    const bName = (b.bankName || '').trim().toLowerCase();
+                    return bName === clean || bName.includes(clean) || clean.includes(bName);
+                });
+                if (subItem) targetBankName = subItem.bankName;
+            }
+
+            if (!targetBankName) return null;
+
+            // 僅對該確定帳戶進行向後滾動更新
+            const matchingAssets = eligibleAssets.filter(b => (b.bankName || '').trim().toLowerCase() === targetBankName.trim().toLowerCase());
             matchingAssets.forEach(target => {
                 const currentTwd = parseFloat(target.twdAmount) || parseFloat(target.originalAmount) || 0;
                 target.twdAmount = Math.round(currentTwd + delta);
                 target.originalAmount = target.twdAmount;
             });
 
-            // 回傳標準化帳戶名稱 (取自第一個匹配項目)
-            return matchingAssets.length > 0 ? matchingAssets[0].bankName : null;
+            return targetBankName;
         };
 
         const factor = isRevert ? -1 : 1;
