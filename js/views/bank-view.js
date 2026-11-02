@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 個人資產一體化工作台 - 銀行資產視圖模組 (BankView: 銀行帳戶大表、存款機構分佈圖、月份快照切換)
  * 編碼：UTF-8 with BOM
  */
@@ -53,6 +53,13 @@ class BankView {
 
         if (!this.selectedBankMonth || this.selectedBankMonth < normalizedMonth) {
             this.selectedBankMonth = normalizedMonth;
+        }
+
+        if (newItems.length > 0) {
+            const app = this.app || (typeof window !== 'undefined' ? window.app : this);
+            if (typeof app.scheduleAutoSave === 'function') {
+                app.scheduleAutoSave();
+            }
         }
 
         return newItems;

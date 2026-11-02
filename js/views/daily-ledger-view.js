@@ -752,7 +752,7 @@ class DailyLedgerView {
     }
 
     // ==========================================
-    // 雙軌銀行帳戶即時連動核心邏輯 (Option 3)
+    // 雙軌銀行帳戶即時連動核心邏輯 (時序級聯向後滾動 Roll-Forward)
     // ==========================================
     applyRecordToBank(record, isRevert = false) {
         if (!record || !record.account || !record.amount) return;
@@ -762,74 +762,61 @@ class DailyLedgerView {
         // 取得該筆記帳所屬月份 (例如 '2026/10')
         const recordMonth = (record.date || '').slice(0, 7).replace('-', '/') || this.getCurrentMonthStr().replace('-', '/');
         
-        // 確保該月份已自動開帳 (保護歷史月份快照，不竄改前月)
+        // 確保該月份與當前真實月份已自動開帳 (保護歷史月份快照，並使當前月份即時反應)
         const app = this.app || (typeof window !== 'undefined' ? window.app : this);
+        const currentRealMonth = (typeof app.getRealCurrentMonth === 'function')
+            ? app.getRealCurrentMonth()
+            : new Date().toISOString().slice(0, 7).replace('-', '/');
+
         if (typeof app.ensureBankAssetsForMonth === 'function') {
             app.ensureBankAssetsForMonth(recordMonth);
+            if (currentRealMonth > recordMonth) {
+                app.ensureBankAssetsForMonth(currentRealMonth);
+            }
         }
 
-        // 取得該月份專屬之帳戶清單
-        let targetMonthAssets = (this.data.bankAssets || []).filter(b => (b.date || '').startsWith(recordMonth));
-        if (targetMonthAssets.length === 0) {
-            const getLatest = typeof this.getLatestBankAssets === 'function'
-                ? this.getLatestBankAssets.bind(this)
-                : (this.app && typeof this.app.getLatestBankAssets === 'function' ? this.app.getLatestBankAssets.bind(this.app) : null);
-            targetMonthAssets = getLatest ? getLatest() : [];
-        }
-        if (!targetMonthAssets || targetMonthAssets.length === 0) return;
-
-        // 智慧帳戶尋找器：支援完全相等、忽略大小寫與包含字串（例如 Richart 自動匹配 台新Richart）
-        const findAccount = (accName) => {
-            if (!accName) return null;
+        // 時序級聯帳戶餘額更新器：
+        // 凡是月份 >= recordMonth 之所有期別快照，皆同步更新 Delta，確保歷史記帳向後滾動 (Roll-forward)
+        const applyCascadingDelta = (accName, delta) => {
+            if (!accName || delta === 0) return null;
             const clean = accName.trim().toLowerCase();
-            return targetMonthAssets.find(b => (b.bankName || '').trim().toLowerCase() === clean)
-                || targetMonthAssets.find(b => (b.bankName || '').toLowerCase().includes(clean))
-                || targetMonthAssets.find(b => clean.includes((b.bankName || '').toLowerCase()));
-        };
+            const matchingAssets = (this.data.bankAssets || []).filter(b => {
+                const bMonth = (b.date || '').slice(0, 7).replace('-', '/');
+                if (bMonth < recordMonth) return false;
+                const bName = (b.bankName || '').trim().toLowerCase();
+                return bName === clean || bName.includes(clean) || clean.includes(bName);
+            });
 
-        const updateAccountBalance = (target, delta) => {
-            if (target) {
+            matchingAssets.forEach(target => {
                 const currentTwd = parseFloat(target.twdAmount) || parseFloat(target.originalAmount) || 0;
                 target.twdAmount = Math.round(currentTwd + delta);
                 target.originalAmount = target.twdAmount;
-            }
+            });
+
+            // 回傳標準化帳戶名稱 (取自第一個匹配項目)
+            return matchingAssets.length > 0 ? matchingAssets[0].bankName : null;
         };
 
         const factor = isRevert ? -1 : 1;
 
         if (record.type === 'expense') {
-            // 支出：扣減帳戶 (若帳戶為信用卡負債，減去負值等於負債增加)
-            const target = findAccount(record.account);
-            if (target) {
-                if (!isRevert) record.account = target.bankName; // 正規化帳戶名稱
-                const isDebt = target.accountType === '負債' || (target.bankName || '').includes('信用卡') || (target.bankName || '').includes('負債');
-                if (isDebt) {
-                    // 刷信用卡：負債增加 (數字變得更負)
-                    updateAccountBalance(target, -amt * factor);
-                } else {
-                    // 活存扣除
-                    updateAccountBalance(target, -amt * factor);
-                }
+            // 支出：扣減帳戶 (若帳戶為信用卡負債，減去負值等於負債增加；活存則餘額減少)
+            const normalizedName = applyCascadingDelta(record.account, -amt * factor);
+            if (normalizedName && !isRevert) {
+                record.account = normalizedName; // 正規化帳戶名稱
             }
         } else if (record.type === 'income') {
             // 收入：帳戶增加
-            const target = findAccount(record.account);
-            if (target) {
-                if (!isRevert) record.account = target.bankName;
-                updateAccountBalance(target, amt * factor);
+            const normalizedName = applyCascadingDelta(record.account, amt * factor);
+            if (normalizedName && !isRevert) {
+                record.account = normalizedName;
             }
         } else if (record.type === 'transfer') {
             // 轉帳：來源扣除，目的增加
-            const fromTarget = findAccount(record.account);
-            const toTarget = findAccount(record.toAccount);
-            if (fromTarget) {
-                if (!isRevert) record.account = fromTarget.bankName;
-                updateAccountBalance(fromTarget, -amt * factor);
-            }
-            if (toTarget) {
-                if (!isRevert) record.toAccount = toTarget.bankName;
-                updateAccountBalance(toTarget, amt * factor);
-            }
+            const fromNorm = applyCascadingDelta(record.account, -amt * factor);
+            const toNorm = applyCascadingDelta(record.toAccount, amt * factor);
+            if (fromNorm && !isRevert) record.account = fromNorm;
+            if (toNorm && !isRevert) record.toAccount = toNorm;
         }
     }
 

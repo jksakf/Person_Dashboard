@@ -200,39 +200,22 @@ class CloudSyncService {
                         addedRecordIds.push(rec.id);
                         newAddedCount++;
 
-                        // 動態調整銀行活存餘額
+                        // 動態調整銀行活存餘額 (時序級聯向後滾動 Roll-Forward)
+                        const recMonth = (rec.date || '').slice(0, 7).replace('-', '/') || new Date().toISOString().slice(0, 7).replace('-', '/');
+                        const currentRealMonth = new Date().toISOString().slice(0, 7).replace('-', '/');
+                        this.ensureBankAssetsForMonth(data, recMonth);
+                        if (currentRealMonth > recMonth) {
+                            this.ensureBankAssetsForMonth(data, currentRealMonth);
+                        }
+
                         const amt = Number(rec.amount) || 0;
                         if (rec.type === 'expense') {
-                            const targetBank = data.bankAssets.find(b => b.date === latestDate && b.bankName === rec.account);
-                            if (targetBank) {
-                                targetBank.twdAmount = (Number(targetBank.twdAmount) || 0) - amt;
-                                targetBank.originalAmount = (Number(targetBank.originalAmount) || 0) - amt;
-                            } else {
-                                console.warn(`[CloudSync] 找不到匹配帳戶 [${rec.account}] (最新日期: ${latestDate})，略過餘額扣除`);
-                            }
+                            this.applyCascadingDelta(data, recMonth, rec.account, -amt);
                         } else if (rec.type === 'income') {
-                            const targetBank = data.bankAssets.find(b => b.date === latestDate && b.bankName === rec.account);
-                            if (targetBank) {
-                                targetBank.twdAmount = (Number(targetBank.twdAmount) || 0) + amt;
-                                targetBank.originalAmount = (Number(targetBank.originalAmount) || 0) + amt;
-                            } else {
-                                console.warn(`[CloudSync] 找不到匹配帳戶 [${rec.account}] (最新日期: ${latestDate})，略過餘額增加`);
-                            }
+                            this.applyCascadingDelta(data, recMonth, rec.account, amt);
                         } else if (rec.type === 'transfer' && rec.toAccount) {
-                            const fromBank = data.bankAssets.find(b => b.date === latestDate && b.bankName === rec.account);
-                            const toBank = data.bankAssets.find(b => b.date === latestDate && b.bankName === rec.toAccount);
-                            if (fromBank) {
-                                fromBank.twdAmount = (Number(fromBank.twdAmount) || 0) - amt;
-                                fromBank.originalAmount = (Number(fromBank.originalAmount) || 0) - amt;
-                            } else {
-                                console.warn(`[CloudSync] 轉帳轉出帳戶未匹配: [${rec.account}]`);
-                            }
-                            if (toBank) {
-                                toBank.twdAmount = (Number(toBank.twdAmount) || 0) + amt;
-                                toBank.originalAmount = (Number(toBank.originalAmount) || 0) + amt;
-                            } else {
-                                console.warn(`[CloudSync] 轉帳轉入帳戶未匹配: [${rec.toAccount}]`);
-                            }
+                            this.applyCascadingDelta(data, recMonth, rec.account, -amt);
+                            this.applyCascadingDelta(data, recMonth, rec.toAccount, amt);
                         }
                     }
                 }
@@ -288,6 +271,57 @@ class CloudSyncService {
      * @param {Function} [saveFn] 自訂保存函式
      * @returns {Object} 落盤結果
      */
+    /**
+     * 確保指定月份之銀行快照已存在，若無則自動自最近的前一個月份繼承開帳
+     */
+    ensureBankAssetsForMonth(data, targetMonth) {
+        if (!targetMonth || !Array.isArray(data.bankAssets)) return;
+        const normalized = targetMonth.replace('-', '/');
+        const existing = data.bankAssets.filter(b => (b.date || '').startsWith(normalized));
+        if (existing.length > 0) return;
+
+        const months = Array.from(new Set(data.bankAssets.map(b => (b.date || '').slice(0, 7)).filter(Boolean)))
+            .sort((a, b) => b.localeCompare(a))
+            .filter(m => m < normalized);
+
+        if (months.length === 0) return;
+        const prevMonth = months[0];
+        const prevItems = data.bankAssets.filter(b => (b.date || '').startsWith(prevMonth));
+        if (prevItems.length === 0) return;
+
+        prevItems.forEach(item => {
+            const clone = JSON.parse(JSON.stringify(item));
+            clone.id = 'bank_' + Date.now() + '_' + (Math.floor(Math.random() * 900) + 100);
+            clone.date = normalized + '/01';
+            data.bankAssets.unshift(clone);
+        });
+    }
+
+    /**
+     * 時序級聯帳戶餘額更新器 (Cascading Roll-Forward)
+     * 凡是月份 >= recordMonth 之所有期別快照，皆同步更新 Delta，確保歷史記帳向後滾動
+     */
+    applyCascadingDelta(data, recordMonth, accName, delta) {
+        if (!accName || !Array.isArray(data.bankAssets) || delta === 0) return null;
+        const clean = String(accName).trim().toLowerCase();
+        const normRecMonth = (recordMonth || '').slice(0, 7).replace('-', '/');
+
+        const matchingAssets = data.bankAssets.filter(b => {
+            const bMonth = (b.date || '').slice(0, 7).replace('-', '/');
+            if (bMonth < normRecMonth) return false;
+            const bName = String(b.bankName || '').trim().toLowerCase();
+            return bName === clean || bName.includes(clean) || clean.includes(bName);
+        });
+
+        matchingAssets.forEach(target => {
+            const currentTwd = Number(target.twdAmount) || Number(target.originalAmount) || 0;
+            target.twdAmount = Math.round(currentTwd + delta);
+            target.originalAmount = target.twdAmount;
+        });
+
+        return matchingAssets.length > 0 ? matchingAssets[0].bankName : null;
+    }
+
     async archiveAndCleanLedger(records = [], saveFn) {
         if (!Array.isArray(records) || records.length === 0) {
             return { success: true, count: 0, addedRecordIds: [] };
@@ -340,19 +374,27 @@ class CloudSyncService {
             const isDeleteAction = rec.deleted === true || rec.action === 'delete' || rec.type === 'delete';
             const targetId = rec.targetRecordId || (rec.id.startsWith('del_') ? rec.id.replace(/^del_/, '') : rec.id);
 
+            const recMonth = (rec.date || '').slice(0, 7).replace('-', '/') || new Date().toISOString().slice(0, 7).replace('-', '/');
+            const currentRealMonth = new Date().toISOString().slice(0, 7).replace('-', '/');
+            this.ensureBankAssetsForMonth(data, recMonth);
+            if (currentRealMonth > recMonth) {
+                this.ensureBankAssetsForMonth(data, currentRealMonth);
+            }
+
             if (isDeleteAction) {
                 const existingIdx = data.dailyRecords.findIndex(r => r.id === targetId);
                 if (existingIdx !== -1) {
                     const removed = data.dailyRecords[existingIdx];
                     const amt = Number(removed.amount) || 0;
-                    // 反向回補銀行餘額
+                    const remMonth = (removed.date || '').slice(0, 7).replace('-', '/') || recMonth;
+                    // 反向回補銀行餘額 (時序級聯向後滾動 Roll-Forward)
                     if (removed.type === 'expense') {
-                        adjustBankBalance(findBankInLatest(removed.account), amt);
+                        this.applyCascadingDelta(data, remMonth, removed.account, amt);
                     } else if (removed.type === 'income') {
-                        adjustBankBalance(findBankInLatest(removed.account), -amt);
+                        this.applyCascadingDelta(data, remMonth, removed.account, -amt);
                     } else if (removed.type === 'transfer') {
-                        adjustBankBalance(findBankInLatest(removed.account), amt);
-                        if (removed.toAccount) adjustBankBalance(findBankInLatest(removed.toAccount), -amt);
+                        this.applyCascadingDelta(data, remMonth, removed.account, amt);
+                        if (removed.toAccount) this.applyCascadingDelta(data, remMonth, removed.toAccount, -amt);
                     }
                     data.dailyRecords.splice(existingIdx, 1);
                     existingIdMap.delete(targetId);
@@ -381,16 +423,16 @@ class CloudSyncService {
                 addedRecordIds.push(rec.id);
                 newAddedCount++;
 
-                // 動態調整銀行活存或信用卡負債餘額
+                // 動態調整銀行活存或信用卡負債餘額 (時序級聯向後滾動 Roll-Forward)
                 const amt = Number(rec.amount) || 0;
-                if (data.bankAssets && latestDate) {
+                if (data.bankAssets) {
                     if (rec.type === 'expense') {
-                        adjustBankBalance(findBankInLatest(rec.account), -amt);
+                        this.applyCascadingDelta(data, recMonth, rec.account, -amt);
                     } else if (rec.type === 'income') {
-                        adjustBankBalance(findBankInLatest(rec.account), amt);
+                        this.applyCascadingDelta(data, recMonth, rec.account, amt);
                     } else if (rec.type === 'transfer' && rec.toAccount) {
-                        adjustBankBalance(findBankInLatest(rec.account), -amt);
-                        adjustBankBalance(findBankInLatest(rec.toAccount), amt);
+                        this.applyCascadingDelta(data, recMonth, rec.account, -amt);
+                        this.applyCascadingDelta(data, recMonth, rec.toAccount, amt);
                     }
                 }
             }
