@@ -952,7 +952,7 @@ class DailyLedgerView {
         }
     }
 
-    executeSingleRecurringRule(rule, monthPrefix, autoSave = true) {
+    async executeSingleRecurringRule(rule, monthPrefix, autoSave = true) {
         if (!rule) return;
         if (!rule.executedMonths) rule.executedMonths = [];
         if (rule.executedMonths.includes(monthPrefix)) return;
@@ -986,7 +986,7 @@ class DailyLedgerView {
 
         if (autoSave) {
             const app = this.app || (typeof window !== 'undefined' ? window.app : this);
-            if (typeof app.saveData === 'function') app.saveData();
+            if (typeof app.saveData === 'function') await app.saveData();
             this.renderDailyLedger();
             this.renderRecurringModalList();
             if (typeof app.renderBankTable === 'function') app.renderBankTable();
@@ -1145,7 +1145,7 @@ class DailyLedgerView {
         tbody.innerHTML = html;
     }
 
-    addRecurringRule() {
+    async addRecurringRule() {
         const nameInput = document.getElementById('newRecName');
         const typeSelect = document.getElementById('newRecType');
         const catSelect = document.getElementById('newRecCategory');
@@ -1192,14 +1192,14 @@ class DailyLedgerView {
         if (amtInput) amtInput.value = '';
 
         const app = this.app || (typeof window !== 'undefined' ? window.app : this);
-        if (typeof app.saveData === 'function') app.saveData();
+        if (typeof app.saveData === 'function') await app.saveData();
 
         this.renderRecurringModalList();
         this.renderDailyLedger();
         if (typeof app.showToast === 'function') app.showToast(`✅ 已新增固定排程: ${name}`, 'success');
     }
 
-    toggleRecurringRule(ruleId, enabled) {
+    async toggleRecurringRule(ruleId, enabled) {
         const rule = (this.data.recurringRules || []).find(r => r.id === ruleId);
         if (!rule) return;
         rule.enabled = enabled;

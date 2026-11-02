@@ -182,11 +182,41 @@ class WorkbenchApp {
             }
 
             if (serverData && ((serverData.transactions && serverData.transactions.length > 0) || (serverData.bankAssets && serverData.bankAssets.length > 0))) {
-                // 伺服器端資料庫 (assets_data.json) 存在且有效，以伺服器為單一真理來源
+                // 檢查本地快取 (IndexedDB) 是否有尚未成功落盤的更新資料 (智慧救援機制)
+                let needRescueSync = false;
+                if (cached && Array.isArray(cached.dailyRecords) && Array.isArray(serverData.dailyRecords)) {
+                    const serverIdSet = new Set(serverData.dailyRecords.map(r => r.id));
+                    const unsyncedRecords = cached.dailyRecords.filter(r => r && r.id && !serverIdSet.has(r.id));
+                    if (unsyncedRecords.length > 0) {
+                        console.warn(`[Rescue] 偵測到本地快取有 ${unsyncedRecords.length} 筆尚未寫入磁碟之流水紀錄，啟動智慧合併與救援！`);
+                        unsyncedRecords.forEach(r => serverData.dailyRecords.unshift(r));
+                        needRescueSync = true;
+                    }
+                }
+
+                if (cached && Array.isArray(cached.recurringRules) && Array.isArray(serverData.recurringRules)) {
+                    const serverRuleIds = new Set(serverData.recurringRules.map(r => r.id));
+                    const unsyncedRules = cached.recurringRules.filter(r => r && r.id && !serverRuleIds.has(r.id));
+                    if (unsyncedRules.length > 0) {
+                        unsyncedRules.forEach(r => serverData.recurringRules.push(r));
+                        needRescueSync = true;
+                    }
+                }
+
                 this.data = serverData;
-                // 同步刷新瀏覽器本機快取
                 if (this.storage) {
                     await this.storage.set('assets_data', serverData);
+                }
+
+                if (needRescueSync) {
+                    if (typeof window !== 'undefined') window.hasUnsavedDiskChanges = true;
+                    setTimeout(async () => {
+                        const ok = await this.syncToDisk();
+                        if (ok) {
+                            if (typeof window !== 'undefined') window.hasUnsavedDiskChanges = false;
+                            this.showToast('🛡️ 成功救援並補寫入上次未落盤之紀錄至實體磁碟！', 'success');
+                        }
+                    }, 500);
                 }
             } else if (cached && ((cached.transactions && cached.transactions.length > 0) || (cached.bankAssets && cached.bankAssets.length > 0))) {
                 // 僅在無伺服器 (如 file:/// 模式或連線失敗) 時使用瀏覽器本機快取
@@ -363,9 +393,9 @@ class WorkbenchApp {
     bindEvents() {
         // 頁面重整或關閉時，若正在同步寫入實體磁碟，提供防中斷保護
         window.addEventListener('beforeunload', (e) => {
-            if (window.isSavingToDisk) {
+            if (window.isSavingToDisk || window.hasUnsavedDiskChanges || this.saveTimeout) {
                 e.preventDefault();
-                e.returnValue = '資料正在寫入實體磁碟中，此時重新整理或離開可能導致變更遺失，確定要離開嗎？';
+                e.returnValue = '資料尚未完全同步寫入實體磁碟，此時離開或重新整理可能導致變更遺失，確定要關閉嗎？';
                 return e.returnValue;
             }
         });
@@ -476,18 +506,27 @@ class WorkbenchApp {
 
     async saveData() {
         if (typeof window !== 'undefined') window.isSavingToDisk = true;
+        let syncSuccess = false;
         try {
             this.data.meta.lastUpdated = new Date().toISOString();
             await this.storage.set('assets_data', this.data);
 
             // 自動雙向同步至後端實體磁碟 (assets_data.json)
-            await this.syncToDisk();
+            syncSuccess = await this.syncToDisk();
+            if (syncSuccess) {
+                if (typeof window !== 'undefined') window.hasUnsavedDiskChanges = false;
+            } else {
+                if (typeof window !== 'undefined') window.hasUnsavedDiskChanges = true;
+                this.showToast('⚠️ 實體磁碟同步失敗！已暫存在瀏覽器快取中，請勿關閉網頁。', 'danger');
+            }
         } catch (e) {
             console.error('儲存失敗:', e);
+            if (typeof window !== 'undefined') window.hasUnsavedDiskChanges = true;
             this.showToast('本地儲存失敗: ' + (e.message || e), 'danger');
         } finally {
             if (typeof window !== 'undefined') window.isSavingToDisk = false;
         }
+        return syncSuccess;
     }
 
     updateInitialSyncStatus() {
@@ -525,6 +564,7 @@ class WorkbenchApp {
             if (json.success) {
                 const nowStr = new Date().toLocaleTimeString('zh-TW', { hour12: false });
                 this.setSyncBadge('online', `🟢 已同步磁碟 (${nowStr})`, '已成功寫入 assets_data.json，並自動備份至 assets_data.backup.json');
+                return true;
             } else {
                 throw new Error(json.error || '磁碟寫入異常');
             }
@@ -535,6 +575,7 @@ class WorkbenchApp {
             } else {
                 this.setSyncBadge('error', '⚠️ 磁碟同步失敗', `寫入實體磁碟失敗: ${err.message} (已保存在本地 IndexedDB)`);
             }
+            return false;
         }
     }
 

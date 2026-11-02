@@ -1173,7 +1173,7 @@ class DrawerView {
         }
     }
 
-    saveCurrentEditing() {
+    async saveCurrentEditing() {
         if (!this.editingItem) return;
 
         if (this.editingType === 'transaction') {
@@ -1412,19 +1412,28 @@ class DrawerView {
                 } else {
                     this.data.dailyRecords.unshift(this.editingItem);
                 }
-
-                this.showToast(`🎉 已記錄: ${this.editingItem.category} $${Math.round(amount).toLocaleString()}，帳戶已即時連動！`, 'success');
             }
         }
 
         this.initDatalists();
-        this.scheduleAutoSave();
         this.closeDrawer();
         this.renderAll();
         if (typeof this.renderDailyLedger === 'function') {
             this.renderDailyLedger();
         } else if (this.dailyLedgerView && typeof this.dailyLedgerView.renderDailyLedger === 'function') {
             this.dailyLedgerView.renderDailyLedger();
+        }
+
+        // 確定性非同步落盤 (Deterministic Disk Save)
+        const app = this.app || (typeof window !== 'undefined' ? window.app : this);
+        if (typeof app.saveData === 'function') {
+            const ok = await app.saveData();
+            if (ok) {
+                this.showToast(`🎉 已記錄: ${this.editingItem.category} ${Math.round(amount).toLocaleString()}，已安全寫入實體磁碟！`, 'success');
+            }
+        } else {
+            this.scheduleAutoSave();
+            this.showToast(`🎉 已記錄: ${this.editingItem.category} ${Math.round(amount).toLocaleString()}，帳戶已即時連動！`, 'success');
         }
     }
 
