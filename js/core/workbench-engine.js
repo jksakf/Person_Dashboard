@@ -143,10 +143,24 @@ class WorkbenchEngine {
                 // 賣出收入 (優先採用使用者手動自訂之實際交割金額，若無則依單價*股數-手續費-證交稅試算)
                 const sellRevenueOriginal = parseFloat(tx.totalAmount) || ((shares * price) - sellFee - sellTax);
                 const sellRevenueTwd = parseFloat(tx.netAmountTwd) || Math.round(sellRevenueOriginal * fxRate);
+                const matchedLotsInfo = [];
 
                 while (remainingToSell > 0 && group.lots.length > 0) {
                     const currentLot = group.lots[0];
                     const sharesFromThisLot = Math.min(currentLot.shares, remainingToSell);
+
+                    // 計算該批次持有天數 (平倉賣出日 - 買進日)
+                    const buyDateStr = currentLot.date || tx.date;
+                    const sellDateStr = tx.date;
+                    const bTime = new Date(buyDateStr.replace(/-/g, '/')).getTime();
+                    const sTime = new Date(sellDateStr.replace(/-/g, '/')).getTime();
+                    const lotHoldingDays = isNaN(bTime) || isNaN(sTime) ? 0 : Math.max(0, Math.floor((sTime - bTime) / 86400000));
+
+                    matchedLotsInfo.push({
+                        date: buyDateStr,
+                        shares: sharesFromThisLot,
+                        holdingDays: lotHoldingDays
+                    });
 
                     let lotCostOriginal = 0;
                     let lotCostTwd = 0;
@@ -201,6 +215,17 @@ class WorkbenchEngine {
                 const profitRate = costOfSoldSharesOriginal > 0 ? ((netProfitOriginal / costOfSoldSharesOriginal) * 100).toFixed(2) : '0.00';
                 const market = currency === 'HKD' ? '港股' : (currency === 'USD' ? '美股' : '台股');
 
+                // 計算加權平均持股天數與買進日期區間
+                const actualSoldShares = shares - remainingToSell;
+                let holdingDays = 0;
+                let buyDateStr = '';
+                if (matchedLotsInfo.length > 0 && actualSoldShares > 0) {
+                    const totalLotDays = matchedLotsInfo.reduce((acc, m) => acc + (m.shares * m.holdingDays), 0);
+                    holdingDays = Math.round(totalLotDays / actualSoldShares);
+                    const buyDates = Array.from(new Set(matchedLotsInfo.map(m => m.date))).sort();
+                    buyDateStr = buyDates.length === 1 ? buyDates[0] : `${buyDates[0]} ~ ${buyDates[buyDates.length - 1]}`;
+                }
+
                 calculatedPnL.push({
                     id: 'pnl_' + (tx.id || (tx.date || '').replace(/[\/\-]/g, '')),
                     transactionId: tx.id,
@@ -209,7 +234,7 @@ class WorkbenchEngine {
                     symbol: symbol,
                     name: group.name,
                     market: market,
-                    shares: shares - remainingToSell,
+                    shares: actualSoldShares,
                     currency: currency,
                     exchangeRate: fxRate,
                     costBasisOriginal: Math.round(costOfSoldSharesOriginal * 100) / 100,
@@ -221,6 +246,8 @@ class WorkbenchEngine {
                     profitRate: parseFloat(profitRate),
                     fee: sellFee,
                     tax: sellTax,
+                    holdingDays: holdingDays,
+                    buyDate: buyDateStr,
                     note: tx.note || ''
                 });
             }
@@ -235,6 +262,23 @@ class WorkbenchEngine {
             const remainingShares = grp.lots.reduce((acc, lot) => acc + lot.shares, 0);
 
             if (remainingShares > 0) {
+                // 計算各剩餘批次截至今日之持有天數
+                const nowTime = new Date().setHours(0, 0, 0, 0);
+                grp.lots.forEach(lot => {
+                    const bTime = new Date((lot.date || '').replace(/-/g, '/')).setHours(0, 0, 0, 0);
+                    lot.holdingDays = isNaN(bTime) ? 0 : Math.max(0, Math.floor((nowTime - bTime) / 86400000));
+                });
+
+                // 計算該標的整體加權平均持股天數與首批建倉日
+                let weightedHoldingDays = 0;
+                let earliestBuyDate = '';
+                if (remainingShares > 0 && grp.lots.length > 0) {
+                    const totalDays = grp.lots.reduce((acc, lot) => acc + (lot.shares * lot.holdingDays), 0);
+                    weightedHoldingDays = Math.round(totalDays / remainingShares);
+                    const validDates = grp.lots.map(l => l.date).filter(Boolean).sort();
+                    earliestBuyDate = validDates.length > 0 ? validDates[0] : '';
+                }
+
                 // 判斷幣別與適用匯率
                 const lastLot = grp.lots[grp.lots.length - 1] || {};
                 const currency = lastLot.currency || 'TWD';
@@ -275,6 +319,8 @@ class WorkbenchEngine {
                     marketValueOriginal: marketValOriginal,
                     unrealizedPnL: unrealizedPnL,
                     unrealizedRate: parseFloat(unrealizedRate),
+                    weightedHoldingDays: weightedHoldingDays,
+                    earliestBuyDate: earliestBuyDate,
                     lots: grp.lots
                 };
 

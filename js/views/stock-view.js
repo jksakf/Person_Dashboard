@@ -92,7 +92,13 @@ class StockView {
                     <span class="wb-expand-icon">${isExpanded ? '▼' : '▶'}</span>
                     <strong class="mono" style="color:var(--primary); font-size:1rem;">${h.symbol}</strong>
                 </td>
-                <td><strong>${h.name}</strong></td>
+                <td>
+                    <div><strong>${h.name}</strong></div>
+                    <div style="font-size:0.75rem; color:var(--text-muted); margin-top:2px;">
+                        ⏳ 平均 ${h.weightedHoldingDays != null ? (h.weightedHoldingDays < 365 ? `${h.weightedHoldingDays} 天` : `${h.weightedHoldingDays} 天 (${(h.weightedHoldingDays / 365).toFixed(1)} 年)`) : '-'}
+                        ${h.earliestBuyDate ? `<span style="opacity:0.7;">(首批 ${h.earliestBuyDate})</span>` : ''}
+                    </div>
+                </td>
                 <td class="text-right mono" style="font-weight:700;">${h.shares.toLocaleString()} 股</td>
                 <td class="text-right mono">$${h.avgCost.toLocaleString()}</td>
                 <td class="text-right mono" style="font-weight:700; color:var(--primary);">$${displayPrice.toLocaleString()}</td>
@@ -118,6 +124,7 @@ class StockView {
                                 <thead>
                                     <tr style="border-bottom:1px solid var(--card-border);">
                                         <th>買入日期</th>
+                                        <th>持有時間</th>
                                         <th class="text-right">剩餘股數</th>
                                         <th class="text-right">買入單價</th>
                                         <th class="text-right">分攤每股成本</th>
@@ -138,6 +145,7 @@ class StockView {
                     html += `
                     <tr>
                         <td class="mono">${lot.date || '-'}</td>
+                        <td class="mono" style="color:var(--text-muted); font-size:0.8rem;">⏳ ${lot.holdingDays != null ? `${lot.holdingDays} 天` : '-'}</td>
                         <td class="text-right mono" style="font-weight:600;">${lot.shares.toLocaleString()} 股</td>
                         <td class="text-right mono">$${lot.price.toLocaleString()}</td>
                         <td class="text-right mono">$${Math.round(lot.costPerShare).toLocaleString()}</td>

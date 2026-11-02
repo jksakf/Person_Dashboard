@@ -882,6 +882,43 @@ console.log('\n▶ [測試 8] 月度資產結算總表與手動微調優先權')
     console.log('  ✅ 現金盤點差額試算、流水單結構與自動對齊機制 100% 驗證通過！');
 }
 
+
+// 測試 21: 股票庫存與已實現損益之持股天數 (加權平均與批次穿透) 演算法驗證
+{
+    console.log('\n▶ [測試 21] 股票庫存與已實現損益持股天數演算法驗證');
+    const engine = new WorkbenchEngine();
+
+    const mockTxs = [
+        { id: 't1', date: '2026/01/01', symbol: '0050', name: '元大台灣50', action: '買入', price: 100, shares: 1000, fee: 20 },
+        { id: 't2', date: '2026/01/11', symbol: '0050', name: '元大台灣50', action: '買入', price: 110, shares: 1000, fee: 20 },
+        // 賣出 1500 股：包含第一批 1000 股 (持有 20 天) 與 第二批 500 股 (持有 10 天)
+        // 加權平均持有天數: (1000 * 20 + 500 * 10) / 1500 = 25000 / 1500 = 16.67 => 17 天
+        { id: 't3', date: '2026/01/21', symbol: '0050', name: '元大台灣50', action: '賣出', price: 120, shares: 1500, fee: 30, tax: 54 }
+    ];
+
+    const { holdings, calculatedPnL } = engine.computeFifoHoldings(mockTxs);
+
+    // 驗證已實現平倉持股天數
+    assert.strictEqual(calculatedPnL.length, 1);
+    const pnl = calculatedPnL[0];
+    assert.strictEqual(pnl.shares, 1500);
+    assert.strictEqual(pnl.holdingDays, 17, '加權平均持股天數應為 17 天');
+    assert.strictEqual(pnl.buyDate, '2026/01/01 ~ 2026/01/11', '買進區間應正確收錄首尾');
+
+    // 驗證未實現庫存
+    assert.strictEqual(holdings.length, 1);
+    const h = holdings[0];
+    assert.strictEqual(h.shares, 500);
+    assert.strictEqual(h.earliestBuyDate, '2026/01/11');
+    assert.strictEqual(h.lots.length, 1);
+    assert.strictEqual(typeof h.weightedHoldingDays, 'number');
+    assert.strictEqual(typeof h.lots[0].holdingDays, 'number');
+
+    console.log(`  • 已實現損益: 賣出 1,500 股，沖銷 2 批，加權平均持股 ${pnl.holdingDays} 天 (買進區間: ${pnl.buyDate})`);
+    console.log(`  • 剩餘庫存: 500 股，首批建倉日 ${h.earliestBuyDate}，批次持股天數 ${h.lots[0].holdingDays} 天`);
+    console.log('  ✅ 股票庫存與已實現損益之持股時間（加權平均與批次穿透）計算 100% 精準！');
+}
+
 console.log('\n🎉 所有金融運算與資料結構測試均通過！');
 
 

@@ -175,7 +175,10 @@ class PnLView {
 
             html += `
             <tr class="wb-inventory-row" onclick="app.filterHistoryByStock('${p.symbol}')">
-                <td class="mono">${p.closeDate || p.date}</td>
+                <td class="mono">
+                    <div>${p.closeDate || p.date}</div>
+                    ${p.holdingDays != null ? `<div style="font-size:0.75rem; color:var(--text-muted); margin-top:2px;" title="${p.buyDate ? `買入區間: ${p.buyDate}` : ''}">⏳ 持有 ${p.holdingDays < 365 ? `${p.holdingDays} 天` : `${p.holdingDays} 天 (${(p.holdingDays / 365).toFixed(1)} 年)`}</div>` : ''}
+                </td>
                 <td><span class="wb-tag ${marketTag}">${p.market || '台股'}</span></td>
                 <td><strong class="mono" style="color:var(--primary);">${p.symbol}</strong></td>
                 <td>${p.name || ''}</td>
