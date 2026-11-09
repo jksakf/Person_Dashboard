@@ -32,6 +32,23 @@
     --radius-sm: 6px;
     --radius-md: 10px;
     --radius-lg: 14px;
+
+    /* ========================================================
+       AIMRAN Motion & Glassmorphism Tokens (v1.0 - Light)
+       ======================================================== */
+    --aimran-spring: cubic-bezier(0.16, 1, 0.3, 1);
+    --aimran-spring-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+    --aimran-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --aimran-blur-nav: blur(16px);
+    --aimran-blur-card: blur(12px);
+    --aimran-specular-light: rgba(255, 255, 255, 0.85);
+    --aimran-specular-highlight: rgba(255, 255, 255, 1);
+    --aimran-glow-primary: rgba(37, 99, 235, 0.16);
+    --aimran-glow-success: rgba(16, 185, 129, 0.16);
+    --aimran-glow-warning: rgba(245, 158, 11, 0.16);
+    --aimran-glow-danger: rgba(239, 68, 68, 0.16);
+    --aimran-glass-surface: rgba(255, 255, 255, 0.82);
+    --aimran-glass-border: rgba(226, 232, 240, 0.8);
 }
 
 [data-theme="dark"] {
@@ -63,6 +80,18 @@
     --tag-bg: #334155;
     --badge-bg: #0c4a6e;
     --badge-text: #7dd3fc;
+
+    /* ========================================================
+       AIMRAN Motion & Glassmorphism Tokens (v1.0 - Dark)
+       ======================================================== */
+    --aimran-specular-light: rgba(255, 255, 255, 0.12);
+    --aimran-specular-highlight: rgba(255, 255, 255, 0.28);
+    --aimran-glow-primary: rgba(56, 189, 248, 0.22);
+    --aimran-glow-success: rgba(16, 185, 129, 0.22);
+    --aimran-glow-warning: rgba(245, 158, 11, 0.22);
+    --aimran-glow-danger: rgba(239, 68, 68, 0.22);
+    --aimran-glass-surface: rgba(15, 23, 42, 0.72);
+    --aimran-glass-border: rgba(255, 255, 255, 0.12);
 }
 
 * {
@@ -75,6 +104,10 @@
 body {
     font-family: var(--font-sans);
     background-color: var(--bg-color);
+    background-image: 
+        radial-gradient(circle at 12% 12%, rgba(56, 189, 248, 0.06) 0%, transparent 45%),
+        radial-gradient(circle at 88% 88%, rgba(139, 92, 246, 0.05) 0%, transparent 45%);
+    background-attachment: fixed;
     color: var(--text-color);
     height: 100vh;
     display: flex;
@@ -82,16 +115,18 @@ body {
     overflow: hidden;
 }
 
-/* 頂部導航列 */
-/* 頂部導航列 (雙層專業架構 PRO v2.0) */
+/* 頂部導航列 (AIMRAN Frosted Floating Architecture) */
 header.wb-header {
-    background-color: var(--sidebar-bg);
-    border-bottom: 1px solid var(--card-border);
+    background: var(--aimran-glass-surface);
+    backdrop-filter: var(--aimran-blur-nav);
+    -webkit-backdrop-filter: var(--aimran-blur-nav);
+    border-bottom: 1px solid var(--aimran-glass-border);
     display: flex;
     flex-direction: column;
     flex-shrink: 0;
     z-index: 40;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+    box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.45), inset 0 1px 0 var(--aimran-specular-light);
+    transition: background-color 0.3s ease, border-color 0.3s ease;
 }
 
 .wb-header-top-tier {
@@ -105,9 +140,9 @@ header.wb-header {
 .wb-header-nav-tier {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.6rem;
     padding: 0.45rem 1.5rem;
-    background: rgba(0, 0, 0, 0.12);
+    background: rgba(0, 0, 0, 0.16);
     overflow-x: auto;
 }
 
@@ -198,13 +233,22 @@ header.wb-header {
     display: inline-flex;
     align-items: center;
     gap: 0.45rem;
-    background-color: var(--input-bg);
-    border: 1px solid var(--card-border);
-    padding: 0 0.75rem;
-    height: 30px;
+    background: rgba(255, 255, 255, 0.04);
+    backdrop-filter: blur(8px);
+    border: 1px solid var(--aimran-glass-border);
+    padding: 0 0.85rem;
+    height: 32px;
     border-radius: 9999px;
     font-size: 0.82rem;
     white-space: nowrap;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12), inset 0 1px 0 var(--aimran-specular-light);
+    transition: all 0.22s var(--aimran-spring);
+}
+
+.wb-kpi-summary-pill:hover {
+    border-color: rgba(56, 189, 248, 0.45);
+    box-shadow: 0 4px 14px rgba(56, 189, 248, 0.25);
+    transform: translateY(-1px);
 }
 
 .wb-kpi-val {
@@ -217,17 +261,19 @@ header.wb-header {
 .wb-sync-badge-pill {
     display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
-    background-color: var(--input-bg);
-    border: 1px solid var(--card-border);
-    padding: 0 0.7rem;
-    height: 30px;
+    gap: 0.45rem;
+    background: rgba(255, 255, 255, 0.04);
+    backdrop-filter: blur(8px);
+    border: 1px solid var(--aimran-glass-border);
+    padding: 0 0.8rem;
+    height: 32px;
     border-radius: 9999px;
     font-size: 0.76rem;
     color: var(--text-muted);
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    transition: all 0.25s var(--aimran-spring);
     user-select: none;
     white-space: nowrap;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12), inset 0 1px 0 var(--aimran-specular-light);
 }
 
 .wb-sync-badge-pill .sync-dot {
@@ -346,36 +392,119 @@ header.wb-header {
 
 .wb-kpi-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-    gap: 0.85rem;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 1rem;
+    margin-bottom: 1.25rem;
 }
 
+/* AIMRAN Ambient Glow KPI Card */
 .wb-kpi-card {
-    background-color: var(--preview-card-bg);
-    border: 1px solid var(--preview-border);
-    border-radius: var(--radius-md);
-    padding: 0.85rem 1rem;
-    box-shadow: var(--card-shadow);
+    position: relative;
+    background: var(--aimran-glass-surface);
+    backdrop-filter: var(--aimran-blur-card);
+    -webkit-backdrop-filter: var(--aimran-blur-card);
+    border: 1px solid var(--aimran-glass-border);
+    border-radius: 14px;
+    padding: 1rem 1.25rem;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.22), inset 0 1px 0 var(--aimran-specular-light);
+    transition: transform 0.28s var(--aimran-spring), box-shadow 0.28s var(--aimran-spring), border-color 0.28s ease;
+    overflow: hidden;
+}
+
+.wb-kpi-card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--aimran-glow-primary), transparent);
+    opacity: 0.6;
+    transition: opacity 0.3s ease;
+}
+
+.wb-kpi-card:hover {
+    transform: translateY(-3px) scale(1.01);
+    box-shadow: 0 12px 30px -8px var(--aimran-glow-primary), 0 4px 14px rgba(0, 0, 0, 0.3), inset 0 1px 0 var(--aimran-specular-highlight);
+    border-color: rgba(56, 189, 248, 0.45);
+}
+
+.wb-kpi-card:hover::before {
+    opacity: 1;
+}
+
+/* 卡片專屬氛圍光（依據指標類型個別染色） */
+/* 1. 總資產淨值：科技藍紫氛圍 */
+.wb-kpi-card:nth-child(1)::before {
+    background: linear-gradient(90deg, transparent, #38bdf8, transparent);
+}
+.wb-kpi-card:nth-child(1):hover {
+    box-shadow: 0 14px 32px -8px rgba(56, 189, 248, 0.35), inset 0 1px 0 var(--aimran-specular-highlight);
+    border-color: rgba(56, 189, 248, 0.5);
+}
+
+/* 2. 銀行存款總額：翡翠綠氛圍 */
+.wb-kpi-card:nth-child(2)::before {
+    background: linear-gradient(90deg, transparent, #10b981, transparent);
+}
+.wb-kpi-card:nth-child(2):hover {
+    box-shadow: 0 14px 32px -8px rgba(16, 185, 129, 0.35), inset 0 1px 0 var(--aimran-specular-highlight);
+    border-color: rgba(16, 185, 129, 0.5);
+}
+
+/* 3. 股票持股市值：紫羅蘭氛圍 */
+.wb-kpi-card:nth-child(3)::before {
+    background: linear-gradient(90deg, transparent, #a855f7, transparent);
+}
+.wb-kpi-card:nth-child(3):hover {
+    box-shadow: 0 14px 32px -8px rgba(168, 85, 247, 0.35), inset 0 1px 0 var(--aimran-specular-highlight);
+    border-color: rgba(168, 85, 247, 0.5);
+}
+
+/* 4. 未實現損益：琥珀橙氛圍 */
+.wb-kpi-card:nth-child(4)::before {
+    background: linear-gradient(90deg, transparent, #f59e0b, transparent);
+}
+.wb-kpi-card:nth-child(4):hover {
+    box-shadow: 0 14px 32px -8px rgba(245, 158, 11, 0.35), inset 0 1px 0 var(--aimran-specular-highlight);
+    border-color: rgba(245, 158, 11, 0.5);
+}
+
+/* 5. 歷史已實現總損益：赤紅危險氛圍 */
+.wb-kpi-card:nth-child(5)::before {
+    background: linear-gradient(90deg, transparent, #ef4444, transparent);
+}
+.wb-kpi-card:nth-child(5):hover {
+    box-shadow: 0 14px 32px -8px rgba(239, 68, 68, 0.35), inset 0 1px 0 var(--aimran-specular-highlight);
+    border-color: rgba(239, 68, 68, 0.5);
 }
 
 .wb-kpi-title {
-    font-size: 0.75rem;
+    font-size: 0.76rem;
     font-weight: 600;
     color: var(--text-muted);
-    margin-bottom: 0.35rem;
+    margin-bottom: 0.4rem;
+    letter-spacing: 0.2px;
 }
 
 .wb-kpi-num {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
-    font-size: 1.45rem;
+    font-size: 1.55rem;
     font-weight: 700;
+    letter-spacing: -0.5px;
+    line-height: 1.25;
+}
+
+[data-theme="dark"] .wb-kpi-num {
+    text-shadow: 0 0 20px rgba(255, 255, 255, 0.1);
 }
 
 .wb-kpi-sub {
-    font-size: 0.75rem;
-    margin-top: 0.25rem;
+    font-size: 0.74rem;
+    margin-top: 0.35rem;
     color: var(--text-muted);
+    opacity: 0.85;
 }
 
 /* 表格容器與滾動樣式 */
@@ -767,33 +896,56 @@ header.wb-header {
     border: 1px solid var(--card-border);
 }
 
+/* AIMRAN Fluid Pill Navigation Tab */
 .wb-nav-tab {
-    background: none;
+    background: transparent;
     border: 1px solid transparent;
-    padding: 0.5rem 1.15rem;
-    border-radius: var(--radius-sm);
-    font-size: 0.88rem;
+    padding: 0.45rem 1.25rem;
+    border-radius: 9999px;
+    font-size: 0.86rem;
     font-weight: 600;
     color: var(--text-muted);
     cursor: pointer;
-    transition: all 0.18s ease;
+    transition: all 0.22s var(--aimran-spring);
     white-space: nowrap;
     display: flex;
     align-items: center;
     gap: 0.45rem;
+    position: relative;
+    user-select: none;
 }
 
 .wb-nav-tab:hover {
     color: var(--text-color);
-    background-color: rgba(255, 255, 255, 0.06);
-    border-color: rgba(255, 255, 255, 0.1);
+    background-color: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.12);
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+.wb-nav-tab:active {
+    transform: scale(0.97);
 }
 
 .wb-nav-tab.active {
-    background: linear-gradient(135deg, rgba(14, 165, 233, 0.22), rgba(37, 99, 235, 0.22));
-    border-color: var(--primary);
+    background: linear-gradient(135deg, rgba(56, 189, 248, 0.24), rgba(37, 99, 235, 0.28));
+    border-color: rgba(56, 189, 248, 0.5);
     color: #ffffff;
-    box-shadow: 0 0 12px rgba(14, 165, 233, 0.35);
+    box-shadow: 0 0 16px rgba(56, 189, 248, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    transform: translateY(-1px);
+}
+
+.wb-nav-tab.active::after {
+    content: '';
+    position: absolute;
+    bottom: 3px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: #38bdf8;
+    box-shadow: 0 0 8px #38bdf8;
 }
 
 /* 全寬度主視圖容器 */
@@ -2761,5 +2913,19 @@ header.wb-header {
     font-family: var(--font-mono, monospace);
     font-size: 0.95rem;
     font-weight: 700;
+}
+
+/* ========================================================
+   AIMRAN Accessibility: Prefers-Reduced-Motion Protection
+   ======================================================== */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        transform: none !important;
+    }
 }
 
