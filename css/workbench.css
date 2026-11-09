@@ -3010,6 +3010,172 @@ header.wb-header {
     font-weight: 700;
 }
 
+/* ==========================================================
+   AIMRAN UI Bento Grid (便當盒非對稱儀表板系統)
+   ========================================================== */
+.wb-bento-grid {
+    display: grid;
+    grid-template-columns: repeat(12, 1fr);
+    gap: 1.15rem;
+    margin-bottom: 1.25rem;
+    align-items: stretch;
+}
+
+.wb-bento-card {
+    position: relative;
+    background: var(--aimran-glass-surface);
+    backdrop-filter: var(--aimran-blur-card);
+    -webkit-backdrop-filter: var(--aimran-blur-card);
+    border: 1px solid var(--aimran-glass-border);
+    border-radius: var(--aimran-radius-card);
+    padding: 1.25rem 1.4rem;
+    box-shadow: var(--card-shadow), var(--aimran-specular-light);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    transition: transform var(--aimran-spring), box-shadow var(--aimran-spring), border-color 0.25s ease;
+}
+
+.wb-bento-card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.22), transparent);
+    pointer-events: none;
+}
+
+[data-theme="light"] .wb-bento-card::before {
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.9), transparent);
+}
+
+.wb-bento-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 14px 30px -10px rgba(0, 0, 0, 0.45), var(--aimran-glow-primary);
+    border-color: rgba(56, 189, 248, 0.35);
+}
+
+/* Bento Column Spans */
+.wb-bento-col-12 { grid-column: span 12; }
+.wb-bento-col-8 { grid-column: span 8; }
+.wb-bento-col-7 { grid-column: span 7; }
+.wb-bento-col-5 { grid-column: span 5; }
+.wb-bento-col-4 { grid-column: span 4; }
+.wb-bento-col-6 { grid-column: span 6; }
+
+/* Bento Hero Card Enhancements */
+.wb-bento-hero {
+    background: linear-gradient(135deg, rgba(14, 165, 233, 0.08) 0%, var(--aimran-glass-surface) 100%);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    position: relative;
+}
+
+.wb-bento-hero::after {
+    content: '';
+    position: absolute;
+    top: -50px;
+    right: -50px;
+    width: 180px;
+    height: 180px;
+    background: radial-gradient(circle, rgba(56, 189, 248, 0.16) 0%, transparent 70%);
+    border-radius: 50%;
+    pointer-events: none;
+}
+
+.wb-bento-hero-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 0.85rem;
+}
+
+.wb-bento-hero-title {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    letter-spacing: 0.03em;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.wb-bento-hero-num {
+    font-size: 2.35rem;
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    color: var(--primary);
+    text-shadow: 0 0 24px rgba(56, 189, 248, 0.35);
+    margin-bottom: 0.35rem;
+}
+
+.wb-bento-hero-sub {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+}
+
+.wb-bento-hero-divider {
+    height: 1px;
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02));
+    margin: 0.9rem 0;
+}
+
+[data-theme="light"] .wb-bento-hero-divider {
+    background: linear-gradient(90deg, rgba(0, 0, 0, 0.08), rgba(0, 0, 0, 0.02));
+}
+
+/* Bento Mini Stat Metric Box */
+.wb-bento-stat-box {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: var(--aimran-radius-input);
+    padding: 0.6rem 0.65rem;
+    transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+[data-theme="light"] .wb-bento-stat-box {
+    background: rgba(0, 0, 0, 0.03);
+    border: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+.wb-bento-stat-box:hover {
+    background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(255, 255, 255, 0.14);
+}
+
+[data-theme="light"] .wb-bento-stat-box:hover {
+    background: rgba(0, 0, 0, 0.05);
+    border-color: rgba(0, 0, 0, 0.12);
+}
+
+/* Responsive Breakpoints */
+@media (max-width: 1200px) {
+    .wb-bento-col-7 { grid-column: span 12; }
+    .wb-bento-col-5 { grid-column: span 12; }
+    .wb-bento-col-4 { grid-column: span 6; }
+    .wb-bento-col-4:last-child { grid-column: span 12; }
+}
+
+@media (max-width: 768px) {
+    .wb-bento-grid {
+        grid-template-columns: 1fr;
+        gap: 0.85rem;
+    }
+    .wb-bento-col-12,
+    .wb-bento-col-8,
+    .wb-bento-col-7,
+    .wb-bento-col-5,
+    .wb-bento-col-4,
+    .wb-bento-col-6 {
+        grid-column: span 1;
+    }
+    .wb-bento-hero-num {
+        font-size: 1.85rem;
+    }
+}
+
 /* ========================================================
    AIMRAN Accessibility: Prefers-Reduced-Motion Protection
    ======================================================== */

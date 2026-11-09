@@ -18,7 +18,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.0.0"></script>
 
     <!-- 工作台專屬樣式庫 -->
-    <link rel="stylesheet" href="css/workbench.css?v=20261109_v4">
+    <link rel="stylesheet" href="css/workbench.css?v=20261109_v5">
 </head>
 
 <body>
@@ -130,176 +130,163 @@
              View 1: 📊 總覽儀表板 (Overview Dashboard)
              ============================================== -->
         <section class="wb-view active" id="view-overview">
-            <!-- 5 大核心 KPI 數據卡片 -->
-            <div class="wb-kpi-grid">
-                <div class="wb-kpi-card">
-                    <div class="wb-kpi-title">總資產淨值 (TWD)</div>
-                    <div class="wb-kpi-num" id="kpiNetWorth" style="color: var(--primary);">$0</div>
-                    <div class="wb-kpi-sub" id="kpiNetWorthSub">包含最新銀行存款與股票現值</div>
-                </div>
-
-                <div class="wb-kpi-card">
-                    <div class="wb-kpi-title">銀行存款總額 (當期)</div>
-                    <div class="wb-kpi-num" id="kpiBankTotal">$0</div>
-                    <div class="wb-kpi-sub" id="kpiBankDateSub">最新期次存款加總</div>
-                </div>
-
-                <div class="wb-kpi-card">
-                    <div class="wb-kpi-title">股票持股市值</div>
-                    <div class="wb-kpi-num" id="kpiStockTotal">$0</div>
-                    <div class="wb-kpi-sub" id="kpiStockSub">依最新結算期次</div>
-                </div>
-
-                <div class="wb-kpi-card">
-                    <div class="wb-kpi-title">持股未實現損益</div>
-                    <div class="wb-kpi-num" id="kpiUnrealizedPnL">$0</div>
-                    <div class="wb-kpi-sub">FIFO 批次加權成本計算</div>
-                </div>
-
-                <div class="wb-kpi-card">
-                    <div class="wb-kpi-title">歷史已實現總損益</div>
-                    <div class="wb-kpi-num" id="kpiRealizedPnL" style="color: var(--danger);">$0</div>
-                    <div class="wb-kpi-sub" id="kpiRealizedPnLSub">由交易紀錄 FIFO 平倉</div>
-                </div>
-            </div>
-
-            <!-- 核心戰情圖表網格：資產配置比重 ＆ 財務安全防守線 -->
-            <div class="wb-chart-grid" style="margin-bottom: 1.25rem;">
-                <!-- 資產分佈圓餅圖 -->
-                <div class="wb-chart-card">
-                    <div class="wb-section-title">
-                        <span>🥧 總資產配置比重 (當期)</span>
-                    </div>
-                    <div class="wb-chart-container">
-                        <canvas id="assetDoughnutChart"></canvas>
-                    </div>
-                </div>
-
-                <!-- 雙層戰情卡：🛡️ 財務安全防守線 ＋ ⚔️ 今年度 YTD 投資戰果 -->
-                <div class="wb-chart-card"
-                    style="display:flex; flex-direction:column; gap:0.9rem; padding:1.1rem 1.25rem;">
-                    <!-- 上半區：方案 1 財務安全防守線 -->
-                    <div style="padding-bottom:0.85rem; border-bottom:1px solid var(--card-border);">
-                        <div class="wb-section-title" style="margin-bottom:0.6rem;">
-                            <span style="font-weight:700;">🛡️ 財務安全防守線 (流動性與負債)</span>
+            <!-- ========================================================
+                 AIMRAN Bento Grid (便當盒非對稱佈局：5 大核心功能艙)
+                 ======================================================== -->
+            <div class="wb-bento-grid">
+                <!-- Cell 1: 👑 總資產淨值與財務安全防守線 (Hero Asset & Defense Hub, 7 欄) -->
+                <div class="wb-bento-card wb-bento-hero wb-bento-col-7">
+                    <div class="wb-bento-hero-header">
+                        <div>
+                            <div class="wb-bento-hero-title">
+                                <span>💎 總資產淨值 (TWD)</span>
+                            </div>
+                            <div class="wb-bento-hero-num mono" id="kpiNetWorth" style="color: var(--primary);">$0</div>
+                            <div class="wb-bento-hero-sub" id="kpiNetWorthSub">包含最新銀行存款與股票現值</div>
+                        </div>
+                        <div>
                             <span id="overviewSafetyBadge" class="wb-tag success">🟢 體質優良</span>
                         </div>
-                        <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap:0.6rem;">
+                    </div>
+
+                    <div class="wb-bento-hero-divider"></div>
+
+                    <!-- 🛡️ 財務安全防守線 (流動性與負債) -->
+                    <div style="margin-top: auto;">
+                        <div style="font-size: 0.82rem; font-weight: 700; color: var(--text-color); margin-bottom: 0.6rem; display: flex; align-items: center; justify-content: space-between;">
+                            <span>🛡️ 財務安全防守線 (流動性與負債)</span>
+                        </div>
+                        <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.6rem;">
                             <!-- 左卡：總流動現金儲備 (Gross Cash 母體) -->
-                            <div
-                                style="background:rgba(255,255,255,0.03); padding:0.65rem; border-radius:6px; border:1px solid rgba(255,255,255,0.06);">
-                                <div style="font-size:0.75rem; color:var(--text-muted); margin-bottom:0.25rem;">總流動現金儲備
-                                </div>
-                                <div class="mono" id="overviewGrossCashVal"
-                                    style="font-weight:700; font-size:1.1rem; color:var(--text-color);">$0</div>
-                                <div style="font-size:0.68rem; color:var(--text-muted); margin-top:0.2rem;">全部存款帳戶總量
-                                </div>
+                            <div class="wb-bento-stat-box">
+                                <div style="font-size: 0.72rem; color: var(--text-muted); margin-bottom: 0.2rem;">總流動現金儲備</div>
+                                <div class="mono" id="overviewGrossCashVal" style="font-weight: 700; font-size: 1.05rem; color: var(--text-color);">$0</div>
+                                <div style="font-size: 0.65rem; color: var(--text-muted); margin-top: 0.15rem;">全部存款帳戶總量</div>
                             </div>
                             <!-- 中卡：即期信用卡負債 (Current Liabilities 扣除項) -->
-                            <div
-                                style="background:rgba(239,68,68,0.04); padding:0.65rem; border-radius:6px; border:1px solid rgba(239,68,68,0.18);">
-                                <div style="font-size:0.75rem; color:var(--text-muted); margin-bottom:0.25rem;">即期信用卡負債
-                                </div>
-                                <div class="mono" id="overviewCreditDebtVal"
-                                    style="font-weight:700; font-size:1.1rem; color:var(--danger);">$0</div>
-                                <div style="font-size:0.68rem; color:var(--text-muted); margin-top:0.2rem;">本期佔用現金負債
-                                </div>
+                            <div class="wb-bento-stat-box" style="background: rgba(239, 68, 68, 0.05); border-color: rgba(239, 68, 68, 0.2);">
+                                <div style="font-size: 0.72rem; color: var(--text-muted); margin-bottom: 0.2rem;">即期信用卡負債</div>
+                                <div class="mono" id="overviewCreditDebtVal" style="font-weight: 700; font-size: 1.05rem; color: var(--danger);">$0</div>
+                                <div style="font-size: 0.65rem; color: var(--text-muted); margin-top: 0.15rem;">本期佔用現金負債</div>
                             </div>
                             <!-- 右卡：實質淨防守水位 (Net Liquidity 核心底牌) -->
-                            <div
-                                style="background:rgba(14,165,233,0.09); padding:0.65rem; border-radius:6px; border:1px solid rgba(14,165,233,0.35); box-shadow:0 0 12px rgba(14,165,233,0.12);">
-                                <div style="font-size:0.75rem; color:#38bdf8; font-weight:600; margin-bottom:0.25rem;">
-                                    實質淨防守水位</div>
-                                <div class="mono" id="overviewNetCashVal"
-                                    style="font-weight:700; font-size:1.1rem; color:#38bdf8;">$0</div>
-                                <div style="font-size:0.68rem; color:#38bdf8; opacity:0.85; margin-top:0.2rem;">清償後自由防守金
-                                </div>
+                            <div class="wb-bento-stat-box" style="background: rgba(14, 165, 233, 0.09); border-color: rgba(14, 165, 233, 0.35); box-shadow: 0 0 12px rgba(14, 165, 233, 0.12);">
+                                <div style="font-size: 0.72rem; color: #38bdf8; font-weight: 600; margin-bottom: 0.2rem;">實質淨防守水位</div>
+                                <div class="mono" id="overviewNetCashVal" style="font-weight: 700; font-size: 1.05rem; color: #38bdf8;">$0</div>
+                                <div style="font-size: 0.65rem; color: #38bdf8; opacity: 0.85; margin-top: 0.15rem;">清償後自由防守金</div>
                             </div>
                         </div>
+
                         <!-- 流動性與負債健康比重視覺進度條 (Waterfall 進度條：100% 總現金池拆解) -->
-                        <div style="margin-top:0.75rem;">
-                            <div
-                                style="display:flex; justify-content:space-between; font-size:0.75rem; margin-bottom:0.35rem;">
-                                <span style="color:#38bdf8;" id="overviewCashRatioLabel">💧 實質淨防守水位 <strong
-                                        id="overviewCashRatioText">0.0%</strong></span>
-                                <span style="color:var(--danger);" id="overviewDebtRatioLabel">💳 負債侵蝕率 <strong
-                                        id="overviewDebtRatioText">0.0%</strong></span>
+                        <div style="margin-top: 0.75rem;">
+                            <div style="display: flex; justify-content: space-between; font-size: 0.72rem; margin-bottom: 0.3rem;">
+                                <span style="color: #38bdf8;" id="overviewCashRatioLabel">💧 實質淨防守水位 <strong id="overviewCashRatioText">0.0%</strong></span>
+                                <span style="color: var(--danger);" id="overviewDebtRatioLabel">💳 負債侵蝕率 <strong id="overviewDebtRatioText">0.0%</strong></span>
                             </div>
-                            <div
-                                style="height:7px; background:rgba(255,255,255,0.08); border-radius:4px; overflow:hidden; display:flex;">
-                                <div id="overviewCashBar"
-                                    style="width:0%; height:100%; background:#38bdf8; transition:width 0.3s ease;">
-                                </div>
-                                <div id="overviewDebtBar"
-                                    style="width:0%; height:100%; background:#ef4444; transition:width 0.3s ease;">
-                                </div>
+                            <div style="height: 6px; background: rgba(255, 255, 255, 0.08); border-radius: 4px; overflow: hidden; display: flex;">
+                                <div id="overviewCashBar" style="width: 0%; height: 100%; background: #38bdf8; transition: width 0.3s ease;"></div>
+                                <div id="overviewDebtBar" style="width: 0%; height: 100%; background: #ef4444; transition: width 0.3s ease;"></div>
                             </div>
-                            <div id="overviewSafetyTip"
-                                style="font-size:0.75rem; color:var(--text-muted); margin-top:0.4rem; line-height:1.4;">
+                            <div id="overviewSafetyTip" style="font-size: 0.72rem; color: var(--text-muted); margin-top: 0.4rem; line-height: 1.4;">
                                 💡 現金儲備評估載入中...
                             </div>
                         </div>
                     </div>
+                </div>
 
-                    <!-- 下半區：方案 3 今年度 YTD 投資戰果 -->
-                    <div style="padding-top:0.15rem;">
-                        <div class="wb-section-title" style="margin-bottom:0.6rem;">
-                            <div style="display:flex; align-items:center; gap:0.4rem;">
-                                <span style="font-weight:700;">⚔️ 年度戰果:</span>
-                                <select id="overviewYearSelect" class="wb-select sm"
-                                    style="width:auto; font-size:0.8rem; font-weight:700; padding:0.15rem 0.4rem; height:26px;"
-                                    onchange="app.changeOverviewYear(this.value)">
-                                    <!-- 由 JavaScript 動態填入年份 -->
-                                </select>
-                            </div>
-                            <span id="overviewYtdGrowthBadge" class="wb-tag"
-                                style="background:rgba(56,189,248,0.15); color:#38bdf8;">YTD +0.0%</span>
+                <!-- Cell 2: 🥧 總資產配置比重甜甜圈圖 (Asset Allocation Radar, 5 欄) -->
+                <div class="wb-bento-card wb-bento-col-5">
+                    <div class="wb-section-title" style="margin-bottom: 0.5rem;">
+                        <span style="font-weight: 700;">🥧 總資產配置比重 (當期)</span>
+                    </div>
+                    <div class="wb-chart-container" style="min-height: 220px;">
+                        <canvas id="assetDoughnutChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Cell 3: 🏦 銀行存款總額 (Liquid Cash Core, 4 欄) -->
+                <div class="wb-bento-card wb-bento-col-4">
+                    <div class="wb-kpi-title" style="display: flex; align-items: center; justify-content: space-between;">
+                        <span>🏦 銀行存款總額 (當期)</span>
+                        <span class="wb-tag bank" style="font-size: 0.68rem; padding: 0.1rem 0.4rem;">流動現金</span>
+                    </div>
+                    <div class="wb-kpi-num mono" id="kpiBankTotal" style="margin-top: 0.5rem; font-size: 1.85rem;">$0</div>
+                    <div class="wb-kpi-sub" id="kpiBankDateSub" style="margin-top: 0.25rem;">最新期次存款加總</div>
+                    <div style="margin-top: auto; padding-top: 0.9rem;">
+                        <div style="font-size: 0.72rem; color: var(--text-muted); display: flex; align-items: center; gap: 0.35rem;">
+                            <span>💡 包含本外幣活存與定存儲備</span>
                         </div>
-                        <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap:0.6rem;">
-                            <div
-                                style="background:rgba(255,255,255,0.03); padding:0.6rem; border-radius:6px; border:1px solid rgba(255,255,255,0.05);">
-                                <div style="font-size:0.75rem; color:var(--text-muted); margin-bottom:0.2rem;"
-                                    id="overviewYtdNetGrowthLabel">年度淨資產增長</div>
-                                <div class="mono" id="overviewYtdNetGrowth"
-                                    style="font-weight:700; font-size:1.05rem; color:var(--text-color);">$0</div>
+                    </div>
+                </div>
+
+                <!-- Cell 4: 📈 股票持股市值與未實現損益 (Market Portfolio, 4 欄) -->
+                <div class="wb-bento-card wb-bento-col-4">
+                    <div class="wb-kpi-title" style="display: flex; align-items: center; justify-content: space-between;">
+                        <span>📈 股票持股市值</span>
+                        <span class="wb-tag stock" style="font-size: 0.68rem; padding: 0.1rem 0.4rem;">投資現值</span>
+                    </div>
+                    <div class="wb-kpi-num mono" id="kpiStockTotal" style="margin-top: 0.5rem; font-size: 1.85rem;">$0</div>
+                    <div class="wb-kpi-sub" id="kpiStockSub" style="margin-top: 0.25rem;">依最新結算期次</div>
+                    <div style="margin-top: auto; padding-top: 0.75rem; border-top: 1px solid var(--aimran-glass-border);">
+                        <div style="display: flex; justify-content: space-between; align-items: baseline;">
+                            <span style="font-size: 0.75rem; color: var(--text-muted);">持股未實現損益</span>
+                            <span class="mono" id="kpiUnrealizedPnL" style="font-weight: 700; font-size: 1.05rem;">$0</span>
+                        </div>
+                        <div class="wb-kpi-sub" style="font-size: 0.68rem; margin-top: 0.2rem;">FIFO 批次加權成本計算</div>
+                    </div>
+                </div>
+
+                <!-- Cell 5: ⚔️ 歷史平倉已實現 ＆ 年度戰果 (Realized & YTD Performance, 4 欄) -->
+                <div class="wb-bento-card wb-bento-col-4">
+                    <div class="wb-kpi-title" style="display: flex; align-items: center; justify-content: space-between;">
+                        <div style="display: flex; align-items: center; gap: 0.35rem;">
+                            <span>⚔️ 年度戰果:</span>
+                            <select id="overviewYearSelect" class="wb-select sm"
+                                style="width: auto; font-size: 0.75rem; font-weight: 700; padding: 0.1rem 0.35rem; height: 24px;"
+                                onchange="app.changeOverviewYear(this.value)">
+                                <!-- 由 JavaScript 動態填入年份 -->
+                            </select>
+                        </div>
+                        <span id="overviewYtdGrowthBadge" class="wb-tag" style="background: rgba(56, 189, 248, 0.15); color: #38bdf8; font-size: 0.68rem; padding: 0.1rem 0.45rem;">YTD +0.0%</span>
+                    </div>
+
+                    <!-- 上半部：已實現總損益 -->
+                    <div style="margin-top: 0.5rem; display: flex; justify-content: space-between; align-items: baseline;">
+                        <div>
+                            <div style="font-size: 0.75rem; color: var(--text-muted);">歷史已實現總損益</div>
+                            <div class="wb-kpi-num mono" id="kpiRealizedPnL" style="color: var(--danger); font-size: 1.35rem; margin-top: 0.1rem;">$0</div>
+                        </div>
+                        <div class="wb-kpi-sub" id="kpiRealizedPnLSub" style="text-align: right; font-size: 0.68rem;">由交易紀錄 FIFO 平倉</div>
+                    </div>
+
+                    <!-- 下半部：年度 YTD 數據 3 卡 + 勝率進度條 -->
+                    <div style="margin-top: auto; padding-top: 0.65rem; border-top: 1px solid var(--aimran-glass-border);">
+                        <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.4rem; text-align: center;">
+                            <div class="wb-bento-stat-box" style="padding: 0.45rem 0.3rem;">
+                                <div style="font-size: 0.68rem; color: var(--text-muted);" id="overviewYtdNetGrowthLabel">淨資產增長</div>
+                                <div class="mono" id="overviewYtdNetGrowth" style="font-weight: 700; font-size: 0.9rem; color: var(--text-color); margin-top: 0.15rem;">$0</div>
                             </div>
-                            <div
-                                style="background:rgba(255,255,255,0.03); padding:0.6rem; border-radius:6px; border:1px solid rgba(255,255,255,0.05);">
-                                <div style="font-size:0.75rem; color:var(--text-muted); margin-bottom:0.2rem;"
-                                    id="overviewYtdRealizedLabel">年度已實現獲利</div>
-                                <div class="mono" id="overviewYtdRealizedPnL"
-                                    style="font-weight:700; font-size:1.05rem; color:var(--danger);">$0</div>
+                            <div class="wb-bento-stat-box" style="padding: 0.45rem 0.3rem;">
+                                <div style="font-size: 0.68rem; color: var(--text-muted);" id="overviewYtdRealizedLabel">年度已實現</div>
+                                <div class="mono" id="overviewYtdRealizedPnL" style="font-weight: 700; font-size: 0.9rem; color: var(--danger); margin-top: 0.15rem;">$0</div>
                             </div>
-                            <div
-                                style="background:rgba(255,255,255,0.03); padding:0.6rem; border-radius:6px; border:1px solid rgba(255,255,255,0.05);">
-                                <div style="font-size:0.75rem; color:var(--text-muted); margin-bottom:0.2rem;"
-                                    id="overviewYtdWinRateLabel">年度平倉戰績</div>
-                                <div class="mono" id="overviewYtdWinRate"
-                                    style="font-weight:700; font-size:1.05rem; color:var(--text-color);">0勝 0負 (0%)
-                                </div>
+                            <div class="wb-bento-stat-box" style="padding: 0.45rem 0.3rem;">
+                                <div style="font-size: 0.68rem; color: var(--text-muted);" id="overviewYtdWinRateLabel">平倉勝率</div>
+                                <div class="mono" id="overviewYtdWinRate" style="font-weight: 700; font-size: 0.85rem; color: var(--text-color); margin-top: 0.15rem;">0勝 0負</div>
                             </div>
                         </div>
-                        <!-- 年度平倉戰果視覺進度條 -->
-                        <div style="margin-top:0.65rem;">
-                            <div
-                                style="display:flex; justify-content:space-between; font-size:0.75rem; margin-bottom:0.3rem;">
-                                <span style="color:var(--danger);">🏆 獲利筆數佔比 <strong
-                                        id="overviewWinRatioText">0.0%</strong></span>
-                                <span style="color:var(--success);">⚠️ 虧損筆數佔比 <strong
-                                        id="overviewLossRatioText">0.0%</strong></span>
+
+                        <div style="margin-top: 0.55rem;">
+                            <div style="display: flex; justify-content: space-between; font-size: 0.68rem; margin-bottom: 0.25rem;">
+                                <span style="color: var(--danger);">🏆 獲利 <strong id="overviewWinRatioText">0.0%</strong></span>
+                                <span style="color: var(--success);">⚠️ 虧損 <strong id="overviewLossRatioText">0.0%</strong></span>
                             </div>
-                            <div
-                                style="height:6px; background:rgba(255,255,255,0.08); border-radius:3px; overflow:hidden; display:flex;">
-                                <div id="overviewWinBar"
-                                    style="width:50%; height:100%; background:var(--danger); transition:width 0.3s ease;">
-                                </div>
-                                <div id="overviewLossBar"
-                                    style="width:50%; height:100%; background:var(--success); transition:width 0.3s ease;">
-                                </div>
+                            <div style="height: 5px; background: rgba(255, 255, 255, 0.08); border-radius: 3px; overflow: hidden; display: flex;">
+                                <div id="overviewWinBar" style="width: 50%; height: 100%; background: var(--danger); transition: width 0.3s ease;"></div>
+                                <div id="overviewLossBar" style="width: 50%; height: 100%; background: var(--success); transition: width 0.3s ease;"></div>
                             </div>
-                            <div id="overviewYtdTip"
-                                style="font-size:0.75rem; color:var(--text-muted); margin-top:0.35rem;">
-                                💡 結算基準至 2026 年最新月份，包含歷史 FIFO 已實現平倉損益。
+                            <div id="overviewYtdTip" style="font-size: 0.68rem; color: var(--text-muted); margin-top: 0.3rem; line-height: 1.3;">
+                                💡 結算至最新月份 (FIFO 平倉損益)
                             </div>
                         </div>
                     </div>
@@ -1672,22 +1659,22 @@
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
 
     <!-- 核心運算與儲存引擎 -->
-    <script src="js/core/category-constants.js?v=20261109_v4"></script>
-    <script src="js/core/storage-service.js?v=20261109_v4"></script>
-    <script src="js/core/workbench-engine.js?v=20261109_v4"></script>
-    <script src="js/core/data-converter.js?v=20261109_v4"></script>
+    <script src="js/core/category-constants.js?v=20261109_v5"></script>
+    <script src="js/core/storage-service.js?v=20261109_v5"></script>
+    <script src="js/core/workbench-engine.js?v=20261109_v5"></script>
+    <script src="js/core/data-converter.js?v=20261109_v5"></script>
 
     <!-- 獨立業務視圖模組 (View Modules) -->
-    <script src="js/views/overview-view.js?v=20261109_v4"></script>
-    <script src="js/views/bank-view.js?v=20261109_v4"></script>
-    <script src="js/views/stock-view.js?v=20261109_v4"></script>
-    <script src="js/views/history-view.js?v=20261109_v4"></script>
-    <script src="js/views/pnl-view.js?v=20261109_v4"></script>
-    <script src="js/views/drawer-view.js?v=20261109_v4"></script>
-    <script src="js/views/daily-ledger-view.js?v=20261109_v4"></script>
+    <script src="js/views/overview-view.js?v=20261109_v5"></script>
+    <script src="js/views/bank-view.js?v=20261109_v5"></script>
+    <script src="js/views/stock-view.js?v=20261109_v5"></script>
+    <script src="js/views/history-view.js?v=20261109_v5"></script>
+    <script src="js/views/pnl-view.js?v=20261109_v5"></script>
+    <script src="js/views/drawer-view.js?v=20261109_v5"></script>
+    <script src="js/views/daily-ledger-view.js?v=20261109_v5"></script>
 
     <!-- 主調度控制器 -->
-    <script src="js/workbench-app.js?v=20261109_v4"></script>
+    <script src="js/workbench-app.js?v=20261109_v5"></script>
 </body>
 
 </html>
