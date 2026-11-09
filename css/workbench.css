@@ -714,19 +714,22 @@ header.wb-header {
     min-height: 200px;
 }
 
-/* 右側滑出抽屜 (Slide-over Drawer) */
+/* ========================================================
+   AIMRAN Liquid Glass Slide-over Drawer
+   ======================================================== */
 .wb-drawer-backdrop {
     position: fixed;
     top: 0;
     left: 0;
     width: 100vw;
     height: 100vh;
-    background: rgba(0, 0, 0, 0.5);
-    backdrop-filter: blur(4px);
+    background: rgba(0, 0, 0, 0.65);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
     z-index: 100;
     opacity: 0;
     pointer-events: none;
-    transition: opacity 0.25s ease;
+    transition: opacity 0.28s ease;
 }
 
 .wb-drawer-backdrop.open,
@@ -742,12 +745,14 @@ header.wb-header {
     width: 620px;
     max-width: 95vw;
     height: 100vh;
-    background-color: var(--sidebar-bg);
-    border-left: 1px solid var(--card-border);
+    background: var(--aimran-glass-surface);
+    backdrop-filter: var(--aimran-blur-nav);
+    -webkit-backdrop-filter: var(--aimran-blur-nav);
+    border-left: 1px solid var(--aimran-glass-border);
     z-index: 110;
-    box-shadow: -10px 0 36px rgba(0, 0, 0, 0.45);
+    box-shadow: -15px 0 50px rgba(0, 0, 0, 0.65), inset 1px 0 0 var(--aimran-specular-light);
     transform: translateX(100%);
-    transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: transform 0.32s var(--aimran-spring);
     display: flex;
     flex-direction: column;
 }
@@ -761,16 +766,16 @@ header.wb-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 0.85rem 1.25rem;
-    border-bottom: 1px solid var(--card-border);
-    background-color: var(--card-bg);
+    padding: 1rem 1.35rem;
+    border-bottom: 1px solid var(--aimran-glass-border);
+    background: rgba(0, 0, 0, 0.12);
     flex-shrink: 0;
 }
 
 .wb-drawer-body {
     flex: 1;
     overflow-y: auto;
-    padding: 1.15rem;
+    padding: 1.25rem;
     display: flex;
     flex-direction: column;
     gap: 1rem;
@@ -781,9 +786,9 @@ header.wb-header {
     justify-content: flex-end;
     align-items: center;
     gap: 0.65rem;
-    padding: 0.85rem 1.25rem;
-    border-top: 1px solid var(--card-border);
-    background-color: var(--card-bg);
+    padding: 0.95rem 1.35rem;
+    border-top: 1px solid var(--aimran-glass-border);
+    background: rgba(0, 0, 0, 0.15);
     flex-shrink: 0;
     z-index: 10;
 }
@@ -1070,7 +1075,7 @@ header.wb-header {
 }
 
 /* ========================================================
-   常用清單字典管理彈窗 (List Manager Modal)
+   AIMRAN Liquid Glass Modal Architecture
    ======================================================== */
 .wb-modal-backdrop {
     position: fixed;
@@ -1078,16 +1083,17 @@ header.wb-header {
     left: 0;
     width: 100vw;
     height: 100vh;
-    background: rgba(0, 0, 0, 0.6);
-    backdrop-filter: blur(4px);
+    background: rgba(0, 0, 0, 0.72);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
     z-index: 200;
     opacity: 0;
     pointer-events: none;
-    transition: opacity 0.25s ease;
+    transition: opacity 0.28s ease;
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 1rem;
+    padding: 1.25rem;
 }
 
 .wb-modal-backdrop.active {
@@ -1095,24 +1101,32 @@ header.wb-header {
     pointer-events: auto;
 }
 
-/* 現代彈窗容器 (置中對齊、高度自適應與滾軸隔離) */
+/* 現代 Liquid Glass 彈窗容器 (置中對齊、高度自適應與滾軸隔離) */
 .wb-modal {
     position: relative;
-    background-color: var(--card-bg, #111827);
-    border: 1px solid var(--card-border, rgba(255, 255, 255, 0.12));
-    border-radius: var(--radius-lg, 12px);
-    box-shadow: 0 25px 60px rgba(0, 0, 0, 0.8);
+    background: var(--aimran-glass-surface);
+    backdrop-filter: var(--aimran-blur-nav);
+    -webkit-backdrop-filter: var(--aimran-blur-nav);
+    border: 1px solid var(--aimran-glass-border);
+    border-radius: 16px;
+    box-shadow: 0 30px 70px -15px rgba(0, 0, 0, 0.85), inset 0 1px 0 var(--aimran-specular-light);
     display: flex;
     flex-direction: column;
-    max-height: 85vh;
+    max-height: 86vh;
     width: 92%;
     overflow: hidden;
     z-index: 210;
+    transform: scale(0.97);
+    transition: transform 0.28s var(--aimran-spring), box-shadow 0.28s var(--aimran-spring);
+}
+
+.wb-modal-backdrop.active .wb-modal {
+    transform: scale(1);
 }
 
 #modalCashReconcile .wb-modal {
     max-width: 520px;
-    max-height: 85vh;
+    max-height: 86vh;
 }
 
 #modalCashReconcile .wb-modal-header {
@@ -1123,7 +1137,7 @@ header.wb-header {
     overflow-y: auto;
     flex: 1;
     min-height: 0;
-    max-height: calc(85vh - 130px);
+    max-height: calc(86vh - 130px);
     padding: 1.25rem;
 }
 
@@ -1138,15 +1152,17 @@ header.wb-header {
     transform: translate(-50%, -50%) scale(0.95);
     width: 90%;
     max-width: 680px;
-    max-height: 85vh;
-    background-color: var(--preview-card-bg);
-    border: 1px solid var(--preview-border);
-    border-radius: var(--radius-lg);
-    box-shadow: 0 20px 45px rgba(0, 0, 0, 0.6);
+    max-height: 86vh;
+    background: var(--aimran-glass-surface);
+    backdrop-filter: var(--aimran-blur-nav);
+    -webkit-backdrop-filter: var(--aimran-blur-nav);
+    border: 1px solid var(--aimran-glass-border);
+    border-radius: 16px;
+    box-shadow: 0 30px 70px -15px rgba(0, 0, 0, 0.85), inset 0 1px 0 var(--aimran-specular-light);
     z-index: 210;
     opacity: 0;
     pointer-events: none;
-    transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: all 0.28s var(--aimran-spring);
     display: flex;
     flex-direction: column;
 }
@@ -1158,11 +1174,12 @@ header.wb-header {
 }
 
 .wb-modal-header {
-    padding: 1rem 1.25rem;
-    border-bottom: 1px solid var(--card-border);
+    padding: 1rem 1.35rem;
+    border-bottom: 1px solid var(--aimran-glass-border);
     display: flex;
     justify-content: space-between;
     align-items: center;
+    background: rgba(0, 0, 0, 0.12);
 }
 
 .wb-modal-tabs {
@@ -1251,12 +1268,12 @@ header.wb-header {
 }
 
 .wb-modal-footer {
-    padding: 0.9rem 1.25rem;
-    border-top: 1px solid var(--card-border);
+    padding: 1rem 1.4rem;
+    border-top: 1px solid var(--aimran-glass-border);
     display: flex;
     justify-content: space-between;
     align-items: center;
-    background: rgba(0, 0, 0, 0.05);
+    background: rgba(0, 0, 0, 0.14);
 }
 
 /* 時序膠囊切換按鈕群 (Segmented Pill Buttons) */
@@ -2861,13 +2878,14 @@ header.wb-header {
 
 .wb-inst-deck-card {
     background: rgba(255, 255, 255, 0.035);
-    border: 1px solid rgba(255, 255, 255, 0.09);
-    border-radius: 10px;
-    padding: 0.9rem 1.1rem;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 12px;
+    padding: 1rem 1.2rem;
     display: flex;
     flex-direction: column;
-    gap: 0.65rem;
-    transition: all 0.2s ease;
+    gap: 0.75rem;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2), inset 0 1px 0 var(--aimran-specular-light);
+    transition: all 0.24s var(--aimran-spring);
 }
 
 [data-theme="light"] .wb-inst-deck-card {
@@ -2876,9 +2894,10 @@ header.wb-header {
 }
 
 .wb-inst-deck-card:hover {
-    border-color: rgba(56, 189, 248, 0.35);
-    background: rgba(255, 255, 255, 0.05);
-    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.25);
+    border-color: rgba(56, 189, 248, 0.45);
+    background: rgba(255, 255, 255, 0.055);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35), inset 0 1px 0 var(--aimran-specular-highlight);
 }
 
 .wb-inst-card-top {
