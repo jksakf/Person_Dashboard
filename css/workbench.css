@@ -1337,13 +1337,16 @@ header.wb-header {
    📅 天天記帳：一體化雙層指揮艙卡片 (FinTech Unified Command Deck)
    ================================================================= */
 .wb-daily-command-deck {
-    background-color: var(--preview-card-bg);
-    border: 1px solid var(--preview-border);
-    border-radius: var(--radius-md);
-    box-shadow: var(--card-shadow);
+    background: var(--aimran-glass-surface);
+    backdrop-filter: var(--aimran-blur-card);
+    -webkit-backdrop-filter: var(--aimran-blur-card);
+    border: 1px solid var(--aimran-glass-border);
+    border-radius: var(--aimran-radius-card);
+    box-shadow: var(--card-shadow), var(--aimran-specular-light);
     overflow: hidden;
     display: flex;
     flex-direction: column;
+    margin-bottom: 1.25rem;
 }
 
 .wb-daily-deck-top {
@@ -1579,10 +1582,10 @@ header.wb-header {
     min-height: 80px;
     background: rgba(255, 255, 255, 0.02);
     border: 1px solid var(--card-border);
-    border-radius: var(--radius-sm);
+    border-radius: var(--aimran-radius-input);
     padding: 0.45rem 0.5rem;
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition: transform var(--aimran-spring), border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -1595,19 +1598,21 @@ header.wb-header {
 }
 
 .wb-calendar-day:hover {
-    border-color: rgba(56, 189, 248, 0.4);
-    background: rgba(255, 255, 255, 0.035);
-    transform: translateY(-1px);
+    border-color: rgba(56, 189, 248, 0.5);
+    background: rgba(255, 255, 255, 0.045);
+    transform: translateY(-2px);
+    box-shadow: 0 6px 16px -4px rgba(0, 0, 0, 0.3), var(--aimran-glow-primary);
 }
 
 [data-theme="light"] .wb-calendar-day:hover {
-    background: rgba(0, 0, 0, 0.03);
+    background: rgba(0, 0, 0, 0.035);
 }
 
 .wb-calendar-day.selected {
     border: 2px solid var(--primary) !important;
-    background: rgba(56, 189, 248, 0.08) !important;
-    box-shadow: 0 0 14px rgba(56, 189, 248, 0.25);
+    background: rgba(56, 189, 248, 0.12) !important;
+    box-shadow: 0 0 16px rgba(56, 189, 248, 0.35);
+    transform: translateY(-1px);
 }
 
 .wb-calendar-day.today .wb-day-number {

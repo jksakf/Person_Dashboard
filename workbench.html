@@ -18,7 +18,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.0.0"></script>
 
     <!-- 工作台專屬樣式庫 -->
-    <link rel="stylesheet" href="css/workbench.css?v=20261109_v5">
+    <link rel="stylesheet" href="css/workbench.css?v=20261109_v6">
 </head>
 
 <body>
@@ -366,30 +366,7 @@
             <!-- 3.2 信用卡扣款防跳票安全水位預警橫幅 (動態顯示) -->
             <div id="creditCardSafetyAlertBox" style="display:none; margin-bottom: 0.85rem;"></div>
 
-            <!-- 銀行存款與流動資金 3 大核心指標看板 -->
-            <div class="wb-kpi-grid" id="bankKpiGrid"
-                style="margin-bottom: 1rem; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));">
-                <div class="wb-kpi-card" style="padding: 0.75rem 1rem;">
-                    <div class="wb-kpi-title">🏦 當期總存款餘額 (TWD)</div>
-                    <div class="wb-kpi-num" id="bankKpiDepositTotal" style="color: #38bdf8; font-size: 1.35rem;">$0
-                    </div>
-                    <div class="wb-kpi-sub" id="bankKpiDepositCount">0 個正數存款帳戶</div>
-                </div>
-                <div class="wb-kpi-card" style="padding: 0.75rem 1rem;">
-                    <div class="wb-kpi-title">💳 本期應繳卡費 (不含未到期分期)</div>
-                    <div class="wb-kpi-num" id="bankKpiLiabilityTotal"
-                        style="color: var(--danger); font-size: 1.35rem;">$0</div>
-                    <div class="wb-kpi-sub" id="bankKpiLiabilityCount">0 個負債/應繳帳戶</div>
-                </div>
-                <div class="wb-kpi-card" style="padding: 0.75rem 1rem;">
-                    <div class="wb-kpi-title">💎 實質淨流動資金 (TWD)</div>
-                    <div class="wb-kpi-num" id="bankKpiNetLiquidCash"
-                        style="color: var(--success); font-size: 1.35rem;">$0</div>
-                    <div class="wb-kpi-sub">總存款扣除本期應繳卡費</div>
-                </div>
-            </div>
-
-            <div class="wb-view-toolbar">
+            <div class="wb-view-toolbar" style="margin-bottom: 1.15rem;">
                 <div class="wb-toolbar-left">
                     <div style="display:flex; align-items:center; gap:0.6rem;">
                         <span style="font-size:0.85rem; font-weight:700; color:var(--text-muted);">📅 對帳月份快照:</span>
@@ -417,28 +394,55 @@
                 </div>
             </div>
 
-            <!-- 銀行存款分佈圖表與排行清單 -->
-            <div class="wb-chart-grid" style="margin-bottom: 1rem;">
-                <!-- 銀行存款佔比甜甜圈圖 -->
-                <div class="wb-chart-card">
-                    <div class="wb-section-title">
+            <!-- 銀行流動性 Bento 戰情網格 (4 : 4 : 4 黃金三艙) -->
+            <div class="wb-bento-grid">
+                <!-- Cell 1: 💎 實質淨流動資金 (Liquid Hero Hub, 4 欄) -->
+                <div class="wb-bento-card wb-bento-hero wb-bento-col-4">
+                    <div class="wb-bento-hero-header">
+                        <div>
+                            <div class="wb-bento-hero-title">
+                                <span>💎 實質淨流動資金 (TWD)</span>
+                            </div>
+                            <div class="wb-bento-hero-num mono" id="bankKpiNetLiquidCash" style="color: var(--success); font-size: 2.1rem;">$0</div>
+                            <div class="wb-bento-hero-sub">總存款扣除本期應繳卡費 (自由防守金)</div>
+                        </div>
+                    </div>
+
+                    <div class="wb-bento-hero-divider"></div>
+
+                    <!-- 下方並列雙子指標卡 -->
+                    <div style="margin-top: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem;">
+                        <div class="wb-bento-stat-box">
+                            <div style="font-size: 0.7rem; color: var(--text-muted); margin-bottom: 0.2rem;">🏦 當期總存款</div>
+                            <div class="mono" id="bankKpiDepositTotal" style="color: #38bdf8; font-size: 1.15rem; font-weight: 700;">$0</div>
+                            <div class="wb-kpi-sub" id="bankKpiDepositCount" style="font-size: 0.65rem; margin-top: 0.15rem;">0 個帳戶</div>
+                        </div>
+                        <div class="wb-bento-stat-box" style="background: rgba(239, 68, 68, 0.05); border-color: rgba(239, 68, 68, 0.2);">
+                            <div style="font-size: 0.7rem; color: var(--text-muted); margin-bottom: 0.2rem;">💳 本期應繳卡費</div>
+                            <div class="mono" id="bankKpiLiabilityTotal" style="color: var(--danger); font-size: 1.15rem; font-weight: 700;">$0</div>
+                            <div class="wb-kpi-sub" id="bankKpiLiabilityCount" style="font-size: 0.65rem; margin-top: 0.15rem;">0 個負債帳戶</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Cell 2: 🥧 各大金融機構存款佔比 (Institution Allocation Radar, 4 欄) -->
+                <div class="wb-bento-card wb-bento-col-4">
+                    <div class="wb-section-title" style="margin-bottom: 0.5rem;">
                         <span>🥧 各大金融機構存款佔比</span>
                         <span id="bankTotalDepositBadge" class="wb-tag bank">總存款: $0</span>
                     </div>
-                    <div class="wb-chart-container" style="min-height:270px;">
+                    <div class="wb-chart-container" style="min-height: 220px;">
                         <canvas id="bankShareChart"></canvas>
                     </div>
                 </div>
 
-                <!-- 銀行帳戶資金佔比排行清單 -->
-                <div class="wb-chart-card">
-                    <div class="wb-section-title">
+                <!-- Cell 3: 📋 各帳戶資金分佈排行 (Account Rank Matrix, 4 欄) -->
+                <div class="wb-bento-card wb-bento-col-4">
+                    <div class="wb-section-title" style="margin-bottom: 0.5rem;">
                         <span>📋 各帳戶資金分佈排行</span>
-                        <span id="bankAccountCountBadge" class="wb-tag"
-                            style="background:rgba(56,189,248,0.15); color:#38bdf8;">共 0 個帳戶</span>
+                        <span id="bankAccountCountBadge" class="wb-tag" style="background: rgba(56, 189, 248, 0.15); color: #38bdf8;">共 0 個帳戶</span>
                     </div>
-                    <div id="bankRankList"
-                        style="display:flex; flex-direction:column; gap:0.6rem; overflow-y:auto; max-height:270px; padding-right:0.25rem;">
+                    <div id="bankRankList" style="display: flex; flex-direction: column; gap: 0.55rem; overflow-y: auto; flex: 1; min-height: 200px; max-height: 230px; padding-right: 0.25rem;">
                         <!-- 由 JavaScript 動態填入 -->
                     </div>
                 </div>
@@ -477,29 +481,7 @@
              View 3: 📦 股票庫存頁面 (Stock Holdings)
              ============================================== -->
         <section class="wb-view" id="view-stock">
-            <!-- 股票持倉 3 大核心指標看板 -->
-            <div class="wb-kpi-grid" id="stockKpiGrid"
-                style="margin-bottom: 1rem; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));">
-                <div class="wb-kpi-card" style="padding: 0.75rem 1rem;">
-                    <div class="wb-kpi-title">💰 持股總市值 (TWD)</div>
-                    <div class="wb-kpi-num" id="stockKpiMarketValue" style="color: var(--primary); font-size: 1.35rem;">
-                        $0</div>
-                    <div class="wb-kpi-sub" id="stockKpiMarketValueSub">最新結算現價加總</div>
-                </div>
-                <div class="wb-kpi-card" style="padding: 0.75rem 1rem;">
-                    <div class="wb-kpi-title">📥 投入總成本 (TWD)</div>
-                    <div class="wb-kpi-num" id="stockKpiTotalCost"
-                        style="color: var(--text-color); font-size: 1.35rem;">$0</div>
-                    <div class="wb-kpi-sub" id="stockKpiTotalCostSub">FIFO 歷史加權買進成本</div>
-                </div>
-                <div class="wb-kpi-card" style="padding: 0.75rem 1rem;">
-                    <div class="wb-kpi-title">📈 帳面未實現損益 (TWD)</div>
-                    <div class="wb-kpi-num" id="stockKpiUnrealizedPnL" style="font-size: 1.35rem;">$0</div>
-                    <div class="wb-kpi-sub" id="stockKpiUnrealizedRate">總報酬率 +0.00%</div>
-                </div>
-            </div>
-
-            <div class="wb-view-toolbar">
+            <div class="wb-view-toolbar" style="margin-bottom: 1.15rem;">
                 <div class="wb-toolbar-left" style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;">
                     <div style="display:flex; align-items:center; gap:0.6rem;">
                         <span style="font-weight:700; font-size:1rem;">📦 股票持倉即時總表</span>
@@ -536,28 +518,55 @@
                 </div>
             </div>
 
-            <!-- 股票庫存圖表與總結區 -->
-            <div class="wb-chart-grid" style="margin-bottom: 1rem;">
-                <!-- 持股權重比例圓餅圖 -->
-                <div class="wb-chart-card">
-                    <div class="wb-section-title">
-                        <span>🥧 持股佔比分佈 (依市值權重)</span>
+            <!-- 股票持倉 Bento 戰情網格 (4 : 4 : 4 黃金三艙) -->
+            <div class="wb-bento-grid">
+                <!-- Cell 1: 💰 持股總市值 (Portfolio Hero Hub, 4 欄) -->
+                <div class="wb-bento-card wb-bento-hero wb-bento-col-4">
+                    <div class="wb-bento-hero-header">
+                        <div>
+                            <div class="wb-bento-hero-title">
+                                <span>💰 持股總市值 (TWD)</span>
+                            </div>
+                            <div class="wb-bento-hero-num mono" id="stockKpiMarketValue" style="color: var(--primary); font-size: 2.1rem;">$0</div>
+                            <div class="wb-bento-hero-sub" id="stockKpiMarketValueSub">最新結算現價加總</div>
+                        </div>
+                    </div>
+
+                    <div class="wb-bento-hero-divider"></div>
+
+                    <!-- 下方並列雙子指標卡 -->
+                    <div style="margin-top: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem;">
+                        <div class="wb-bento-stat-box">
+                            <div style="font-size: 0.7rem; color: var(--text-muted); margin-bottom: 0.2rem;">📥 投入總成本</div>
+                            <div class="mono" id="stockKpiTotalCost" style="color: var(--text-color); font-size: 1.15rem; font-weight: 700;">$0</div>
+                            <div class="wb-kpi-sub" id="stockKpiTotalCostSub" style="font-size: 0.65rem; margin-top: 0.15rem;">FIFO 歷史加權買進</div>
+                        </div>
+                        <div class="wb-bento-stat-box">
+                            <div style="font-size: 0.7rem; color: var(--text-muted); margin-bottom: 0.2rem;">📈 帳面未實現損益</div>
+                            <div class="mono" id="stockKpiUnrealizedPnL" style="font-size: 1.15rem; font-weight: 700;">$0</div>
+                            <div class="wb-kpi-sub" id="stockKpiUnrealizedRate" style="font-size: 0.65rem; margin-top: 0.15rem;">總報酬率 +0.00%</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Cell 2: 🥧 持股佔比分佈 (Holdings Radar, 4 欄) -->
+                <div class="wb-bento-card wb-bento-col-4">
+                    <div class="wb-section-title" style="margin-bottom: 0.5rem;">
+                        <span>🥧 持股佔比分佈 (市值權重)</span>
                         <span id="stockTotalMarketValBadge" class="wb-tag stock">總市值: $0</span>
                     </div>
-                    <div class="wb-chart-container" style="min-height:240px;">
+                    <div class="wb-chart-container" style="min-height: 220px;">
                         <canvas id="stockWeightChart"></canvas>
                     </div>
                 </div>
 
-                <!-- 核心持股權重排行與損益清單 -->
-                <div class="wb-chart-card">
-                    <div class="wb-section-title">
+                <!-- Cell 3: 🏆 各標的市值佔比與排行 (Holdings Rank Matrix, 4 欄) -->
+                <div class="wb-bento-card wb-bento-col-4">
+                    <div class="wb-section-title" style="margin-bottom: 0.5rem;">
                         <span id="stockRankTitle">🏆 各標的市值佔比與排行</span>
-                        <span id="stockHoldingsCountBadge" class="wb-tag"
-                            style="background:rgba(56,189,248,0.15); color:#38bdf8;">共 0 檔標的</span>
+                        <span id="stockHoldingsCountBadge" class="wb-tag" style="background: rgba(56, 189, 248, 0.15); color: #38bdf8;">共 0 檔標的</span>
                     </div>
-                    <div id="stockRankList"
-                        style="display:flex; flex-direction:column; gap:0.6rem; overflow-y:auto; max-height:240px; padding-right:0.25rem;">
+                    <div id="stockRankList" style="display: flex; flex-direction: column; gap: 0.55rem; overflow-y: auto; flex: 1; min-height: 200px; max-height: 230px; padding-right: 0.25rem;">
                         <!-- 由 JavaScript 動態填入標的進度條與損益指標 -->
                     </div>
                 </div>
@@ -608,36 +617,62 @@
              View 4: 📈 交易紀錄頁面 (Transactions History)
              ============================================== -->
         <section class="wb-view" id="view-history">
-            <!-- 交易摩擦成本與流動性戰情看板 -->
-            <div class="wb-kpi-grid" id="historyKpiGrid"
-                style="margin-bottom: 1rem; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));">
-                <div class="wb-kpi-card" style="padding: 0.75rem 1rem;">
-                    <div class="wb-kpi-title">💳 累計買入金額 (TWD)</div>
-                    <div class="wb-kpi-num" id="histKpiBuyTotal" style="color: var(--success); font-size: 1.35rem;">$0
+            <!-- 交易摩擦成本與流動性 Bento 戰情看板 (4 : 4 : 4 黃金三艙) -->
+            <div class="wb-bento-grid">
+                <!-- Cell 1: 總摩擦成本支出 (Hero, 4 欄) -->
+                <div class="wb-bento-card wb-bento-hero wb-bento-col-4">
+                    <div class="wb-bento-hero-header">
+                        <div>
+                            <div class="wb-bento-hero-title">
+                                <span>⚡ 總摩擦成本支出</span>
+                            </div>
+                            <div class="wb-bento-hero-num mono" id="histKpiFrictionTotal" style="color: var(--text-color); font-size: 2.1rem;">$0</div>
+                            <div class="wb-bento-hero-sub" id="histKpiFrictionRate">摩擦佔比 0.00%</div>
+                        </div>
                     </div>
-                    <div class="wb-kpi-sub" id="histKpiBuyCount">0 筆買入交易</div>
-                </div>
-                <div class="wb-kpi-card" style="padding: 0.75rem 1rem;">
-                    <div class="wb-kpi-title">💰 累計賣出金額 (TWD)</div>
-                    <div class="wb-kpi-num" id="histKpiSellTotal" style="color: var(--danger); font-size: 1.35rem;">$0
+                    <div class="wb-bento-hero-divider"></div>
+                    <div style="margin-top: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem;">
+                        <div class="wb-bento-stat-box">
+                            <div style="font-size: 0.7rem; color: var(--text-muted); margin-bottom: 0.2rem;">🧾 券商手續費</div>
+                            <div class="mono" id="histKpiFeeTotal" style="color: #eab308; font-size: 1.15rem; font-weight: 700;">$0</div>
+                            <div class="wb-kpi-sub" id="histKpiFeeSub" style="font-size: 0.65rem; margin-top: 0.15rem;">折合台幣總計</div>
+                        </div>
+                        <div class="wb-bento-stat-box">
+                            <div style="font-size: 0.7rem; color: var(--text-muted); margin-bottom: 0.2rem;">🏛️ 證券交易稅</div>
+                            <div class="mono" id="histKpiTaxTotal" style="color: #f97316; font-size: 1.15rem; font-weight: 700;">$0</div>
+                            <div class="wb-kpi-sub" id="histKpiTaxSub" style="font-size: 0.65rem; margin-top: 0.15rem;">法定稅負總計</div>
+                        </div>
                     </div>
-                    <div class="wb-kpi-sub" id="histKpiSellCount">0 筆賣出交易</div>
                 </div>
-                <div class="wb-kpi-card" style="padding: 0.75rem 1rem;">
-                    <div class="wb-kpi-title">🧾 券商手續費 (TWD)</div>
-                    <div class="wb-kpi-num" id="histKpiFeeTotal" style="color: #eab308; font-size: 1.35rem;">$0</div>
-                    <div class="wb-kpi-sub" id="histKpiFeeSub">折合台幣手續費總計</div>
+
+                <!-- Cell 2: 累計買入金額 (4 欄) -->
+                <div class="wb-bento-card wb-bento-col-4">
+                    <div class="wb-kpi-title" style="display: flex; align-items: center; justify-content: space-between;">
+                        <span>💳 累計買入金額 (TWD)</span>
+                        <span class="wb-tag stock" style="font-size: 0.68rem; padding: 0.1rem 0.4rem;">建倉成本</span>
+                    </div>
+                    <div class="wb-kpi-num mono" id="histKpiBuyTotal" style="color: var(--success); font-size: 1.85rem; margin-top: 0.5rem;">$0</div>
+                    <div class="wb-kpi-sub" id="histKpiBuyCount" style="margin-top: 0.25rem;">0 筆買入交易</div>
+                    <div style="margin-top: auto; padding-top: 0.9rem;">
+                        <div style="font-size: 0.72rem; color: var(--text-muted);">
+                            💡 包含歷史現股與零股建倉總金額
+                        </div>
+                    </div>
                 </div>
-                <div class="wb-kpi-card" style="padding: 0.75rem 1rem;">
-                    <div class="wb-kpi-title">🏛️ 證券交易稅 (TWD)</div>
-                    <div class="wb-kpi-num" id="histKpiTaxTotal" style="color: #f97316; font-size: 1.35rem;">$0</div>
-                    <div class="wb-kpi-sub" id="histKpiTaxSub">法定證交稅支出總計</div>
-                </div>
-                <div class="wb-kpi-card" style="padding: 0.75rem 1rem;">
-                    <div class="wb-kpi-title">⚡ 總摩擦成本支出</div>
-                    <div class="wb-kpi-num" id="histKpiFrictionTotal"
-                        style="color: var(--text-color); font-size: 1.35rem;">$0</div>
-                    <div class="wb-kpi-sub" id="histKpiFrictionRate">摩擦佔比 0.00%</div>
+
+                <!-- Cell 3: 累計賣出金額 (4 欄) -->
+                <div class="wb-bento-card wb-bento-col-4">
+                    <div class="wb-kpi-title" style="display: flex; align-items: center; justify-content: space-between;">
+                        <span>💰 累計賣出金額 (TWD)</span>
+                        <span class="wb-tag danger" style="font-size: 0.68rem; padding: 0.1rem 0.4rem;">平倉回收</span>
+                    </div>
+                    <div class="wb-kpi-num mono" id="histKpiSellTotal" style="color: var(--danger); font-size: 1.85rem; margin-top: 0.5rem;">$0</div>
+                    <div class="wb-kpi-sub" id="histKpiSellCount" style="margin-top: 0.25rem;">0 筆賣出交易</div>
+                    <div style="margin-top: auto; padding-top: 0.9rem;">
+                        <div style="font-size: 0.72rem; color: var(--text-muted);">
+                            💡 包含歷史部分平倉與全數出場金額
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -786,11 +821,11 @@
                 </div>
             </div>
 
-            <!-- 已實現損益圖表與戰績排行榜區 -->
-            <div class="wb-chart-grid" style="margin-bottom: 1rem;">
+            <!-- 已實現損益圖表與戰績排行榜區 (Bento 雙艙) -->
+            <div class="wb-bento-grid">
                 <!-- 獲利/虧損/盈虧對比 複合圓餅圖 -->
-                <div class="wb-chart-card">
-                    <div class="wb-section-title" style="flex-wrap:wrap; gap:0.5rem;">
+                <div class="wb-bento-card wb-bento-col-6">
+                    <div class="wb-section-title" style="flex-wrap:wrap; gap:0.5rem; margin-bottom: 0.5rem;">
                         <div style="display:flex; align-items:center; gap:0.5rem;">
                             <span id="pnlPieCardTitle" style="font-weight:700;">🏆 已實現獲利標的分佈</span>
                             <span id="pnlTotalProfitBadge" class="wb-tag stock">獲利總和: +$0</span>
@@ -810,14 +845,14 @@
                 </div>
 
                 <!-- 歷史平倉個股損益排行清單 -->
-                <div class="wb-chart-card">
-                    <div class="wb-section-title">
+                <div class="wb-bento-card wb-bento-col-6">
+                    <div class="wb-section-title" style="margin-bottom: 0.5rem;">
                         <span>🏆 標的累計平倉損益排行</span>
                         <span id="pnlTradedCountBadge" class="wb-tag"
                             style="background:rgba(56,189,248,0.15); color:#38bdf8;">共 0 檔平倉</span>
                     </div>
                     <div id="pnlRankList"
-                        style="display:flex; flex-direction:column; gap:0.6rem; overflow-y:auto; max-height:240px; padding-right:0.25rem;">
+                        style="display:flex; flex-direction:column; gap:0.6rem; overflow-y:auto; flex: 1; min-height:200px; max-height:240px; padding-right:0.25rem;">
                         <!-- 由 JavaScript 動態填入標的進度條與損益指標 -->
                     </div>
                 </div>
@@ -1659,22 +1694,22 @@
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
 
     <!-- 核心運算與儲存引擎 -->
-    <script src="js/core/category-constants.js?v=20261109_v5"></script>
-    <script src="js/core/storage-service.js?v=20261109_v5"></script>
-    <script src="js/core/workbench-engine.js?v=20261109_v5"></script>
-    <script src="js/core/data-converter.js?v=20261109_v5"></script>
+    <script src="js/core/category-constants.js?v=20261109_v6"></script>
+    <script src="js/core/storage-service.js?v=20261109_v6"></script>
+    <script src="js/core/workbench-engine.js?v=20261109_v6"></script>
+    <script src="js/core/data-converter.js?v=20261109_v6"></script>
 
     <!-- 獨立業務視圖模組 (View Modules) -->
-    <script src="js/views/overview-view.js?v=20261109_v5"></script>
-    <script src="js/views/bank-view.js?v=20261109_v5"></script>
-    <script src="js/views/stock-view.js?v=20261109_v5"></script>
-    <script src="js/views/history-view.js?v=20261109_v5"></script>
-    <script src="js/views/pnl-view.js?v=20261109_v5"></script>
-    <script src="js/views/drawer-view.js?v=20261109_v5"></script>
-    <script src="js/views/daily-ledger-view.js?v=20261109_v5"></script>
+    <script src="js/views/overview-view.js?v=20261109_v6"></script>
+    <script src="js/views/bank-view.js?v=20261109_v6"></script>
+    <script src="js/views/stock-view.js?v=20261109_v6"></script>
+    <script src="js/views/history-view.js?v=20261109_v6"></script>
+    <script src="js/views/pnl-view.js?v=20261109_v6"></script>
+    <script src="js/views/drawer-view.js?v=20261109_v6"></script>
+    <script src="js/views/daily-ledger-view.js?v=20261109_v6"></script>
 
     <!-- 主調度控制器 -->
-    <script src="js/workbench-app.js?v=20261109_v5"></script>
+    <script src="js/workbench-app.js?v=20261109_v6"></script>
 </body>
 
 </html>
