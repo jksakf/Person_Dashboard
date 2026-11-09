@@ -18,7 +18,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.0.0"></script>
 
     <!-- 工作台專屬樣式庫 -->
-    <link rel="stylesheet" href="css/workbench.css">
+    <link rel="stylesheet" href="css/workbench.css?v=20261109_v1">
 </head>
 
 <body>
@@ -1585,7 +1585,7 @@
                     <div style="margin-top:0.55rem; display:flex; justify-content:space-between; align-items:center; font-size:0.76rem; color:var(--text-muted);">
                         <label style="display:flex; align-items:center; gap:0.4rem; cursor:pointer; color:var(--text-color);">
                             <input type="checkbox" id="instPostCurrentMonthCheckbox" checked>
-                            <span>同時將「本月應繳之當期分期款」立即入帳至本月流水與卡費餘額（若步驟1已含此期則取消勾選）</span>
+                            <span>同時將「本月應繳之當期分期款」標記為本月已出帳（首期直接生效，不重複計入流水）</span>
                         </label>
                         <span id="instFormulaPreviewText" class="mono" style="color:#f59e0b; font-weight:600;"></span>
                     </div>
@@ -1597,7 +1597,14 @@
                         <span style="font-size:0.88rem; font-weight:700; color:var(--text-color);">
                             🔒 進行中分期合約池 (<span id="instActiveCount">0</span> 筆) ｜ <span id="instTotalUnbilledAmt"></span>
                         </span>
-                        <span style="font-size:0.74rem; color:var(--text-muted);">💡 點擊「⚡ 入帳本期」可將該筆分期期款記錄至流水帳</span>
+                        <div style="display:flex; align-items:center; gap:0.6rem;">
+                            <span style="font-size:0.74rem; color:var(--text-muted);">💡 負債排程備忘：點擊「✓ 標記本期出帳」扣減期數與尾款，不干擾日常流水</span>
+                            <button type="button" class="wb-btn sm" onclick="app.batchMarkInstallmentsForCurrentMonth()"
+                                style="font-size:0.72rem; padding:0.18rem 0.55rem; background:rgba(16,185,129,0.15); border:1px solid rgba(16,185,129,0.38); color:#10b981; font-weight:700;"
+                                title="將本期所有未出帳分期一鍵標記為已出帳">
+                                ✓ 本期全數標記
+                            </button>
+                        </div>
                     </div>
                     <!-- 分期立體進度卡片池容器 (卡片化排版，徹底告別多欄擠壓折行) -->
                     <div id="installmentPlansCardDeck" class="wb-inst-card-deck">
@@ -1665,22 +1672,22 @@
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
 
     <!-- 核心運算與儲存引擎 -->
-    <script src="js/core/category-constants.js?v=20261102_v2"></script>
-    <script src="js/core/storage-service.js?v=20261102_v2"></script>
-    <script src="js/core/workbench-engine.js?v=20261102_v2"></script>
-    <script src="js/core/data-converter.js?v=20261102_v2"></script>
+    <script src="js/core/category-constants.js?v=20261109_v1"></script>
+    <script src="js/core/storage-service.js?v=20261109_v1"></script>
+    <script src="js/core/workbench-engine.js?v=20261109_v1"></script>
+    <script src="js/core/data-converter.js?v=20261109_v1"></script>
 
     <!-- 獨立業務視圖模組 (View Modules) -->
-    <script src="js/views/overview-view.js?v=20261102_v2"></script>
-    <script src="js/views/bank-view.js?v=20261102_v2"></script>
-    <script src="js/views/stock-view.js?v=20261102_v2"></script>
-    <script src="js/views/history-view.js?v=20261102_v2"></script>
-    <script src="js/views/pnl-view.js?v=20261102_v2"></script>
-    <script src="js/views/drawer-view.js?v=20261102_v2"></script>
-    <script src="js/views/daily-ledger-view.js?v=20261102_v2"></script>
+    <script src="js/views/overview-view.js?v=20261109_v1"></script>
+    <script src="js/views/bank-view.js?v=20261109_v1"></script>
+    <script src="js/views/stock-view.js?v=20261109_v1"></script>
+    <script src="js/views/history-view.js?v=20261109_v1"></script>
+    <script src="js/views/pnl-view.js?v=20261109_v1"></script>
+    <script src="js/views/drawer-view.js?v=20261109_v1"></script>
+    <script src="js/views/daily-ledger-view.js?v=20261109_v1"></script>
 
     <!-- 主調度控制器 -->
-    <script src="js/workbench-app.js?v=20261102_v2"></script>
+    <script src="js/workbench-app.js?v=20261109_v1"></script>
 </body>
 
 </html>

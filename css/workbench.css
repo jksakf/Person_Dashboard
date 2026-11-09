@@ -856,11 +856,51 @@ header.wb-header {
     opacity: 0;
     pointer-events: none;
     transition: opacity 0.25s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
 }
 
 .wb-modal-backdrop.active {
     opacity: 1;
     pointer-events: auto;
+}
+
+/* 現代彈窗容器 (置中對齊、高度自適應與滾軸隔離) */
+.wb-modal {
+    position: relative;
+    background-color: var(--card-bg, #111827);
+    border: 1px solid var(--card-border, rgba(255, 255, 255, 0.12));
+    border-radius: var(--radius-lg, 12px);
+    box-shadow: 0 25px 60px rgba(0, 0, 0, 0.8);
+    display: flex;
+    flex-direction: column;
+    max-height: 85vh;
+    width: 92%;
+    overflow: hidden;
+    z-index: 210;
+}
+
+#modalCashReconcile .wb-modal {
+    max-width: 520px;
+    max-height: 85vh;
+}
+
+#modalCashReconcile .wb-modal-header {
+    flex-shrink: 0;
+}
+
+#modalCashReconcile .wb-modal-body {
+    overflow-y: auto;
+    flex: 1;
+    min-height: 0;
+    max-height: calc(85vh - 130px);
+    padding: 1.25rem;
+}
+
+#modalCashReconcile .wb-modal-footer {
+    flex-shrink: 0;
 }
 
 .wb-modal-pane {
@@ -2550,6 +2590,7 @@ header.wb-header {
 /* =================================================================
    💳 信用卡分期備忘錄：深色實底與立體卡片池 (Installment Card Deck)
    ================================================================= */
+#modalCreditInstallment .wb-modal,
 #modalCreditInstallment .wb-modal-pane {
     max-width: 840px !important;
     background: #0f172a !important;
@@ -2558,6 +2599,7 @@ header.wb-header {
     backdrop-filter: blur(16px);
 }
 
+[data-theme="light"] #modalCreditInstallment .wb-modal,
 [data-theme="light"] #modalCreditInstallment .wb-modal-pane {
     background: #ffffff !important;
     border: 1px solid rgba(0, 0, 0, 0.12) !important;
@@ -2571,6 +2613,22 @@ header.wb-header {
     max-height: 380px;
     overflow-y: auto;
     padding-right: 4px;
+}
+
+.wb-modal-body::-webkit-scrollbar,
+.wb-inst-card-deck::-webkit-scrollbar {
+    width: 6px;
+}
+
+.wb-modal-body::-webkit-scrollbar-thumb,
+.wb-inst-card-deck::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.2);
+    border-radius: 4px;
+}
+
+.wb-modal-body::-webkit-scrollbar-track,
+.wb-inst-card-deck::-webkit-scrollbar-track {
+    background: transparent;
 }
 
 .wb-inst-deck-card {

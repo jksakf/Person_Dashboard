@@ -919,6 +919,88 @@ console.log('\n▶ [測試 8] 月度資產結算總表與手動微調優先權')
     console.log('  ✅ 股票庫存與已實現損益之持股時間（加權平均與批次穿透）計算 100% 精準！');
 }
 
+{
+    console.log('\n▶ [測試 22] 信用卡分期純備忘期數推進與未到期尾款扣減 (零流水帳污染)');
+    const DailyLedgerView = require('../js/views/daily-ledger-view.js');
+
+    const mockData = {
+        meta: {},
+        dailyRecords: [],
+        bankAssets: [],
+        installmentPlans: [
+            {
+                id: 'plan_phone',
+                title: 'S26手機',
+                cardAccount: '台新信用卡',
+                totalAmount: 26600,
+                totalTerms: 12,
+                regularTermAmount: 2216,
+                firstTermAmount: 2224,
+                paidTermsBeforeStart: 3,
+                postedMonths: [],
+                enabled: true
+            },
+            {
+                id: 'plan_earphone',
+                title: '藍芽耳機',
+                cardAccount: '台新信用卡',
+                totalAmount: 5243,
+                totalTerms: 6,
+                regularTermAmount: 873,
+                firstTermAmount: 878,
+                paidTermsBeforeStart: 3,
+                postedMonths: [],
+                enabled: true
+            }
+        ]
+    };
+
+    const mockApp = {
+        data: mockData,
+        saveData: () => {},
+        showToast: () => {}
+    };
+
+    const ledgerView = new DailyLedgerView(mockApp);
+    ledgerView.currentMonth = '2026-11';
+
+    // 1. 推進前初始狀態驗證
+    const st1 = ledgerView.getInstallmentStatsForPlan(mockData.installmentPlans[0], '2026/11');
+    assert.strictEqual(st1.postedCount, 3, '已繳期數應為 3');
+    assert.strictEqual(st1.remainingTerms, 9, '剩餘期數應為 9');
+    assert.strictEqual(st1.nextTermNum, 4, '本期應繳應為第 4 期');
+    assert.strictEqual(st1.futureTailAmount, 2216 * 8, '未來未到期尾款應為 17,728 (第5~12期共8期)');
+
+    // 2. 執行推進本期 (postInstallmentForCurrentMonth)
+    ledgerView.postInstallmentForCurrentMonth('plan_phone', false);
+    assert.strictEqual(mockData.dailyRecords.length, 0, '純備忘模式嚴禁向 dailyRecords 寫入任何日常流水');
+    assert.ok(mockData.installmentPlans[0].postedMonths.includes('2026/11'), 'postedMonths 必須收錄 2026/11');
+
+    // 3. 推進後狀態驗證
+    const st2 = ledgerView.getInstallmentStatsForPlan(mockData.installmentPlans[0], '2026/11');
+    assert.strictEqual(st2.postedCount, 4, '已繳期數應推進至 4');
+    assert.strictEqual(st2.remainingTerms, 8, '剩餘期數應扣減為 8');
+    assert.strictEqual(st2.futureTailAmount, 2216 * 7, '未來未到期尾款應遞減為 15,512 (第6~12期共7期)');
+    assert.strictEqual(st2.isPostedThisMonth, true, '本期應標記為已出帳');
+
+    // 4. 批次標記全數出帳驗證
+    ledgerView.batchMarkInstallmentsForCurrentMonth('台新信用卡');
+    assert.ok(mockData.installmentPlans[1].postedMonths.includes('2026/11'), '藍芽耳機亦應被一鍵批次推進本期');
+    assert.strictEqual(mockData.dailyRecords.length, 0, '批次標記亦嚴禁產生任何 dailyRecords');
+
+    // 5. 反向取消標記驗證
+    ledgerView.unmarkInstallmentForCurrentMonth('plan_phone', false);
+    assert.strictEqual(mockData.installmentPlans[0].postedMonths.includes('2026/11'), false, '應成功移除 2026/11 標記');
+    const st3 = ledgerView.getInstallmentStatsForPlan(mockData.installmentPlans[0], '2026/11');
+    assert.strictEqual(st3.postedCount, 3, '已繳期數應還原至 3');
+    assert.strictEqual(st3.isPostedThisMonth, false, '本期出帳狀態應還原為 false');
+
+    console.log('  • S26手機第 4 期出帳標記成功，已繳進度 4/12 期，尾款自動遞減');
+    console.log('  • 藍芽耳機一鍵批次推進生效，流水記錄數保持 0 筆（零流水帳污染）');
+    console.log('  • 反向取消標記與期數還原驗證無誤');
+    console.log('  ✅ 信用卡分期純備忘機制（單筆標記、批次推進、零流水污染與反向還原）100% 驗證通過！');
+}
+
 console.log('\n🎉 所有金融運算與資料結構測試均通過！');
 
 

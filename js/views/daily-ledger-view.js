@@ -141,6 +141,7 @@ class DailyLedgerView {
     // 渲染天天記帳主畫面 (月曆 + 當日流水)
     // ==========================================
     renderDailyLedger() {
+        if (typeof document === 'undefined') return;
         const records = this.data.dailyRecords || [];
         if (!this.currentMonth) {
             const cur = this.getCurrentMonthStr();
@@ -2013,6 +2014,7 @@ class DailyLedgerView {
     }
 
     onCalibCardSelectChange() {
+        if (typeof document === 'undefined') return;
         const calibSelect = document.getElementById('calibCardSelect');
         const sysBalInput = document.getElementById('calibCurrentSysBal');
         const targetDueInput = document.getElementById('calibTargetDueInput');
@@ -2189,28 +2191,8 @@ class DailyLedgerView {
         if (st.isCompleted) return;
 
         const termNum = st.nextTermNum;
-        const termAmt = st.nextTermAmount;
-        const recDate = this.selectedDate && this.selectedDate.startsWith(curMonth)
-            ? this.selectedDate
-            : `${curMonth}/01`;
 
-        const newRec = {
-            id: `rec_inst_${Date.now()}_${Math.floor(Math.random() * 900) + 100}`,
-            date: recDate,
-            type: 'expense',
-            category: plan.category || '🛍️ 購物',
-            amount: termAmt,
-            reimbursableAmount: 0,
-            reimbursableTarget: '',
-            account: plan.cardAccount,
-            toAccount: '',
-            installmentPlanId: plan.id,
-            note: `[分期 ${termNum}/${plan.totalTerms}] ${plan.title}`
-        };
-
-        this.data.dailyRecords = this.data.dailyRecords || [];
-        this.data.dailyRecords.unshift(newRec);
-        this.applyRecordToBank(newRec, false);
+        // 【方案 C 純備忘模式】：僅推進期數進度與扣減尾款，絕不向 dailyRecords 注入流水
         plan.postedMonths.push(curMonth);
 
         if (autoSave) {
@@ -2222,7 +2204,63 @@ class DailyLedgerView {
             if (typeof app.renderBankTable === 'function') app.renderBankTable();
             if (typeof app.renderMetrics === 'function') app.renderMetrics();
             if (typeof app.showToast === 'function') {
-                app.showToast(`⚡ 已入帳 [${plan.title}] 第 ${termNum}/${plan.totalTerms} 期 ($${termAmt.toLocaleString()}) 至本期卡費！`, 'success');
+                app.showToast(`✓ 已標記 [${plan.title}] 本期已出帳（進度 ${termNum}/${plan.totalTerms} 期）！`, 'success');
+            }
+        }
+    }
+
+    batchMarkInstallmentsForCurrentMonth(cardAccount = '') {
+        const curMonth = (this.currentMonth || this.getCurrentMonthStr()).replace('-', '/');
+        const plans = (this.data.installmentPlans || []).filter(p => {
+            if (p.enabled === false) return false;
+            if (cardAccount && (p.cardAccount || '').trim() !== cardAccount.trim()) return false;
+            const st = this.getInstallmentStatsForPlan(p, curMonth);
+            return !st.isCompleted && !st.isPostedThisMonth;
+        });
+
+        if (plans.length === 0) {
+            const app = this.app || (typeof window !== 'undefined' ? window.app : this);
+            if (typeof app.showToast === 'function') app.showToast('💡 本月所有進行中分期皆已標記出帳！', 'info');
+            return;
+        }
+
+        plans.forEach(plan => {
+            if (!Array.isArray(plan.postedMonths)) plan.postedMonths = [];
+            if (!plan.postedMonths.includes(curMonth)) {
+                plan.postedMonths.push(curMonth);
+            }
+        });
+
+        const app = this.app || (typeof window !== 'undefined' ? window.app : this);
+        if (typeof app.saveData === 'function') app.saveData();
+        this.renderInstallmentModalList();
+        this.onCalibCardSelectChange();
+        this.renderDailyLedger();
+        if (typeof app.renderBankTable === 'function') app.renderBankTable();
+        if (typeof app.renderMetrics === 'function') app.renderMetrics();
+        if (typeof app.showToast === 'function') {
+            app.showToast(`✓ 已一鍵批次標記 ${plans.length} 筆分期為本期已出帳！`, 'success');
+        }
+    }
+
+    unmarkInstallmentForCurrentMonth(planId, autoSave = true) {
+        const plan = (this.data.installmentPlans || []).find(p => p.id === planId);
+        if (!plan) return;
+        const curMonth = (this.currentMonth || this.getCurrentMonthStr()).replace('-', '/');
+        if (Array.isArray(plan.postedMonths)) {
+            plan.postedMonths = plan.postedMonths.filter(m => m !== curMonth);
+        }
+
+        if (autoSave) {
+            const app = this.app || (typeof window !== 'undefined' ? window.app : this);
+            if (typeof app.saveData === 'function') app.saveData();
+            this.renderInstallmentModalList();
+            this.onCalibCardSelectChange();
+            this.renderDailyLedger();
+            if (typeof app.renderBankTable === 'function') app.renderBankTable();
+            if (typeof app.renderMetrics === 'function') app.renderMetrics();
+            if (typeof app.showToast === 'function') {
+                app.showToast(`↩️ 已取消 [${plan.title}] 本期出帳標記`, 'info');
             }
         }
     }
@@ -2253,6 +2291,7 @@ class DailyLedgerView {
     }
 
     renderInstallmentModalList() {
+        if (typeof document === 'undefined') return;
         const deckEl = document.getElementById('installmentPlansCardDeck');
         const tbody = document.getElementById('installmentPlansTableBody');
         const container = deckEl || tbody;
@@ -2308,7 +2347,11 @@ class DailyLedgerView {
                             ${statusBadge}
                         </div>
                         <div class="wb-inst-card-actions">
-                            ${(!st.isCompleted && !st.isPostedThisMonth) ? `<button type="button" class="wb-btn sm primary" onclick="app.postInstallmentForCurrentMonth('${p.id}')" style="font-size:0.74rem; padding:0.22rem 0.55rem;" title="將此分期期款記錄至流水帳">⚡ 入帳本期</button>` : ''}
+                            ${(!st.isCompleted && !st.isPostedThisMonth)
+                                ? `<button type="button" class="wb-btn sm" onclick="app.postInstallmentForCurrentMonth('${p.id}')" style="font-size:0.74rem; padding:0.22rem 0.55rem; background:rgba(16,185,129,0.18); border:1px solid rgba(16,185,129,0.4); color:#10b981; font-weight:700;" title="標記本期已出帳並扣減剩餘期數與尾款（不影響日常流水帳）">✓ 標記本期出帳</button>`
+                                : (st.isPostedThisMonth && !st.isCompleted
+                                    ? `<button type="button" class="wb-btn sm" onclick="app.unmarkInstallmentForCurrentMonth('${p.id}')" style="font-size:0.74rem; padding:0.22rem 0.45rem; color:var(--text-muted);" title="取消本期出帳標記">↩️</button>`
+                                    : '')}
                             <button type="button" class="wb-btn sm" onclick="app.renameInstallmentPlan('${p.id}')" style="font-size:0.74rem; padding:0.22rem 0.45rem;" title="修改分期名稱">✏️</button>
                             <button type="button" class="wb-btn sm danger" onclick="app.deleteInstallmentPlan('${p.id}')" style="font-size:0.74rem; padding:0.22rem 0.45rem;" title="刪除分期">🗑️</button>
                         </div>
@@ -2370,7 +2413,11 @@ class DailyLedgerView {
                     </td>
                     <td style="text-align:center;">${statusBadge}</td>
                     <td style="text-align:center; white-space:nowrap;">
-                        ${(!st.isCompleted && !st.isPostedThisMonth) ? `<button class="wb-btn sm primary" onclick="app.postInstallmentForCurrentMonth('${p.id}')" style="font-size:0.72rem; padding:0.18rem 0.45rem;" title="將此分期期款記錄至流水帳">⚡ 入帳本期</button>` : ''}
+                        ${(!st.isCompleted && !st.isPostedThisMonth)
+                            ? `<button class="wb-btn sm" onclick="app.postInstallmentForCurrentMonth('${p.id}')" style="font-size:0.72rem; padding:0.18rem 0.45rem; background:rgba(16,185,129,0.18); border:1px solid rgba(16,185,129,0.4); color:#10b981; font-weight:700;" title="標記本期已出帳並扣減剩餘期數與尾款（不影響日常流水帳）">✓ 標記本期出帳</button>`
+                            : (st.isPostedThisMonth && !st.isCompleted
+                                ? `<button class="wb-btn sm" onclick="app.unmarkInstallmentForCurrentMonth('${p.id}')" style="font-size:0.72rem; padding:0.18rem 0.45rem; color:var(--text-muted);" title="取消本期出帳標記">↩️</button>`
+                                : '')}
                         <button class="wb-btn sm" onclick="app.renameInstallmentPlan('${p.id}')" style="font-size:0.72rem; padding:0.18rem 0.45rem;" title="修改分期名稱">✏️</button>
                         <button class="wb-btn sm danger" onclick="app.deleteInstallmentPlan('${p.id}')" style="font-size:0.72rem; padding:0.18rem 0.45rem;" title="刪除分期">🗑️</button>
                     </td>
