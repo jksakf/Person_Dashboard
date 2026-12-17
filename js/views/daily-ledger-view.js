@@ -776,33 +776,19 @@ class DailyLedgerView {
             }
         }
 
-        // 時序級聯帳戶餘額更新器：
-        // 凡是月份 >= recordMonth 之所有期別快照，皆同步更新 Delta，確保歷史記帳向後滾動 (Roll-forward)
+        // 時序級聯帳戶餘額更新器：統一委派 WorkbenchEngine 單一真相來源執行嚴格精確比對與跨月滾動
+        const engine = (app && app.engine)
+            || (typeof window !== 'undefined' && window.app && window.app.engine)
+            || (typeof WorkbenchEngine !== 'undefined' ? new WorkbenchEngine() : (typeof require === 'function' ? new (require('../core/workbench-engine.js'))() : null));
+
         const applyCascadingDelta = (accName, delta) => {
-            if (!accName || delta === 0) return null;
-            const clean = accName.trim().toLowerCase();
-
-            // 嚴格精確帳戶名稱比對 (Exact Match)，禁止子字串模糊比對，杜絕「富邦」誤扣「富邦信用卡(負債)」
-            const eligibleAssets = (this.data.bankAssets || []).filter(b => {
-                const bMonth = (b.date || '').slice(0, 7).replace('-', '/');
-                return bMonth >= recordMonth;
-            });
-            const exactItem = eligibleAssets.find(b => (b.bankName || '').trim().toLowerCase() === clean);
-            const targetBankName = exactItem ? exactItem.bankName : null;
-
+            if (!accName || delta === 0 || !engine) return null;
+            const targetBankName = engine.findExactBankAccountName(this.data.bankAssets, recordMonth, accName);
             if (!targetBankName) {
                 console.warn(`[DailyLedger] 找不到精確匹配的銀行帳戶「${accName}」(>= ${recordMonth})，已跳過級聯餘額更新。`);
                 return null;
             }
-
-            // 僅對該確定帳戶進行向後滾動更新
-            const matchingAssets = eligibleAssets.filter(b => (b.bankName || '').trim().toLowerCase() === targetBankName.trim().toLowerCase());
-            matchingAssets.forEach(target => {
-                const currentTwd = parseFloat(target.twdAmount) || parseFloat(target.originalAmount) || 0;
-                target.twdAmount = Math.round(currentTwd + delta);
-                target.originalAmount = target.twdAmount;
-            });
-
+            engine.applyBankDeltaCascading(this.data.bankAssets, recordMonth, targetBankName, delta);
             return targetBankName;
         };
 

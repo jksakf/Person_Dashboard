@@ -30,41 +30,29 @@ class BankView {
 
     ensureBankAssetsForMonth(targetMonth) {
         if (!targetMonth) return [];
-        const normalizedMonth = targetMonth.replace('-', '/');
-        const existing = (this.data.bankAssets || []).filter(b => (b.date || '').startsWith(normalizedMonth));
-        if (existing.length > 0) return existing;
+        const normalizedMonth = String(targetMonth).slice(0, 7).replace('-', '/');
+        const app = this.app || (typeof window !== 'undefined' ? window.app : this);
+        const engine = (app && app.engine)
+            || (typeof window !== 'undefined' && window.app && window.app.engine)
+            || (typeof WorkbenchEngine !== 'undefined' ? new WorkbenchEngine() : (typeof require === 'function' ? new (require('../core/workbench-engine.js'))() : null));
 
-        // 若當月尚無紀錄，尋找前一個最近的歷史月份進行結轉繼承
-        const months = this.getAvailableBankMonths().filter(m => m < normalizedMonth);
-        if (months.length === 0) return [];
-        const prevMonth = months[0];
-        const prevItems = (this.data.bankAssets || []).filter(b => (b.date || '').startsWith(prevMonth));
-        if (prevItems.length === 0) return [];
+        if (!engine || typeof engine.ensureBankAssetsForMonth !== 'function') {
+            return (this.data.bankAssets || []).filter(b => (b.date || '').replace('-', '/').startsWith(normalizedMonth));
+        }
 
-        // 複製前月帳戶結餘作為新月份之期初開帳動態帳本 (納入迴圈索引與4位亂數確保同毫秒 100% 零碰撞)
-        const newItems = [];
-        const baseTs = Date.now();
-        prevItems.forEach((item, idx) => {
-            const clone = JSON.parse(JSON.stringify(item));
-            const rand4 = Math.floor(Math.random() * 9000) + 1000;
-            clone.id = `bank_${baseTs}_${String(idx).padStart(2, '0')}_${rand4}`;
-            clone.date = `${normalizedMonth}/01`;
-            this.data.bankAssets.unshift(clone);
-            newItems.push(clone);
-        });
+        // 委派 WorkbenchEngine 單一真相來源執行月度開帳結轉 (含零碰撞 ID 產生)
+        const { created, items } = engine.ensureBankAssetsForMonth(this.data.bankAssets, normalizedMonth);
+        if (!created) return items;
 
         if (!this.selectedBankMonth || this.selectedBankMonth < normalizedMonth) {
             this.selectedBankMonth = normalizedMonth;
         }
 
-        if (newItems.length > 0) {
-            const app = this.app || (typeof window !== 'undefined' ? window.app : this);
-            if (typeof app.scheduleAutoSave === 'function') {
-                app.scheduleAutoSave();
-            }
+        if (items.length > 0 && app && typeof app.scheduleAutoSave === 'function') {
+            app.scheduleAutoSave();
         }
 
-        return newItems;
+        return items;
     }
 
     getAvailableBankMonths() {
@@ -716,4 +704,7 @@ class BankView {
 
 if (typeof window !== "undefined") {
     window.BankView = BankView;
+}
+if (typeof module !== "undefined" && module.exports) {
+    module.exports = BankView;
 }

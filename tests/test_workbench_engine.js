@@ -1391,6 +1391,86 @@ console.log('\n▶ [測試 8] 月度資產結算總表與手動微調優先權')
         console.log('  ✅ 持股成本均價與批次每股成本小數 2 位精度 100% 驗證通過！');
     }
 
+    // 測試 30: WorkbenchEngine 單一真相來源 (SSOT) — 月度開帳結轉與三端級聯委派驗證
+    {
+        console.log('\n▶ [測試 30] WorkbenchEngine 單一真相來源 (月度開帳結轉與三端級聯委派驗證)');
+        const BankView = require('../js/views/bank-view.js');
+        const DailyLedgerView = require('../js/views/daily-ledger-view.js');
+        const CloudSyncService = require('../js/core/cloud-sync-service.js');
+        const engine = new WorkbenchEngine();
+
+        const sharedData = {
+            bankAssets: [
+                { id: 'b_nov_fb', date: '2026/11/01', bankName: '富邦', accountType: '活存', twdAmount: 10000, originalAmount: 10000 },
+                { id: 'b_nov_cc', date: '2026/11/01', bankName: '富邦信用卡(負債)', accountType: '負債', twdAmount: -1500, originalAmount: -1500 }
+            ],
+            dailyRecords: [],
+            transactions: [],
+            meta: {}
+        };
+
+        // 1. 引擎本身：無更早月份時安全回傳空陣列
+        const earlyRes = engine.ensureBankAssetsForMonth(sharedData.bankAssets, '2026/10');
+        assert.strictEqual(earlyRes.created, false);
+        assert.strictEqual(earlyRes.items.length, 0);
+
+        // 2. 引擎本身：結轉 2026/12 (支援 YYYY-MM 格式正規化與零碰撞 ID)
+        const decRes = engine.ensureBankAssetsForMonth(sharedData.bankAssets, '2026-12');
+        assert.strictEqual(decRes.created, true, '2026/12 應自動結轉開帳');
+        assert.strictEqual(decRes.items.length, 2, '應複製前月 2 筆帳戶');
+        assert.notStrictEqual(decRes.items[0].id, decRes.items[1].id, '同毫秒開帳 ID 必須 100% 零碰撞');
+        assert.strictEqual(decRes.items[0].date, '2026/12/01');
+
+        // 冪等驗證：重複呼叫 2026/12 不得重複建立
+        const decAgain = engine.ensureBankAssetsForMonth(sharedData.bankAssets, '2026/12');
+        assert.strictEqual(decAgain.created, false, '已存在月份不得重複開帳');
+        assert.strictEqual(decAgain.items.length, 2);
+
+        // 3. BankView 委派驗證：結轉 2027/01 並觸發一次 scheduleAutoSave
+        let autoSaveCalls = 0;
+        const mockApp = {
+            data: sharedData,
+            engine,
+            getRealCurrentMonth: () => '2027/02',
+            scheduleAutoSave: () => { autoSaveCalls++; },
+            ensureBankAssetsForMonth: (m) => bankView.ensureBankAssetsForMonth(m)
+        };
+        const bankView = new BankView(mockApp);
+        const janItems = bankView.ensureBankAssetsForMonth('2027/01');
+        assert.strictEqual(janItems.length, 2, 'BankView 應透過引擎結轉 2027/01');
+        assert.strictEqual(bankView.selectedBankMonth, '2027/01', 'BankView 應更新 selectedBankMonth');
+        assert.strictEqual(autoSaveCalls, 1, '首次結轉應觸發 1 次 scheduleAutoSave');
+        bankView.ensureBankAssetsForMonth('2027/01');
+        assert.strictEqual(autoSaveCalls, 1, '已開帳月份重呼不得再次觸發 scheduleAutoSave');
+
+        // 4. CloudSyncService 委派驗證：結轉 2027/02 與跨月級聯扣款
+        const syncService = new CloudSyncService(path.resolve(__dirname, '..'));
+        const febItems = syncService.ensureBankAssetsForMonth(sharedData, '2027/02');
+        assert.strictEqual(febItems.length, 2, 'CloudSyncService 應透過引擎結轉 2027/02');
+
+        const matchedName = syncService.applyCascadingDelta(sharedData, '2026/12', ' 富邦 ', -500);
+        assert.strictEqual(matchedName, '富邦', 'CloudSyncService 應回傳正規化帳戶名稱「富邦」');
+        const getBal = (m, name) => sharedData.bankAssets.find(b => b.date.startsWith(m) && b.bankName === name).twdAmount;
+        assert.strictEqual(getBal('2026/11', '富邦'), 10000, '11月歷史快照不得變動');
+        assert.strictEqual(getBal('2026/12', '富邦'), 9500, '12月富邦應扣 500 -> 9,500');
+        assert.strictEqual(getBal('2027/01', '富邦'), 9500, '1月富邦應級聯扣 500 -> 9,500');
+        assert.strictEqual(getBal('2027/02', '富邦'), 9500, '2月富邦應級聯扣 500 -> 9,500');
+        assert.strictEqual(getBal('2027/02', '富邦信用卡(負債)'), -1500, '富邦信用卡(負債)必須零誤扣');
+
+        // 5. DailyLedgerView 委派驗證：2027/01 收入 +300 級聯至 2027/01 與 2027/02，並正規化帳戶名稱
+        const ledgerView = new DailyLedgerView(mockApp);
+        const rec = { id: 'rec_ssot_1', date: '2027/01/15', type: 'income', amount: 300, account: ' 富邦 ' };
+        ledgerView.applyRecordToBank(rec, false);
+        assert.strictEqual(rec.account, '富邦', 'DailyLedgerView 應將紀錄帳戶正規化為「富邦」');
+        assert.strictEqual(getBal('2026/12', '富邦'), 9500, '12月富邦不得被 2027/01 紀錄影響');
+        assert.strictEqual(getBal('2027/01', '富邦'), 9800, '1月富邦應加 300 -> 9,800');
+        assert.strictEqual(getBal('2027/02', '富邦'), 9800, '2月富邦應級聯加 300 -> 9,800');
+
+        console.log('  • WorkbenchEngine.ensureBankAssetsForMonth 結轉、冪等與零碰撞 ID 驗證通過');
+        console.log('  • BankView / DailyLedgerView / CloudSyncService 三端委派至單一真相來源 100% 一致');
+        console.log('  ✅ 單一真相來源 (SSOT) 架構收斂驗證 100% 通過！');
+    }
+
     console.log('\n🎉 所有金融運算與資料結構測試均通過！');
 })().catch(err => {
     console.error('❌ 測試 24 失敗:', err);

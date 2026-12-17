@@ -948,6 +948,76 @@ class WorkbenchEngine {
     }
 
     /**
+     * 確保指定月份之銀行資產快照已存在，若無則自動自最近的前一個歷史月份結轉開帳 (單一真相來源)
+     * 納入迴圈索引與 4 位亂數確保同毫秒產生多帳戶 ID 100% 零碰撞
+     * @param {Array} bankAssets 銀行資產快照陣列 (原地 unshift 寫入)
+     * @param {string} targetMonth 目標月份 (YYYY/MM 或 YYYY-MM)
+     * @returns {{ created: boolean, items: Array }} 是否新建立開帳快照與該月快照清單
+     */
+    ensureBankAssetsForMonth(bankAssets, targetMonth) {
+        if (!targetMonth || !Array.isArray(bankAssets)) {
+            return { created: false, items: [] };
+        }
+        const normalizedMonth = String(targetMonth).slice(0, 7).replace('-', '/');
+        if (!normalizedMonth) {
+            return { created: false, items: [] };
+        }
+
+        const existing = bankAssets.filter(b => (b && b.date || '').replace('-', '/').startsWith(normalizedMonth));
+        if (existing.length > 0) {
+            return { created: false, items: existing };
+        }
+
+        // 尋找嚴格早於目標月份之最近一期歷史快照作為期初繼承基準
+        const months = Array.from(new Set(
+            bankAssets.map(b => (b && b.date || '').slice(0, 7).replace('-', '/')).filter(Boolean)
+        )).sort((a, b) => b.localeCompare(a)).filter(m => m < normalizedMonth);
+
+        if (months.length === 0) {
+            return { created: false, items: [] };
+        }
+
+        const prevMonth = months[0];
+        const prevItems = bankAssets.filter(b => (b && b.date || '').replace('-', '/').startsWith(prevMonth));
+        if (prevItems.length === 0) {
+            return { created: false, items: [] };
+        }
+
+        const newItems = [];
+        const baseTs = Date.now();
+        prevItems.forEach((item, idx) => {
+            const clone = JSON.parse(JSON.stringify(item));
+            const rand4 = Math.floor(Math.random() * 9000) + 1000;
+            clone.id = `bank_${baseTs}_${String(idx).padStart(2, '0')}_${rand4}`;
+            clone.date = `${normalizedMonth}/01`;
+            bankAssets.unshift(clone);
+            newItems.push(clone);
+        });
+
+        return { created: true, items: newItems };
+    }
+
+    /**
+     * 在月份 >= recordMonth 之銀行快照中精確尋找指定帳戶的正規名稱 (Exact Match)
+     * @param {Array} bankAssets 銀行資產快照陣列
+     * @param {string} recordMonth 異動所屬月份 (YYYY/MM 或 YYYY-MM)
+     * @param {string} accountName 待比對帳戶名稱
+     * @returns {string|null} 匹配到的正規銀行帳戶名稱，無匹配時回傳 null
+     */
+    findExactBankAccountName(bankAssets, recordMonth, accountName) {
+        if (!Array.isArray(bankAssets) || !accountName) return null;
+        const normMonth = (recordMonth || '').slice(0, 7).replace('-', '/');
+        if (!normMonth) return null;
+
+        const exactItem = bankAssets.find(b => {
+            if (!b || !this.isExactAccountMatch(b.bankName, accountName)) return false;
+            const bMonth = (b.date || '').slice(0, 7).replace('-', '/');
+            return Boolean(bMonth && bMonth >= normMonth);
+        });
+        return exactItem ? exactItem.bankName : null;
+    }
+
+    /**
      * 統一銀行帳戶時序級聯餘額更新器 (Cascading Roll-Forward)
      * 採嚴格精確名稱比對 (Exact Match)，對月份 >= recordMonth 之所有該帳戶快照同步增減 delta
      * @param {Array} bankAssets 銀行資產快照陣列

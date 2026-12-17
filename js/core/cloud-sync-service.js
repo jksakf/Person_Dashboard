@@ -272,63 +272,29 @@ class CloudSyncService {
      * @returns {Object} 落盤結果
      */
     /**
-     * 確保指定月份之銀行快照已存在，若無則自動自最近的前一個月份繼承開帳
+     * 確保指定月份之銀行快照已存在，若無則委派 WorkbenchEngine 自動自最近前月繼承開帳
      */
     ensureBankAssetsForMonth(data, targetMonth) {
-        if (!targetMonth || !Array.isArray(data.bankAssets)) return;
-        const normalized = targetMonth.replace('-', '/');
-        const existing = data.bankAssets.filter(b => (b.date || '').startsWith(normalized));
-        if (existing.length > 0) return;
-
-        const months = Array.from(new Set(data.bankAssets.map(b => (b.date || '').slice(0, 7)).filter(Boolean)))
-            .sort((a, b) => b.localeCompare(a))
-            .filter(m => m < normalized);
-
-        if (months.length === 0) return;
-        const prevMonth = months[0];
-        const prevItems = data.bankAssets.filter(b => (b.date || '').startsWith(prevMonth));
-        if (prevItems.length === 0) return;
-
-        const baseTs = Date.now();
-        prevItems.forEach((item, idx) => {
-            const clone = JSON.parse(JSON.stringify(item));
-            const rand4 = Math.floor(Math.random() * 9000) + 1000;
-            clone.id = `bank_${baseTs}_${String(idx).padStart(2, '0')}_${rand4}`;
-            clone.date = normalized + '/01';
-            data.bankAssets.unshift(clone);
-        });
+        if (!data || !targetMonth || !Array.isArray(data.bankAssets)) return [];
+        const { items } = engine.ensureBankAssetsForMonth(data.bankAssets, targetMonth);
+        return items;
     }
 
     /**
      * 時序級聯帳戶餘額更新器 (Cascading Roll-Forward)
-     * 凡是月份 >= recordMonth 之所有期別快照，皆同步更新 Delta，確保歷史記帳向後滾動
+     * 統一委派 WorkbenchEngine 執行嚴格精確比對與月份 >= recordMonth 之跨月同步滾動
      */
     applyCascadingDelta(data, recordMonth, accName, delta) {
-        if (!accName || !Array.isArray(data.bankAssets) || delta === 0) return null;
-        const clean = String(accName).trim().toLowerCase();
+        if (!data || !accName || !Array.isArray(data.bankAssets) || delta === 0) return null;
         const normRecMonth = (recordMonth || '').slice(0, 7).replace('-', '/');
-
-        const eligibleAssets = data.bankAssets.filter(b => {
-            const bMonth = (b.date || '').slice(0, 7).replace('-', '/');
-            return bMonth >= normRecMonth;
-        });
-
-        // 嚴格精確帳戶比對 (Exact Match)，禁止模糊包含誤扣相似名稱帳戶
-        const exactItem = eligibleAssets.find(b => String(b.bankName || '').trim().toLowerCase() === clean);
-        const targetBankName = exactItem ? exactItem.bankName : null;
+        const targetBankName = engine.findExactBankAccountName(data.bankAssets, normRecMonth, accName);
 
         if (!targetBankName) {
             console.warn(`[CloudSync] 找不到精確匹配的銀行帳戶「${accName}」(>= ${normRecMonth})，已跳過級聯餘額更新。`);
             return null;
         }
 
-        const matchingAssets = eligibleAssets.filter(b => String(b.bankName || '').trim().toLowerCase() === targetBankName.trim().toLowerCase());
-        matchingAssets.forEach(target => {
-            const currentTwd = Number(target.twdAmount) || Number(target.originalAmount) || 0;
-            target.twdAmount = Math.round(currentTwd + delta);
-            target.originalAmount = target.twdAmount;
-        });
-
+        engine.applyBankDeltaCascading(data.bankAssets, normRecMonth, targetBankName, delta);
         return targetBankName;
     }
 
