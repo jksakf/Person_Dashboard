@@ -41,11 +41,13 @@ class BankView {
         const prevItems = (this.data.bankAssets || []).filter(b => (b.date || '').startsWith(prevMonth));
         if (prevItems.length === 0) return [];
 
-        // 複製前月帳戶結餘作為新月份之期初開帳動態帳本
+        // 複製前月帳戶結餘作為新月份之期初開帳動態帳本 (納入迴圈索引與4位亂數確保同毫秒 100% 零碰撞)
         const newItems = [];
-        prevItems.forEach(item => {
+        const baseTs = Date.now();
+        prevItems.forEach((item, idx) => {
             const clone = JSON.parse(JSON.stringify(item));
-            clone.id = `bank_${Date.now()}_${Math.floor(Math.random() * 900) + 100}`;
+            const rand4 = Math.floor(Math.random() * 9000) + 1000;
+            clone.id = `bank_${baseTs}_${String(idx).padStart(2, '0')}_${rand4}`;
             clone.date = `${normalizedMonth}/01`;
             this.data.bankAssets.unshift(clone);
             newItems.push(clone);
@@ -102,9 +104,11 @@ class BankView {
         }
 
         let copied = 0;
-        latestItems.forEach(item => {
+        const baseTs = Date.now();
+        latestItems.forEach((item, idx) => {
             const newItem = JSON.parse(JSON.stringify(item));
-            newItem.id = `bank_${Date.now()}_${Math.floor(Math.random() * 900) + 100}`;
+            const rand4 = Math.floor(Math.random() * 9000) + 1000;
+            newItem.id = `bank_${baseTs}_${String(idx).padStart(2, '0')}_${rand4}`;
             newItem.date = today;
             this.data.bankAssets.unshift(newItem);
             copied++;
@@ -199,7 +203,7 @@ class BankView {
             const dueAmt = bd ? bd.statementDue : Math.abs(Math.min(0, parseFloat(card.twdAmount) || 0));
             const basePrefix = cardName.replace(/信用卡|卡|負債/g, '').trim();
             const matchedBank = (bd && bd.autoPayAccount)
-                ? (depositItems.find(d => d.bankName === bd.autoPayAccount) || depositItems.find(d => (d.bankName || '').includes( basePrefix)))
+                ? (depositItems.find(d => d.bankName === bd.autoPayAccount) || depositItems.find(d => (d.bankName || '').includes(basePrefix)))
                 : (basePrefix ? depositItems.find(d => (d.bankName || '').includes(basePrefix) || basePrefix.includes(d.bankName || '')) : null);
 
             if (dueAmt > 0 && matchedBank) {

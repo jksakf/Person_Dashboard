@@ -43,6 +43,38 @@ const MIME_TYPES = {
     '.csv': 'text/csv; charset=utf-8'
 };
 
+// 輔助函式：安全讀取 HTTP/HTTPS 二進位串流並以 UTF-8 完整重組 (預設 20MB 上限防記憶體耗盡)
+// 嚴禁使用 `body += chunk`，避免多字節繁體中文字在 TCP 封包邊界被切斷而產生 U+FFFD 亂碼
+function readStreamUtf8(stream, maxBytes = 20 * 1024 * 1024) {
+    return new Promise((resolve, reject) => {
+        const chunks = [];
+        let totalBytes = 0;
+        let aborted = false;
+        stream.on('data', chunk => {
+            if (aborted) return;
+            const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, 'utf8');
+            totalBytes += buf.length;
+            if (maxBytes > 0 && totalBytes > maxBytes) {
+                aborted = true;
+                const err = new Error(`請求資料超過安全上限 (${Math.round(maxBytes / 1024 / 1024)}MB)`);
+                err.statusCode = 413;
+                if (typeof stream.destroy === 'function') stream.destroy();
+                reject(err);
+                return;
+            }
+            chunks.push(buf);
+        });
+        stream.on('end', () => {
+            if (!aborted) {
+                resolve(Buffer.concat(chunks).toString('utf8'));
+            }
+        });
+        stream.on('error', err => {
+            if (!aborted) reject(err);
+        });
+    });
+}
+
 // 輔助函式：發送 HTTPS GET 請求
 function httpsGet(reqUrl, headers = {}) {
     return new Promise((resolve, reject) => {
@@ -58,9 +90,9 @@ function httpsGet(reqUrl, headers = {}) {
         };
 
         const req = https.request(options, (res) => {
-            let data = '';
-            res.on('data', chunk => data += chunk);
-            res.on('end', () => resolve({ statusCode: res.statusCode, body: data }));
+            readStreamUtf8(res)
+                .then(body => resolve({ statusCode: res.statusCode, body }))
+                .catch(reject);
         });
 
         req.on('timeout', () => { req.destroy(); reject(new Error('HTTPS request timeout')); });
@@ -211,7 +243,19 @@ function saveAllData(newData) {
         throw new Error('資料結構不完整，缺少 transactions 或 bankAssets 陣列');
     }
 
-    // 1. 若既有檔案存在，先建立安全備份 assets_data.backup.json
+    // 2. 更新元數據最後修改時間
+    newData.meta = newData.meta || {};
+    newData.meta.lastUpdated = new Date().toISOString();
+
+    // 3. 序列化並執行亂碼防呆護欄 (偵測到 U+FFFD 替代字元即中止寫入，嚴防污染硬碟與備份)
+    const jsonStr = JSON.stringify(newData, null, 2);
+    if (jsonStr.includes('\uFFFD')) {
+        const err = new Error('偵測到異常亂碼字元 (U+FFFD)，已阻擋寫入以保護資料庫完整性');
+        err.statusCode = 400;
+        throw err;
+    }
+
+    // 1. 若既有檔案存在，先建立安全備份 assets_data.backup.json (僅於資料檢驗通過後才輪換備份)
     if (fs.existsSync(ASSETS_DATA_FILE)) {
         try {
             fs.copyFileSync(ASSETS_DATA_FILE, ASSETS_DATA_BACKUP_FILE);
@@ -220,12 +264,6 @@ function saveAllData(newData) {
         }
     }
 
-    // 2. 更新元數據最後修改時間
-    newData.meta = newData.meta || {};
-    newData.meta.lastUpdated = new Date().toISOString();
-
-    // 3. 序列化並注入 UTF-8 BOM
-    const jsonStr = JSON.stringify(newData, null, 2);
     const bom = Buffer.from([0xEF, 0xBB, 0xBF]);
     const finalBuffer = Buffer.concat([bom, Buffer.from(jsonStr, 'utf8')]);
 
@@ -540,23 +578,20 @@ const server = http.createServer(async (req, res) => {
 
             // API 3: POST /api/save-all-data
             if (pathname === '/api/save-all-data' && req.method === 'POST') {
-                let body = '';
-                req.on('data', chunk => body += chunk);
-                req.on('end', () => {
-                    try {
-                        const parsed = JSON.parse(body);
-                        const result = saveAllData(parsed);
-                        res.writeHead(200);
-                        res.end(JSON.stringify({
-                            success: true,
-                            message: '已全量同步寫入實體磁碟 (含 assets_data.backup.json 備份)',
-                            result: result
-                        }));
-                    } catch (err) {
-                        res.writeHead(500);
-                        res.end(JSON.stringify({ success: false, error: err.message }));
-                    }
-                });
+                try {
+                    const body = await readStreamUtf8(req);
+                    const parsed = JSON.parse(body);
+                    const result = saveAllData(parsed);
+                    res.writeHead(200);
+                    res.end(JSON.stringify({
+                        success: true,
+                        message: '已全量同步寫入實體磁碟 (含 assets_data.backup.json 備份)',
+                        result: result
+                    }));
+                } catch (err) {
+                    res.writeHead(err.statusCode || 500);
+                    res.end(JSON.stringify({ success: false, error: err.message }));
+                }
                 return;
             }
 
@@ -595,38 +630,32 @@ const server = http.createServer(async (req, res) => {
 
             // API 8: POST /api/snapshots/create
             if (pathname === '/api/snapshots/create' && req.method === 'POST') {
-                let body = '';
-                req.on('data', chunk => body += chunk);
-                req.on('end', () => {
-                    try {
-                        const payload = body ? JSON.parse(body) : {};
-                        const result = createSnapshot(payload.tag || 'manual', payload.note || '');
-                        res.writeHead(200);
-                        res.end(JSON.stringify({ success: true, snapshot: result }));
-                    } catch (err) {
-                        res.writeHead(500);
-                        res.end(JSON.stringify({ success: false, error: err.message }));
-                    }
-                });
+                try {
+                    const body = await readStreamUtf8(req);
+                    const payload = body ? JSON.parse(body) : {};
+                    const result = createSnapshot(payload.tag || 'manual', payload.note || '');
+                    res.writeHead(200);
+                    res.end(JSON.stringify({ success: true, snapshot: result }));
+                } catch (err) {
+                    res.writeHead(500);
+                    res.end(JSON.stringify({ success: false, error: err.message }));
+                }
                 return;
             }
 
             // API 9: POST /api/snapshots/restore
             if (pathname === '/api/snapshots/restore' && req.method === 'POST') {
-                let body = '';
-                req.on('data', chunk => body += chunk);
-                req.on('end', () => {
-                    try {
-                        const payload = JSON.parse(body);
-                        if (!payload.filename) throw new Error('缺少要還原的快照檔名 (filename)');
-                        const result = restoreSnapshot(payload.filename);
-                        res.writeHead(200);
-                        res.end(JSON.stringify({ success: true, result }));
-                    } catch (err) {
-                        res.writeHead(500);
-                        res.end(JSON.stringify({ success: false, error: err.message }));
-                    }
-                });
+                try {
+                    const body = await readStreamUtf8(req);
+                    const payload = JSON.parse(body);
+                    if (!payload.filename) throw new Error('缺少要還原的快照檔名 (filename)');
+                    const result = restoreSnapshot(payload.filename);
+                    res.writeHead(200);
+                    res.end(JSON.stringify({ success: true, result }));
+                } catch (err) {
+                    res.writeHead(500);
+                    res.end(JSON.stringify({ success: false, error: err.message }));
+                }
                 return;
             }
 
@@ -645,56 +674,47 @@ const server = http.createServer(async (req, res) => {
 
             // API 11: POST /api/cloud-sync/config
             if (pathname === '/api/cloud-sync/config' && req.method === 'POST') {
-                let body = '';
-                req.on('data', chunk => body += chunk);
-                req.on('end', () => {
-                    try {
-                        const payload = JSON.parse(body || '{}');
-                        const updated = cloudSyncService.saveConfig(payload);
-                        res.writeHead(200);
-                        res.end(JSON.stringify({ success: true, config: updated }));
-                    } catch (err) {
-                        res.writeHead(500);
-                        res.end(JSON.stringify({ success: false, error: err.message }));
-                    }
-                });
+                try {
+                    const body = await readStreamUtf8(req);
+                    const payload = JSON.parse(body || '{}');
+                    const updated = cloudSyncService.saveConfig(payload);
+                    res.writeHead(200);
+                    res.end(JSON.stringify({ success: true, config: updated }));
+                } catch (err) {
+                    res.writeHead(500);
+                    res.end(JSON.stringify({ success: false, error: err.message }));
+                }
                 return;
             }
 
             // API 12: POST /api/cloud-sync/execute
             if (pathname === '/api/cloud-sync/execute' && req.method === 'POST') {
-                let body = '';
-                req.on('data', chunk => body += chunk);
-                req.on('end', async () => {
-                    try {
-                        const payload = JSON.parse(body || '{}');
-                        const syncResult = await cloudSyncService.executeSync(saveAllData, payload);
-                        res.writeHead(200);
-                        res.end(JSON.stringify(syncResult));
-                    } catch (err) {
-                        res.writeHead(500);
-                        res.end(JSON.stringify({ success: false, error: err.message }));
-                    }
-                });
+                try {
+                    const body = await readStreamUtf8(req);
+                    const payload = JSON.parse(body || '{}');
+                    const syncResult = await cloudSyncService.executeSync(saveAllData, payload);
+                    res.writeHead(200);
+                    res.end(JSON.stringify(syncResult));
+                } catch (err) {
+                    res.writeHead(500);
+                    res.end(JSON.stringify({ success: false, error: err.message }));
+                }
                 return;
             }
 
             // API 13: POST /api/cloud-sync/archive-ledger (接收手機 Firestore 即時流水落盤)
             if (pathname === '/api/cloud-sync/archive-ledger' && req.method === 'POST') {
-                let body = '';
-                req.on('data', chunk => body += chunk);
-                req.on('end', async () => {
-                    try {
-                        const payload = JSON.parse(body || '{}');
-                        const records = Array.isArray(payload.records) ? payload.records : (payload.record ? [payload.record] : []);
-                        const result = await cloudSyncService.archiveAndCleanLedger(records, saveAllData);
-                        res.writeHead(200);
-                        res.end(JSON.stringify(result));
-                    } catch (err) {
-                        res.writeHead(500);
-                        res.end(JSON.stringify({ success: false, error: err.message }));
-                    }
-                });
+                try {
+                    const body = await readStreamUtf8(req);
+                    const payload = JSON.parse(body || '{}');
+                    const records = Array.isArray(payload.records) ? payload.records : (payload.record ? [payload.record] : []);
+                    const result = await cloudSyncService.archiveAndCleanLedger(records, saveAllData);
+                    res.writeHead(200);
+                    res.end(JSON.stringify(result));
+                } catch (err) {
+                    res.writeHead(500);
+                    res.end(JSON.stringify({ success: false, error: err.message }));
+                }
                 return;
             }
 
@@ -748,6 +768,7 @@ if (require.main === module) {
 
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
+        readStreamUtf8,
         saveAllData,
         createSnapshot,
         listSnapshots,

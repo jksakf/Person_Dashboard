@@ -65,10 +65,10 @@ class DrawerView {
 
     openBankDrawerForCreate() {
         const today = new Date().toISOString().slice(0, 10).replace(/-/g, '/');
-        const randId = Math.floor(Math.random() * 900) + 100;
+        const randId = Math.floor(Math.random() * 9000) + 1000;
         this.editingType = 'bankAsset';
         this.editingItem = {
-            id: `bank_${Date.now()}_${randId}`,
+            id: `bank_${Date.now()}_new_${randId}`,
             date: this.selectedBankMonth ? `${this.selectedBankMonth}/01` : today,
             bankName: '富邦',
             accountType: '活存',
@@ -451,8 +451,7 @@ class DrawerView {
 
         const targetMonthAssets = (this.data.bankAssets || []).filter(b => (b.date || '').startsWith(m));
         const clean = acc.toLowerCase();
-        const target = targetMonthAssets.find(b => (b.bankName || '').trim().toLowerCase() === clean)
-            || targetMonthAssets.find(b => (b.bankName || '').toLowerCase().includes(clean));
+        const target = targetMonthAssets.find(b => (b.bankName || '').trim().toLowerCase() === clean);
 
         if (target) {
             const bal = parseFloat(target.twdAmount) || parseFloat(target.originalAmount) || 0;
@@ -474,28 +473,20 @@ class DrawerView {
         const txMonth = (tx.date || '').slice(0, 7).replace('-', '/') || new Date().toISOString().slice(0, 7).replace('-', '/');
 
         const app = this.app || (typeof window !== 'undefined' ? window.app : this);
-        if (app && app.bankView && typeof app.bankView.ensureBankAssetsForMonth === 'function') {
-            app.bankView.ensureBankAssetsForMonth(txMonth);
-        } else if (typeof this.ensureBankAssetsForMonth === 'function') {
-            this.ensureBankAssetsForMonth(txMonth);
-        }
+        const currentRealMonth = (app && typeof app.getRealCurrentMonth === 'function')
+            ? app.getRealCurrentMonth()
+            : new Date().toISOString().slice(0, 7).replace('-', '/');
 
-        let targetMonthAssets = (this.data.bankAssets || []).filter(b => (b.date || '').startsWith(txMonth));
-        if (targetMonthAssets.length === 0) {
-            const sortedDates = Array.from(new Set((this.data.bankAssets || []).map(b => b.date).filter(Boolean))).sort().reverse();
-            if (sortedDates.length > 0) {
-                const latestPrefix = sortedDates[0].slice(0, 7);
-                targetMonthAssets = (this.data.bankAssets || []).filter(b => (b.date || '').startsWith(latestPrefix));
+        const ensureFn = (app && app.bankView && typeof app.bankView.ensureBankAssetsForMonth === 'function')
+            ? (m) => app.bankView.ensureBankAssetsForMonth(m)
+            : (typeof this.ensureBankAssetsForMonth === 'function' ? (m) => this.ensureBankAssetsForMonth(m) : null);
+
+        if (ensureFn) {
+            ensureFn(txMonth);
+            if (currentRealMonth > txMonth) {
+                ensureFn(currentRealMonth);
             }
         }
-        if (!targetMonthAssets || targetMonthAssets.length === 0) return;
-
-        const clean = (tx.settlementAccount || '').trim().toLowerCase();
-        const target = targetMonthAssets.find(b => (b.bankName || '').trim().toLowerCase() === clean)
-            || targetMonthAssets.find(b => (b.bankName || '').toLowerCase().includes(clean))
-            || targetMonthAssets.find(b => clean.includes((b.bankName || '').toLowerCase()));
-
-        if (!target) return;
 
         const factor = isRevert ? -1 : 1;
         let delta = 0;
@@ -504,10 +495,30 @@ class DrawerView {
         } else if (tx.action === '賣出' || tx.action === '現金股利' || tx.action === '股利') {
             delta = netTwd * factor;
         }
+        if (delta === 0) return;
 
-        const currentTwd = parseFloat(target.twdAmount) || parseFloat(target.originalAmount) || 0;
-        target.twdAmount = Math.round(currentTwd + delta);
-        target.originalAmount = target.twdAmount;
+        // 採時序級聯向後滾動 (Roll-Forward)：凡月份 >= txMonth 且名稱精確匹配之交割戶快照皆同步加減
+        const engine = (app && app.engine) || null;
+        let updatedCount = 0;
+        if (engine && typeof engine.applyBankDeltaCascading === 'function') {
+            updatedCount = engine.applyBankDeltaCascading(this.data.bankAssets, txMonth, tx.settlementAccount, delta);
+        } else {
+            const clean = (tx.settlementAccount || '').trim().toLowerCase();
+            (this.data.bankAssets || []).forEach(b => {
+                if (!b || (b.bankName || '').trim().toLowerCase() !== clean) return;
+                const bMonth = (b.date || '').slice(0, 7).replace('-', '/');
+                if (bMonth && bMonth >= txMonth) {
+                    const currentTwd = parseFloat(b.twdAmount) || parseFloat(b.originalAmount) || 0;
+                    b.twdAmount = Math.round(currentTwd + delta);
+                    b.originalAmount = b.twdAmount;
+                    updatedCount++;
+                }
+            });
+        }
+
+        if (updatedCount === 0) {
+            console.warn(`[DrawerView] 找不到精確匹配的交割帳戶「${tx.settlementAccount}」(>= ${txMonth})，已跳過交割扣款連動。`);
+        }
     }
 
     onManualTxTotalChange(val) {

@@ -184,25 +184,13 @@ class WorkbenchApp {
             }
 
             if (serverData && ((serverData.transactions && serverData.transactions.length > 0) || (serverData.bankAssets && serverData.bankAssets.length > 0))) {
-                // 檢查本地快取 (IndexedDB) 是否有尚未成功落盤的更新資料 (智慧救援機制)
-                let needRescueSync = false;
-                if (cached && Array.isArray(cached.dailyRecords) && Array.isArray(serverData.dailyRecords)) {
-                    const serverIdSet = new Set(serverData.dailyRecords.map(r => r.id));
-                    const unsyncedRecords = cached.dailyRecords.filter(r => r && r.id && !serverIdSet.has(r.id));
-                    if (unsyncedRecords.length > 0) {
-                        console.warn(`[Rescue] 偵測到本地快取有 ${unsyncedRecords.length} 筆尚未寫入磁碟之流水紀錄，啟動智慧合併與救援！`);
-                        unsyncedRecords.forEach(r => serverData.dailyRecords.unshift(r));
-                        needRescueSync = true;
-                    }
-                }
+                // 檢查本地快取 (IndexedDB) 是否有尚未成功落盤的更新資料 (涵蓋日常流水、排程與股票交易)
+                const rescueRes = (this.engine && typeof this.engine.rescueUnsyncedCacheData === 'function')
+                    ? this.engine.rescueUnsyncedCacheData(serverData, cached)
+                    : { needRescueSync: false, rescuedDailyCount: 0, rescuedRuleCount: 0, rescuedTxCount: 0, syncedBankCount: 0 };
 
-                if (cached && Array.isArray(cached.recurringRules) && Array.isArray(serverData.recurringRules)) {
-                    const serverRuleIds = new Set(serverData.recurringRules.map(r => r.id));
-                    const unsyncedRules = cached.recurringRules.filter(r => r && r.id && !serverRuleIds.has(r.id));
-                    if (unsyncedRules.length > 0) {
-                        unsyncedRules.forEach(r => serverData.recurringRules.push(r));
-                        needRescueSync = true;
-                    }
+                if (rescueRes.needRescueSync) {
+                    console.warn('[Rescue] 偵測到本地快取有尚未寫入磁碟之紀錄，啟動智慧合併與救援:', rescueRes);
                 }
 
                 this.data = serverData;
@@ -210,13 +198,17 @@ class WorkbenchApp {
                     await this.storage.set('assets_data', serverData);
                 }
 
-                if (needRescueSync) {
+                if (rescueRes.needRescueSync) {
                     if (typeof window !== 'undefined') window.hasUnsavedDiskChanges = true;
                     setTimeout(async () => {
                         const ok = await this.syncToDisk();
                         if (ok) {
                             if (typeof window !== 'undefined') window.hasUnsavedDiskChanges = false;
-                            this.showToast('🛡️ 成功救援並補寫入上次未落盤之紀錄至實體磁碟！', 'success');
+                            const parts = [];
+                            if (rescueRes.rescuedTxCount > 0) parts.push(`${rescueRes.rescuedTxCount} 筆股票交易`);
+                            if (rescueRes.rescuedDailyCount > 0) parts.push(`${rescueRes.rescuedDailyCount} 筆日常流水`);
+                            if (rescueRes.rescuedRuleCount > 0) parts.push(`${rescueRes.rescuedRuleCount} 筆週期排程`);
+                            this.showToast(`🛡️ 成功救援並補寫入上次未落盤之紀錄（${parts.join('、') || '快取異動'}）至實體磁碟！`, 'success');
                         }
                     }, 500);
                 }
@@ -519,7 +511,8 @@ class WorkbenchApp {
                 if (typeof window !== 'undefined') window.hasUnsavedDiskChanges = false;
             } else {
                 if (typeof window !== 'undefined') window.hasUnsavedDiskChanges = true;
-                this.showToast('⚠️ 實體磁碟同步失敗！已暫存在瀏覽器快取中，請勿關閉網頁。', 'danger');
+                const reasonText = this.lastSyncError ? `（原因：${this.lastSyncError}）` : '';
+                this.showToast(`⚠️ 實體磁碟同步失敗${reasonText}！已暫存在瀏覽器快取中，請勿關閉網頁。`, 'danger');
             }
         } catch (e) {
             console.error('儲存失敗:', e);
@@ -552,6 +545,7 @@ class WorkbenchApp {
 
     async syncToDisk() {
         const baseUrl = this.getApiBaseUrl();
+        this.lastSyncError = '';
         this.setSyncBadge('syncing', '⏳ 同步寫入中...', '正在將異動資料原子化寫入磁碟 assets_data.json');
 
         try {
@@ -561,21 +555,28 @@ class WorkbenchApp {
                 body: JSON.stringify(this.data)
             });
 
-            if (!res.ok) throw new Error(`HTTP ${res.status}`);
-            const json = await res.json();
-            if (json.success) {
+            let json = null;
+            try {
+                json = await res.json();
+            } catch { }
+
+            if (!res.ok) {
+                throw new Error((json && json.error) ? json.error : `HTTP ${res.status}`);
+            }
+            if (json && json.success) {
                 const nowStr = new Date().toLocaleTimeString('zh-TW', { hour12: false });
                 this.setSyncBadge('online', `🟢 已同步磁碟 (${nowStr})`, '已成功寫入 assets_data.json，並自動備份至 assets_data.backup.json');
                 return true;
             } else {
-                throw new Error(json.error || '磁碟寫入異常');
+                throw new Error((json && json.error) || '磁碟寫入異常');
             }
         } catch (err) {
+            this.lastSyncError = err.message || String(err);
             const isFile = window.location.protocol === 'file:';
             if (isFile) {
                 this.setSyncBadge('offline', '⚠️ 本地快取模式', '目前以 file:/// 瀏覽，僅儲存於瀏覽器 IndexedDB，請執行 Start-Workbench.bat 啟動磁碟自動同步');
             } else {
-                this.setSyncBadge('error', '⚠️ 磁碟同步失敗', `寫入實體磁碟失敗: ${err.message} (已保存在本地 IndexedDB)`);
+                this.setSyncBadge('error', '⚠️ 磁碟同步失敗', `寫入實體磁碟失敗: ${this.lastSyncError} (已保存在本地 IndexedDB)`);
             }
             return false;
         }
@@ -1443,7 +1444,13 @@ class WorkbenchApp {
                         }
                         const rAmt = Math.max(0, parseFloat(r.reimbursableAmount) || 0);
                         let rBadge = '';
-                        if (rAmt > 0) {
+                        if (r.source === 'stockTransaction') {
+                            if (r.type === 'income') {
+                                rBadge = `<span class="wb-tag success" style="font-size:0.7rem; margin-left:4px; background:rgba(16,185,129,0.15); color:#10b981; border:1px solid rgba(16,185,129,0.3);">💰 股利入帳</span>`;
+                            } else {
+                                rBadge = `<span class="wb-tag stock" style="font-size:0.7rem; margin-left:4px; background:rgba(99,102,241,0.16); color:#818cf8; border:1px solid rgba(99,102,241,0.35);">📊 證券交割</span>`;
+                            }
+                        } else if (rAmt > 0) {
                             if (isExp) {
                                 rBadge = `<span class="wb-tag warning" style="font-size:0.7rem; margin-left:4px;">🤝代墊 $${Math.round(rAmt).toLocaleString()}</span>`;
                             } else if (isInc) {

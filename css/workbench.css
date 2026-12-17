@@ -3015,6 +3015,98 @@ header.wb-header {
     font-weight: 700;
 }
 
+/* 分期進度條旁快捷 − / ＋ 期數微調膠囊 */
+.wb-inst-stepper {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    background: rgba(56, 189, 248, 0.08);
+    border: 1px solid rgba(56, 189, 248, 0.25);
+    border-radius: 999px;
+    padding: 1px 3px;
+}
+
+.wb-inst-step-btn {
+    width: 22px;
+    height: 20px;
+    border: none;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--primary);
+    font-size: 0.85rem;
+    font-weight: 700;
+    line-height: 1;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.15s ease, transform var(--aimran-spring);
+}
+
+.wb-inst-step-btn:hover:not(:disabled) {
+    background: rgba(56, 189, 248, 0.22);
+}
+
+.wb-inst-step-btn:active:not(:disabled) {
+    transform: scale(0.9);
+}
+
+.wb-inst-step-btn:disabled {
+    opacity: 0.3;
+    cursor: not-allowed;
+}
+
+/* 卡片內展開式分期編輯面板 */
+.wb-inst-edit-panel {
+    margin-top: 0.75rem;
+    padding: 0.85rem;
+    background: rgba(14, 165, 233, 0.06);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    border-radius: var(--aimran-radius-input);
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+}
+
+[data-theme="light"] .wb-inst-edit-panel {
+    background: rgba(14, 165, 233, 0.05);
+    border-color: rgba(14, 165, 233, 0.3);
+}
+
+.wb-inst-edit-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0.55rem;
+}
+
+@media (max-width: 720px) {
+    .wb-inst-edit-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+.wb-inst-edit-label {
+    display: block;
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    margin-bottom: 0.25rem;
+}
+
+.wb-inst-edit-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    padding-top: 0.45rem;
+    border-top: 1px dashed rgba(255, 255, 255, 0.1);
+}
+
+[data-theme="light"] .wb-inst-edit-footer {
+    border-top-color: rgba(0, 0, 0, 0.1);
+}
+
 /* ==========================================================
    AIMRAN UI Bento Grid (便當盒非對稱儀表板系統)
    ========================================================== */

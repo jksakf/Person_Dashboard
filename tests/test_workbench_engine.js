@@ -1001,7 +1001,377 @@ console.log('\n▶ [測試 8] 月度資產結算總表與手動微調優先權')
     console.log('  ✅ 信用卡分期純備忘機制（單筆標記、批次推進、零流水污染與反向還原）100% 驗證通過！');
 }
 
-console.log('\n🎉 所有金融運算與資料結構測試均通過！');
+// 測試 23: 相似名稱帳戶嚴格隔離 (富邦 vs 富邦信用卡(負債)、元大 vs 元大CMA) 與唯一 ID 防碰撞驗證
+{
+    console.log('\n▶ [測試 23] 相似名稱帳戶嚴格隔離與批次開帳唯一 ID 防碰撞驗證');
+    const engine = new WorkbenchEngine();
+
+    // 1. 精確比對函式驗證
+    assert.strictEqual(engine.isExactAccountMatch('富邦', '富邦'), true, '完全相同應回傳 true');
+    assert.strictEqual(engine.isExactAccountMatch(' 富邦 ', '富邦'), true, '忽略前後空白應回傳 true');
+    assert.strictEqual(engine.isExactAccountMatch('富邦', '富邦信用卡(負債)'), false, '富邦與富邦信用卡(負債)嚴禁互配');
+    assert.strictEqual(engine.isExactAccountMatch('元大', '元大CMA'), false, '元大與元大CMA嚴禁互配');
+
+    // 2. aggregateAccountLedger 嚴格隔離驗證
+    const mockData = {
+        bankAssets: [
+            { id: 'b1', date: '2026/11/01', bankName: '富邦', accountType: '活存', twdAmount: 48692 },
+            { id: 'b2', date: '2026/11/01', bankName: '富邦信用卡(負債)', accountType: '負債', twdAmount: -400 },
+            { id: 'b3', date: '2026/12/01', bankName: '富邦', accountType: '活存', twdAmount: 73000 },
+            { id: 'b4', date: '2026/12/01', bankName: '富邦信用卡(負債)', accountType: '負債', twdAmount: -400 },
+            { id: 'b5', date: '2026/12/01', bankName: '元大', accountType: '活存', twdAmount: 2000 },
+            { id: 'b6', date: '2026/12/01', bankName: '元大CMA', accountType: '證券交割', twdAmount: 30245 }
+        ],
+        dailyRecords: [
+            { id: 'r1', date: '2026/11/02', type: 'expense', amount: 400, account: '富邦信用卡(負債)', note: '換機油' },
+            { id: 'r2', date: '2026/12/01', type: 'expense', amount: 2527, account: '富邦', note: '學貸' },
+            { id: 'r3', date: '2026/12/04', type: 'income', amount: 38311, account: '富邦', note: '薪資' },
+            { id: 'r4', date: '2026/12/04', type: 'transfer', amount: 11476, account: '富邦', toAccount: '台新Richart' },
+            { id: 'r5', date: '2026/12/02', type: 'expense', amount: 100, account: '元大', note: '測試' }
+        ]
+    };
+
+    const countRecords = (res) => (res.months || []).reduce((sum, m) => sum + (m.records ? m.records.length : 0), 0);
+
+    const fubonDeposit = engine.aggregateAccountLedger('富邦', mockData);
+    assert.strictEqual(fubonDeposit.currentBalance, 73000, '富邦活存餘額應精準為 73,000');
+    assert.strictEqual(fubonDeposit.totalExpense, 2527, '富邦活存支出不得混入信用卡 400 元');
+    assert.strictEqual(fubonDeposit.totalIncome, 38311, '富邦活存收入應為 38,311');
+    assert.strictEqual(countRecords(fubonDeposit), 3, '富邦活存僅應收錄 3 筆流水');
+
+    const fubonCard = engine.aggregateAccountLedger('富邦信用卡(負債)', mockData);
+    assert.strictEqual(fubonCard.currentBalance, -400, '富邦信用卡餘額應精準為 -400');
+    assert.strictEqual(fubonCard.totalExpense, 400, '富邦信用卡僅應收錄 400 元支出');
+    assert.strictEqual(fubonCard.totalIncome, 0, '富邦信用卡不得混入活存薪資收入');
+    assert.strictEqual(countRecords(fubonCard), 1, '富邦信用卡僅應收錄 1 筆流水');
+
+    const yuantaCma = engine.aggregateAccountLedger('元大CMA', mockData);
+    assert.strictEqual(yuantaCma.currentBalance, 30245, '元大CMA餘額應精準為 30,245');
+    assert.strictEqual(countRecords(yuantaCma), 0, '元大CMA不得混入元大活存的支出流水');
+
+    // 3. 驗證現行 assets_data.json 資料庫全歷史無重複 ID、當月無重複同名帳戶
+    const realRaw = fs.readFileSync(path.join(__dirname, '../assets_data.json'), 'utf8').replace(/^\uFEFF/, '');
+    const realData = JSON.parse(realRaw);
+    const allIds = (realData.bankAssets || []).map(b => b.id);
+    assert.strictEqual(new Set(allIds).size, allIds.length, 'assets_data.json 全歷史 bankAssets 不得存在重複 ID');
+
+    const monthAccountKeys = new Set();
+    (realData.bankAssets || []).forEach(b => {
+        const key = `${(b.date || '').slice(0, 7)}__${(b.bankName || '').trim().toLowerCase()}`;
+        assert.strictEqual(monthAccountKeys.has(key), false, `同一月份不得出現重複帳戶: ${key}`);
+        monthAccountKeys.add(key);
+    });
+
+    console.log('  • 富邦活存 ($73,000 / 3筆) 與 富邦信用卡(負債) (-$400 / 1筆) 100% 嚴格隔離');
+    console.log('  • 元大活存 與 元大CMA 100% 嚴格隔離，零子字串誤判');
+    console.log(`  • assets_data.json 全歷史 ${allIds.length} 筆銀行快照唯一 ID 與同月唯一帳戶稽核通過`);
+    console.log('  ✅ 相似名稱帳戶嚴格隔離與批次唯一 ID 防碰撞驗證 100% 通過！');
+}
+
+// 測試 24: 多字節 UTF-8 跨封包串流重組零亂碼與寫盤 U+FFFD 防呆護欄驗證
+(async () => {
+    console.log('\n▶ [測試 24] 多字節 UTF-8 跨封包串流重組與寫盤 U+FFFD 亂碼防呆驗證');
+    const { PassThrough } = require('stream');
+    const { readStreamUtf8, saveAllData } = require('../server.js');
+
+    // 1. 模擬將含繁體中文與 Emoji 的 JSON 在多字節中文字中間強行切斷為多個 Buffer chunk
+    const samplePayload = JSON.stringify({
+        accountList: ['國泰證券交割戶', '國泰(青年子帳戶)', '台新信用卡(負債)'],
+        action: '買入',
+        category: '🏋️ 運動健身'
+    });
+    const fullBuf = Buffer.from(samplePayload, 'utf8');
+    // 特意每隔 5 bytes 切開（保證多次把 3-byte 中文字與 4-byte Emoji 攔腰切斷）
+    const stream = new PassThrough();
+    const readPromise = readStreamUtf8(stream);
+    for (let offset = 0; offset < fullBuf.length; offset += 5) {
+        stream.write(fullBuf.subarray(offset, Math.min(offset + 5, fullBuf.length)));
+    }
+    stream.end();
+
+    const decoded = await readPromise;
+    assert.strictEqual(decoded, samplePayload, '跨封包切斷多字節中文字重組後必須與原文 100% 一致');
+    assert.strictEqual(decoded.includes('\uFFFD'), false, '重組結果嚴禁出現任何 U+FFFD 亂碼字元');
+
+    // 2. 驗證 saveAllData() 寫盤防呆護欄：含 U+FFFD 時必須拋錯拒寫
+    let blocked = false;
+    try {
+        saveAllData({
+            transactions: [{ id: 'tx_bad', action: '\uFFFD入' }],
+            bankAssets: [],
+            meta: {}
+        });
+    } catch (err) {
+        blocked = err.message.includes('U+FFFD') && err.statusCode === 400;
+    }
+    assert.strictEqual(blocked, true, 'saveAllData() 偵測到 U+FFFD 必須拒絕寫盤並回報 400 錯誤');
+
+    // 3. 驗證現行 assets_data.json 全檔零 U+FFFD 亂碼字元
+    const currentRaw = fs.readFileSync(path.join(__dirname, '../assets_data.json'), 'utf8');
+    assert.strictEqual(currentRaw.includes('\uFFFD'), false, 'assets_data.json 全檔嚴禁殘留任何 U+FFFD 亂碼字元');
+
+    console.log('  • 每 5 bytes 強行切斷繁體中文與 Emoji 封包，readStreamUtf8 100% 無損重組');
+    console.log('  • saveAllData() 成功攔截含 U+FFFD 異常資料並回傳 400 拒絕寫入磁碟');
+    console.log('  • assets_data.json 全檔稽核零 U+FFFD 亂碼字元');
+    console.log('  ✅ UTF-8 跨封包串流重組與亂碼防呆護欄驗證 100% 通過！');
+
+    // 測試 25: 股票買賣與現金股利交割明細動態合併至銀行帳戶對帳流水 (單一真相來源)
+    {
+        console.log('\n▶ [測試 25] 股票買賣與股利交割明細合併至銀行帳戶對帳流水驗證');
+        const engine = new WorkbenchEngine();
+        const mockData = {
+            bankAssets: [
+                { id: 'b_nov', date: '2026/11/01', bankName: '元大CMA', accountType: '證券交割', twdAmount: 30000 },
+                { id: 'b_dec', date: '2026/12/01', bankName: '元大CMA', accountType: '證券交割', twdAmount: 21100 },
+                { id: 'b_yuanta', date: '2026/12/01', bankName: '元大', accountType: '活存', twdAmount: 2000 }
+            ],
+            dailyRecords: [
+                { id: 'rec_1', date: '2026/12/05', type: 'income', category: '📈 投資理財', amount: 100, account: '元大CMA', note: '退款' }
+            ],
+            transactions: [
+                // 應併入：買入 -15,000 (歸入轉帳轉出)
+                { id: 'tx_buy', date: '2026/12/10', symbol: '2308', name: '台達電', action: '買入', shares: 10, price: 1500, netAmountTwd: 15000, settlementAccount: '元大CMA', isLinked: true },
+                // 應併入：賣出 +5,000 (歸入轉帳轉入)
+                { id: 'tx_sell', date: '2026/12/12', symbol: '0050', name: '元大台灣50', action: '賣出', shares: 50, price: 100, netAmountTwd: 5000, settlementAccount: '元大CMA', isLinked: true },
+                // 應併入：現金股利 +1,000 (歸入收支收入)
+                { id: 'tx_div', date: '2026/12/15', symbol: '0050', name: '元大台灣50', action: '現金股利', shares: 0, price: 0, netAmountTwd: 1000, settlementAccount: '元大CMA', isLinked: true },
+                // 不應併入：isLinked: false
+                { id: 'tx_unlinked', date: '2026/12/16', symbol: '2330', name: '台積電', action: '買入', shares: 10, price: 1000, netAmountTwd: 10000, settlementAccount: '元大CMA', isLinked: false },
+                // 不應併入：無 settlementAccount
+                { id: 'tx_no_acc', date: '2026/12/17', symbol: '2330', name: '台積電', action: '買入', shares: 10, price: 1000, netAmountTwd: 10000 }
+            ]
+        };
+
+        const cmaLedger = engine.aggregateAccountLedger('元大CMA', mockData);
+        const decMonth = cmaLedger.months.find(m => m.monthKey === '2026/12');
+        assert.ok(decMonth, '應存在 2026/12 月度對帳資料');
+        assert.strictEqual(decMonth.records.length, 4, '應合併 1 筆日常流水 + 3 筆連動股票交割 (排除未連動與無帳戶交易)');
+        assert.strictEqual(decMonth.income, 1100, '當月收入應為日常 100 + 現金股利 1,000 = 1,100');
+        assert.strictEqual(decMonth.transferOut, 15000, '買股 15,000 應計入轉帳轉出');
+        assert.strictEqual(decMonth.transferIn, 5000, '賣股 5,000 應計入轉帳轉入');
+        assert.strictEqual(decMonth.transfer, -10000, '當月轉帳淨額應為 +5,000 - 15,000 = -10,000');
+
+        // 驗證日期由新到舊的逐筆 balanceAfter 倒推：
+        // 月末結餘 21,100 -> 12/15 股利(+1,000)後 21,100 -> 12/12 賣出(+5,000)後 20,100 -> 12/10 買入(-15,000)後 15,100 -> 12/05 退款(+100)後 30,100
+        assert.strictEqual(decMonth.records[0].id, 'tx_div');
+        assert.strictEqual(decMonth.records[0].balanceAfter, 21100);
+        assert.strictEqual(decMonth.records[1].id, 'tx_sell');
+        assert.strictEqual(decMonth.records[1].balanceAfter, 20100);
+        assert.strictEqual(decMonth.records[2].id, 'tx_buy');
+        assert.strictEqual(decMonth.records[2].balanceAfter, 15100);
+        assert.strictEqual(decMonth.records[3].id, 'rec_1');
+        assert.strictEqual(decMonth.records[3].balanceAfter, 30100);
+
+        // 驗證原 transactions 物件未被寫入 accountDelta / balanceAfter 污染
+        assert.strictEqual(mockData.transactions[0].balanceAfter, undefined, '原 transactions 物件不可被污染');
+
+        // 驗證「元大」(活存) 嚴格隔離，絕不混入「元大CMA」的股票交割
+        const yuantaLedger = engine.aggregateAccountLedger('元大', mockData);
+        const yuantaDec = yuantaLedger.months.find(m => m.monthKey === '2026/12');
+        assert.strictEqual(yuantaDec.records.length, 0, '元大活存不得混入元大CMA的任何股票交割紀錄');
+
+        console.log('  • 買股 (-$15,000)、賣股 (+$5,000) 精準歸入轉帳；現金股利 (+$1,000) 精準歸入收支');
+        console.log('  • 逐筆 balanceAfter 倒推 ($30,100 ➔ $15,100 ➔ $20,100 ➔ $21,100) 100% 吻合');
+        console.log('  • 未連動交易排除、原交易零污染與「元大 vs 元大CMA」嚴格隔離均驗證通過');
+        console.log('  ✅ 股票買賣與股利交割明細合併至銀行帳戶對帳流水 100% 驗證通過！');
+    }
+
+    // 測試 26: 信用卡分期快捷 +/-1 期數校正與卡片完整編輯重算驗證 (零流水污染)
+    {
+        console.log('\n▶ [測試 26] 信用卡分期快捷期數校正與卡片完整編輯重算驗證');
+        const DailyLedgerView = require('../js/views/daily-ledger-view.js');
+
+        const mockData = {
+            meta: {},
+            dailyRecords: [],
+            bankAssets: [],
+            installmentPlans: [
+                {
+                    id: 'inst_test_s26',
+                    cardAccount: '台新信用卡(負債)',
+                    title: 'S26手機',
+                    totalAmount: 26600,
+                    totalTerms: 12,
+                    paidTermsBeforeStart: 2,
+                    firstTermAmount: 2224,
+                    regularTermAmount: 2216,
+                    postedMonths: ['2026/12'],
+                    enabled: true
+                }
+            ]
+        };
+        const mockApp = { data: mockData, saveData: () => {}, showToast: () => {} };
+        const view = new DailyLedgerView(mockApp);
+        view.currentMonth = '2026-12';
+
+        // 1. 初始進度：2 + 1 = 3 / 12 期，且當月已出帳
+        let st = view.getInstallmentStatsForPlan(mockData.installmentPlans[0], '2026/12');
+        assert.strictEqual(st.postedCount, 3);
+        assert.strictEqual(st.isPostedThisMonth, true);
+
+        // 2. 快捷 +1 補記遺漏的 1 期 -> 應變為 4 / 12 期，且當月仍維持已出帳
+        view.adjustInstallmentPaidTerms('inst_test_s26', 1, false);
+        st = view.getInstallmentStatsForPlan(mockData.installmentPlans[0], '2026/12');
+        assert.strictEqual(st.postedCount, 4, '+1 補期後應推進至 4/12 期');
+        assert.strictEqual(st.isPostedThisMonth, true, '補期不得破壞當月已出帳標記');
+        assert.strictEqual(mockData.installmentPlans[0].paidTermsBeforeStart, 3);
+
+        // 3. 快捷 -1 退回一期 -> 應回到 3 / 12 期
+        view.adjustInstallmentPaidTerms('inst_test_s26', -1, false);
+        st = view.getInstallmentStatsForPlan(mockData.installmentPlans[0], '2026/12');
+        assert.strictEqual(st.postedCount, 3, '-1 退期後應回到 3/12 期');
+
+        // 4. 邊界夾制：設為 0 時應同步清空 postedMonths；設為超過總期數應夾制為總期數
+        view.setInstallmentPaidCount(mockData.installmentPlans[0], 0);
+        assert.strictEqual(mockData.installmentPlans[0].paidTermsBeforeStart, 0);
+        assert.strictEqual(mockData.installmentPlans[0].postedMonths.length, 0);
+        view.setInstallmentPaidCount(mockData.installmentPlans[0], 99);
+        st = view.getInstallmentStatsForPlan(mockData.installmentPlans[0], '2026/12');
+        assert.strictEqual(st.postedCount, 12, '超過總期數應安全夾制為滿期 12 期');
+        assert.strictEqual(st.isCompleted, true);
+
+        // 5. 完整編輯：修改名稱、總金額 ($12,005)、總期數 (6期)、已繳期數 (4期) -> 自動重算每期金額
+        const ok = view.saveInstallmentPlanEdit('inst_test_s26', {
+            title: 'S26 Ultra',
+            cardAccount: '富邦信用卡(負債)',
+            totalAmount: 12005,
+            totalTerms: 6,
+            paidCount: 4
+        }, false);
+        assert.strictEqual(ok, true, '合法編輯應回傳 true');
+        const edited = mockData.installmentPlans[0];
+        assert.strictEqual(edited.title, 'S26 Ultra');
+        assert.strictEqual(edited.cardAccount, '富邦信用卡(負債)');
+        assert.strictEqual(edited.regularTermAmount, 2000, '12005 / 6 整數每期應為 2,000');
+        assert.strictEqual(edited.firstTermAmount, 2005, '尾數 5 元應併入首期成為 2,005');
+        st = view.getInstallmentStatsForPlan(edited, '2026/12');
+        assert.strictEqual(st.postedCount, 4, '編輯後已繳期數應為 4/6 期');
+        assert.strictEqual(st.remainingTerms, 2, '編輯後剩餘期數應為 2 期');
+        assert.strictEqual(mockData.dailyRecords.length, 0, '任何分期期數微調與編輯皆嚴禁污染 dailyRecords');
+
+        console.log('  • 快捷 +1 / -1 補漏期與退期精準更新，且完整保留當月已出帳標記');
+        console.log('  • 0 期與滿期邊界夾制安全防呆，不產生異常負數或超額期數');
+        console.log('  • 卡片完整編輯自動重算整數每期/首期金額，且嚴守零流水帳污染');
+        console.log('  ✅ 信用卡分期快捷期數校正與卡片完整編輯重算 100% 驗證通過！');
+    }
+
+    // 測試 27: IndexedDB 未落盤救援 Delta 重播 (即使快取銀行餘額已髒汙仍精準重算，且自動過濾 U+FFFD)
+    {
+        console.log('\n▶ [測試 27] IndexedDB 未落盤救援 Delta 重播與防髒餘額驗證');
+        const engine = new WorkbenchEngine();
+
+        const serverData = {
+            transactions: [
+                { id: 'tx_old_1', date: '2026/12/16', symbol: '0050', name: '元大台灣50', action: '買入', netAmountTwd: 4647, settlementAccount: '元大CMA', isLinked: true }
+            ],
+            bankAssets: [
+                { id: 'b_fubon', date: '2026/12/01', bankName: '富邦', accountType: '活存', twdAmount: 55057, originalAmount: 55057 },
+                { id: 'b_yuanta', date: '2026/12/01', bankName: '元大', accountType: '活存', twdAmount: 2000, originalAmount: 2000 },
+                { id: 'b_cma', date: '2026/12/01', bankName: '元大CMA', accountType: '證券交割', twdAmount: 1502, originalAmount: 1502 }
+            ],
+            dailyRecords: [],
+            recurringRules: []
+        };
+
+        // 模擬真實斷線現場：2 筆未落盤轉帳 + 1 筆未落盤買股，且故意將 cached.bankAssets 設為髒數字 (-99999)
+        const cachedData = {
+            dailyRecords: [
+                { id: 'rec_t2', date: '2026/12/17', type: 'transfer', category: '📉 證券交割', amount: 32000, account: '元大', toAccount: '元大CMA' },
+                { id: 'rec_t1', date: '2026/12/17', type: 'transfer', category: '🔄 帳戶互轉', amount: 30000, account: '富邦', toAccount: '元大' }
+            ],
+            transactions: [
+                { id: 'tx_unsynced_new', date: '2026/12/17', symbol: '2409', name: '友達', action: '買入', netAmountTwd: 22820, settlementAccount: '元大CMA', isLinked: true },
+                { id: 'tx_corrupted', date: '2026/12/17', symbol: '6451', name: '訊芯-KY', action: '\uFFFD入', netAmountTwd: 1000 },
+                { id: 'tx_old_1', date: '2026/12/16', symbol: '0050', name: '元大台灣50', action: '買入', netAmountTwd: 4647, settlementAccount: '元大CMA', isLinked: true }
+            ],
+            bankAssets: [
+                { id: 'b_fubon', date: '2026/12/01', bankName: '富邦', accountType: '活存', twdAmount: -99999, originalAmount: -99999 },
+                { id: 'b_yuanta', date: '2026/12/01', bankName: '元大', accountType: '活存', twdAmount: -99999, originalAmount: -99999 },
+                { id: 'b_cma', date: '2026/12/01', bankName: '元大CMA', accountType: '證券交割', twdAmount: -21318, originalAmount: -21318 }
+            ],
+            recurringRules: []
+        };
+
+        const res = engine.rescueUnsyncedCacheData(serverData, cachedData);
+        assert.strictEqual(res.needRescueSync, true);
+        assert.strictEqual(res.rescuedDailyCount, 2, '應救回 2 筆未落盤轉帳');
+        assert.strictEqual(res.rescuedTxCount, 1, '應救回 1 筆乾淨的未落盤股票交易，自動過濾含 U+FFFD 項目');
+        assert.strictEqual(serverData.bankAssets[0].twdAmount, 25057, '富邦應精準扣 30,000 -> 25,057 (不受髒快取污染)');
+        assert.strictEqual(serverData.bankAssets[1].twdAmount, 0, '元大應精準 +30,000 -32,000 -> 0');
+        assert.strictEqual(serverData.bankAssets[2].twdAmount, 10682, '元大CMA 應精準 +32,000 -22,820 -> 10,682');
+
+        console.log('  • 忽略髒快取 (-$99,999 / -$21,318)，以硬碟基準精準重播 2 筆轉帳 + 1 筆買股');
+        console.log('  • 救援結果：富邦 $25,057 / 元大 $0 / 元大CMA $10,682 100% 精準吻合');
+        console.log('  ✅ IndexedDB 未落盤救援 Delta 重播與防髒餘額驗證 100% 通過！');
+    }
+
+    // 測試 28: 天天記帳即時雙軌連動 + 刪除還原 + 跨月股票交割級聯端對端防迴歸驗證
+    {
+        console.log('\n▶ [測試 28] 天天記帳雙軌即時連動、刪除還原與跨月股票交割級聯整合驗證');
+        const DailyLedgerView = require('../js/views/daily-ledger-view.js');
+        const DrawerView = require('../js/views/drawer-view.js');
+        const engine = new WorkbenchEngine();
+
+        const mockData = {
+            bankAssets: [
+                { id: 'b_f_11', date: '2026/11/01', bankName: '富邦', accountType: '活存', twdAmount: 50000, originalAmount: 50000 },
+                { id: 'b_f_12', date: '2026/12/01', bankName: '富邦', accountType: '活存', twdAmount: 55057, originalAmount: 55057 },
+                { id: 'b_y_11', date: '2026/11/01', bankName: '元大', accountType: '活存', twdAmount: 2000, originalAmount: 2000 },
+                { id: 'b_y_12', date: '2026/12/01', bankName: '元大', accountType: '活存', twdAmount: 2000, originalAmount: 2000 },
+                { id: 'b_c_11', date: '2026/11/01', bankName: '元大CMA', accountType: '證券交割', twdAmount: 30000, originalAmount: 30000 },
+                { id: 'b_c_12', date: '2026/12/01', bankName: '元大CMA', accountType: '證券交割', twdAmount: 1502, originalAmount: 1502 },
+                { id: 'b_fc_12', date: '2026/12/01', bankName: '富邦信用卡(負債)', accountType: '負債', twdAmount: -400, originalAmount: -400 }
+            ],
+            dailyRecords: [],
+            transactions: [],
+            meta: {}
+        };
+        const mockApp = {
+            data: mockData,
+            engine,
+            getRealCurrentMonth: () => '2026/12',
+            ensureBankAssetsForMonth: () => {}
+        };
+        const ledgerView = new DailyLedgerView(mockApp);
+        const drawerView = new DrawerView(mockApp);
+
+        // 1. 測試天天記帳轉帳連動：富邦 -> 元大 $30,000，元大 -> 元大CMA $32,000
+        const rec1 = { id: 'r1', date: '2026/12/17', type: 'transfer', amount: 30000, account: '富邦', toAccount: '元大' };
+        const rec2 = { id: 'r2', date: '2026/12/17', type: 'transfer', amount: 32000, account: '元大', toAccount: '元大CMA' };
+        ledgerView.applyRecordToBank(rec1, false);
+        ledgerView.applyRecordToBank(rec2, false);
+
+        assert.strictEqual(mockData.bankAssets.find(b => b.id === 'b_f_12').twdAmount, 25057, '12月富邦應為 25,057');
+        assert.strictEqual(mockData.bankAssets.find(b => b.id === 'b_f_11').twdAmount, 50000, '11月富邦歷史快照不得被影響');
+        assert.strictEqual(mockData.bankAssets.find(b => b.id === 'b_y_12').twdAmount, 0, '12月元大應為 0');
+        assert.strictEqual(mockData.bankAssets.find(b => b.id === 'b_c_12').twdAmount, 33502, '12月元大CMA應為 33,502');
+        assert.strictEqual(mockData.bankAssets.find(b => b.id === 'b_fc_12').twdAmount, -400, '富邦信用卡(負債)必須完全隔離零誤扣');
+
+        // 2. 測試跨月補登 11 月股票買入 ($10,000) -> 11 月與 12 月的元大CMA 必須同步級聯扣款
+        const pastTx = { id: 'tx_past', date: '2026/11/20', action: '買入', netAmountTwd: 10000, settlementAccount: '元大CMA', isLinked: true };
+        drawerView.applyStockSettlementToBank(pastTx, false);
+        assert.strictEqual(mockData.bankAssets.find(b => b.id === 'b_c_11').twdAmount, 20000, '11月元大CMA應扣 10,000 -> 20,000');
+        assert.strictEqual(mockData.bankAssets.find(b => b.id === 'b_c_12').twdAmount, 23502, '12月元大CMA應同步級聯扣 10,000 -> 23,502');
+
+        // 3. 測試反向刪除還原 (Revert) -> 11月與12月精準回滾
+        drawerView.applyStockSettlementToBank(pastTx, true);
+        ledgerView.applyRecordToBank(rec2, true);
+        ledgerView.applyRecordToBank(rec1, true);
+        assert.strictEqual(mockData.bankAssets.find(b => b.id === 'b_f_12').twdAmount, 55057, '刪除還原後富邦應精準回到 55,057');
+        assert.strictEqual(mockData.bankAssets.find(b => b.id === 'b_y_12').twdAmount, 2000, '刪除還原後元大應精準回到 2,000');
+        assert.strictEqual(mockData.bankAssets.find(b => b.id === 'b_c_11').twdAmount, 30000, '刪除還原後11月元大CMA應回到 30,000');
+        assert.strictEqual(mockData.bankAssets.find(b => b.id === 'b_c_12').twdAmount, 1502, '刪除還原後12月元大CMA應回到 1,502');
+
+        console.log('  • 天天記帳雙筆轉帳即時連動精準計算，富邦信用卡零誤傷');
+        console.log('  • 跨月補登 11 月買股自動級聯扣減 11 月與 12 月交割戶，刪除反向還原零誤差');
+        console.log('  ✅ 天天記帳雙軌即時連動、刪除還原與跨月股票交割級聯整合驗證 100% 通過！');
+    }
+
+    console.log('\n🎉 所有金融運算與資料結構測試均通過！');
+})().catch(err => {
+    console.error('❌ 測試 24 失敗:', err);
+    process.exit(1);
+});
 
 
 

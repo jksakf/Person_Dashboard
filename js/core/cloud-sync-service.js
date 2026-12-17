@@ -289,9 +289,11 @@ class CloudSyncService {
         const prevItems = data.bankAssets.filter(b => (b.date || '').startsWith(prevMonth));
         if (prevItems.length === 0) return;
 
-        prevItems.forEach(item => {
+        const baseTs = Date.now();
+        prevItems.forEach((item, idx) => {
             const clone = JSON.parse(JSON.stringify(item));
-            clone.id = 'bank_' + Date.now() + '_' + (Math.floor(Math.random() * 900) + 100);
+            const rand4 = Math.floor(Math.random() * 9000) + 1000;
+            clone.id = `bank_${baseTs}_${String(idx).padStart(2, '0')}_${rand4}`;
             clone.date = normalized + '/01';
             data.bankAssets.unshift(clone);
         });
@@ -311,19 +313,14 @@ class CloudSyncService {
             return bMonth >= normRecMonth;
         });
 
-        let targetBankName = null;
+        // 嚴格精確帳戶比對 (Exact Match)，禁止模糊包含誤扣相似名稱帳戶
         const exactItem = eligibleAssets.find(b => String(b.bankName || '').trim().toLowerCase() === clean);
-        if (exactItem) {
-            targetBankName = exactItem.bankName;
-        } else {
-            const subItem = eligibleAssets.find(b => {
-                const bName = String(b.bankName || '').trim().toLowerCase();
-                return bName === clean || bName.includes(clean) || clean.includes(bName);
-            });
-            if (subItem) targetBankName = subItem.bankName;
-        }
+        const targetBankName = exactItem ? exactItem.bankName : null;
 
-        if (!targetBankName) return null;
+        if (!targetBankName) {
+            console.warn(`[CloudSync] 找不到精確匹配的銀行帳戶「${accName}」(>= ${normRecMonth})，已跳過級聯餘額更新。`);
+            return null;
+        }
 
         const matchingAssets = eligibleAssets.filter(b => String(b.bankName || '').trim().toLowerCase() === targetBankName.trim().toLowerCase());
         matchingAssets.forEach(target => {
@@ -364,14 +361,12 @@ class CloudSyncService {
         const addedRecordIds = [];
         const revertedRecordIds = [];
 
-        // 智慧帳戶尋找器：支援完全相等與模糊包含匹配
+        // 嚴格精確帳戶尋找器 (Exact Match)
         const findBankInLatest = (accName) => {
             if (!accName || !Array.isArray(data.bankAssets) || !latestDate) return null;
             const clean = String(accName).trim().toLowerCase();
             const monthAssets = data.bankAssets.filter(b => b.date === latestDate);
-            return monthAssets.find(b => (b.bankName || '').trim().toLowerCase() === clean)
-                || monthAssets.find(b => (b.bankName || '').toLowerCase().includes(clean))
-                || monthAssets.find(b => clean.includes((b.bankName || '').toLowerCase()));
+            return monthAssets.find(b => (b.bankName || '').trim().toLowerCase() === clean) || null;
         };
 
         const adjustBankBalance = (targetBank, delta) => {
@@ -520,9 +515,10 @@ class CloudSyncService {
                         .catch(reject);
                 }
 
-                let body = '';
-                res.on('data', chunk => body += chunk);
+                const chunks = [];
+                res.on('data', chunk => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, 'utf8')));
                 res.on('end', () => {
+                    const body = Buffer.concat(chunks).toString('utf8');
                     try {
                         const parsed = JSON.parse(body);
                         resolve({ statusCode: res.statusCode, data: parsed, raw: body });
@@ -565,9 +561,10 @@ class CloudSyncService {
                         .catch(reject);
                 }
 
-                let body = '';
-                res.on('data', chunk => body += chunk);
+                const chunks = [];
+                res.on('data', chunk => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, 'utf8')));
                 res.on('end', () => {
+                    const body = Buffer.concat(chunks).toString('utf8');
                     try {
                         const parsed = JSON.parse(body);
                         resolve({ statusCode: res.statusCode, data: parsed, raw: body });

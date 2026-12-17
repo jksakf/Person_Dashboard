@@ -782,24 +782,18 @@ class DailyLedgerView {
             if (!accName || delta === 0) return null;
             const clean = accName.trim().toLowerCase();
 
-            // 優先判定是否有完全符合之帳戶名稱 (Exact Match 優先)，避免「富邦」誤扣「富邦信用卡(負債)」
-            let targetBankName = null;
+            // 嚴格精確帳戶名稱比對 (Exact Match)，禁止子字串模糊比對，杜絕「富邦」誤扣「富邦信用卡(負債)」
             const eligibleAssets = (this.data.bankAssets || []).filter(b => {
                 const bMonth = (b.date || '').slice(0, 7).replace('-', '/');
                 return bMonth >= recordMonth;
             });
             const exactItem = eligibleAssets.find(b => (b.bankName || '').trim().toLowerCase() === clean);
-            if (exactItem) {
-                targetBankName = exactItem.bankName;
-            } else {
-                const subItem = eligibleAssets.find(b => {
-                    const bName = (b.bankName || '').trim().toLowerCase();
-                    return bName === clean || bName.includes(clean) || clean.includes(bName);
-                });
-                if (subItem) targetBankName = subItem.bankName;
-            }
+            const targetBankName = exactItem ? exactItem.bankName : null;
 
-            if (!targetBankName) return null;
+            if (!targetBankName) {
+                console.warn(`[DailyLedger] 找不到精確匹配的銀行帳戶「${accName}」(>= ${recordMonth})，已跳過級聯餘額更新。`);
+                return null;
+            }
 
             // 僅對該確定帳戶進行向後滾動更新
             const matchingAssets = eligibleAssets.filter(b => (b.bankName || '').trim().toLowerCase() === targetBankName.trim().toLowerCase());
@@ -1805,9 +1799,14 @@ class DailyLedgerView {
             this.data.dailyRecords.unshift(newRecord);
             this.applyRecordToBank(newRecord, false);
         } else {
-            // 模式 B：純修正帳戶餘額，不計入當月收支流水
-            targetAsset.twdAmount = actualBal;
-            targetAsset.originalAmount = actualBal;
+            // 模式 B：純修正帳戶餘額，不計入當月收支流水（若為歷史月盤點則同步向後級聯調整差額）
+            const engine = (app && app.engine) || null;
+            if (delta !== 0 && engine && typeof engine.applyBankDeltaCascading === 'function') {
+                engine.applyBankDeltaCascading(this.data.bankAssets, curMonth, targetAccountName, delta);
+            } else {
+                targetAsset.twdAmount = actualBal;
+                targetAsset.originalAmount = actualBal;
+            }
         }
 
         if (typeof app.saveData === 'function') {
@@ -1885,7 +1884,7 @@ class DailyLedgerView {
 
         plans.forEach(p => {
             const pCard = (p.cardAccount || '').trim().toLowerCase();
-            if (pCard === clean || pCard.includes(clean) || clean.includes(pCard)) {
+            if (pCard && pCard === clean) {
                 const st = this.getInstallmentStatsForPlan(p, targetMonth);
                 if (!st.isCompleted) {
                     unbilledTotal += st.unbilledAmount;
@@ -1912,6 +1911,7 @@ class DailyLedgerView {
         const saved = (this.data.meta && this.data.meta.creditCardConfigs && this.data.meta.creditCardConfigs[clean]) || null;
         const assetItem = (this.data.bankAssets || []).find(b => b.bankName === clean && (b.closingDay || b.autoPayAccount));
 
+        // 以下關鍵字僅用於推斷「預設結帳日與自動扣款行」的初始建議值，非帳務扣款比對
         const defaultClosing = clean.includes('富邦') ? 20 : 24;
         const defaultAutoPay = clean.includes('台新') ? '台新Richart' : (clean.includes('富邦') ? '富邦' : '');
 
@@ -2009,6 +2009,7 @@ class DailyLedgerView {
     }
 
     closeInstallmentModal() {
+        this.editingInstallmentId = null;
         const modal = document.getElementById('modalCreditInstallment');
         if (modal) modal.classList.remove('active');
     }
@@ -2265,6 +2266,132 @@ class DailyLedgerView {
         }
     }
 
+    /**
+     * 統一分期已繳期數校正核心 (純備忘模式，嚴禁寫入 dailyRecords)
+     * 優先調整 paidTermsBeforeStart 以完整保留當月 postedMonths 出帳狀態
+     */
+    setInstallmentPaidCount(plan, targetPaidCount) {
+        if (!plan) return 0;
+        const totalTerms = Math.max(1, parseInt(plan.totalTerms, 10) || 1);
+        const clamped = Math.max(0, Math.min(totalTerms, parseInt(targetPaidCount, 10) || 0));
+        if (!Array.isArray(plan.postedMonths)) plan.postedMonths = [];
+
+        if (clamped >= plan.postedMonths.length) {
+            plan.paidTermsBeforeStart = clamped - plan.postedMonths.length;
+        } else {
+            plan.paidTermsBeforeStart = 0;
+            // 僅當目標期數小於已標記月份數時，依時間保留較早月份並裁減多餘標記
+            plan.postedMonths = plan.postedMonths.slice(0, clamped);
+        }
+        return clamped;
+    }
+
+    /**
+     * 卡片快捷期數微調 (+1 補漏期 / -1 退回一期，純備忘模式)
+     */
+    adjustInstallmentPaidTerms(planId, delta, autoSave = true) {
+        const plan = (this.data.installmentPlans || []).find(p => p.id === planId);
+        if (!plan) return;
+        const step = parseInt(delta, 10) || 0;
+        if (step === 0) return;
+
+        const curMonth = (this.currentMonth || this.getCurrentMonthStr()).replace('-', '/');
+        const st = this.getInstallmentStatsForPlan(plan, curMonth);
+        const nextPaid = this.setInstallmentPaidCount(plan, st.postedCount + step);
+        if (nextPaid === st.postedCount) return;
+
+        if (autoSave) {
+            const app = this.app || (typeof window !== 'undefined' ? window.app : this);
+            if (typeof app.saveData === 'function') app.saveData();
+            this.renderInstallmentModalList();
+            this.onCalibCardSelectChange();
+            this.renderDailyLedger();
+            if (typeof app.renderBankTable === 'function') app.renderBankTable();
+            if (typeof app.renderMetrics === 'function') app.renderMetrics();
+            if (typeof app.showToast === 'function') {
+                const actionText = step > 0 ? `+${step} 期` : `${step} 期`;
+                app.showToast(`🔧 [${plan.title}] 已繳期數調整 (${actionText}) ➔ ${nextPaid}/${plan.totalTerms} 期`, 'success');
+            }
+        }
+    }
+
+    /**
+     * 切換單張分期卡片內嵌編輯表單 (一次僅展開一張)
+     */
+    toggleEditInstallmentPlan(planId) {
+        this.editingInstallmentId = (this.editingInstallmentId === planId) ? null : planId;
+        this.renderInstallmentModalList();
+    }
+
+    /**
+     * 儲存分期卡片完整編輯 (名稱、信用卡帳戶、總金額、總期數、已繳期數；純備忘模式)
+     */
+    saveInstallmentPlanEdit(planId, overrideValues = null, autoSave = true) {
+        const plan = (this.data.installmentPlans || []).find(p => p.id === planId);
+        if (!plan) return false;
+
+        let title, cardAccount, totalAmount, totalTerms, paidCount;
+        if (overrideValues && typeof overrideValues === 'object') {
+            title = String(overrideValues.title ?? plan.title ?? '').trim();
+            cardAccount = String(overrideValues.cardAccount ?? plan.cardAccount ?? '').trim();
+            totalAmount = Math.round(parseFloat(overrideValues.totalAmount) || 0);
+            totalTerms = Math.round(parseFloat(overrideValues.totalTerms) || 0);
+            paidCount = Math.round(parseFloat(overrideValues.paidCount) || 0);
+        } else {
+            if (typeof document === 'undefined') return false;
+            title = (document.getElementById(`instEditTitle_${planId}`)?.value || '').trim();
+            cardAccount = (document.getElementById(`instEditCard_${planId}`)?.value || '').trim();
+            totalAmount = Math.round(parseFloat(document.getElementById(`instEditTotalAmt_${planId}`)?.value) || 0);
+            totalTerms = Math.round(parseFloat(document.getElementById(`instEditTotalTerms_${planId}`)?.value) || 0);
+            paidCount = Math.round(parseFloat(document.getElementById(`instEditPaidCount_${planId}`)?.value) || 0);
+        }
+
+        if (!title) {
+            if (typeof alert === 'function') alert('請輸入分期品項名稱！');
+            return false;
+        }
+        if (totalAmount <= 0) {
+            if (typeof alert === 'function') alert('分期總金額必須大於 0！');
+            return false;
+        }
+        if (totalTerms < 2 || totalTerms > 60) {
+            if (typeof alert === 'function') alert('總期數需介於 2 至 60 期之間！');
+            return false;
+        }
+        if (paidCount < 0 || paidCount > totalTerms) {
+            if (typeof alert === 'function') alert(`已繳期數需介於 0 至 ${totalTerms} 期之間！`);
+            return false;
+        }
+
+        // 依現有整數分攤規則重算每期與首期金額
+        const regularAmt = Math.floor(totalAmount / totalTerms);
+        const firstAmt = totalAmount - regularAmt * (totalTerms - 1);
+
+        plan.title = title;
+        if (cardAccount) plan.cardAccount = cardAccount;
+        plan.totalAmount = totalAmount;
+        plan.totalTerms = totalTerms;
+        plan.regularTermAmount = regularAmt;
+        plan.firstTermAmount = firstAmt;
+        this.setInstallmentPaidCount(plan, paidCount);
+
+        this.editingInstallmentId = null;
+
+        if (autoSave) {
+            const app = this.app || (typeof window !== 'undefined' ? window.app : this);
+            if (typeof app.saveData === 'function') app.saveData();
+            this.renderInstallmentModalList();
+            this.onCalibCardSelectChange();
+            this.renderDailyLedger();
+            if (typeof app.renderBankTable === 'function') app.renderBankTable();
+            if (typeof app.renderMetrics === 'function') app.renderMetrics();
+            if (typeof app.showToast === 'function') {
+                app.showToast(`💾 已更新分期 [${plan.title}]（$${totalAmount.toLocaleString()}｜${paidCount}/${totalTerms} 期）`, 'success');
+            }
+        }
+        return true;
+    }
+
     renameInstallmentPlan(planId) {
         const plan = (this.data.installmentPlans || []).find(p => p.id === planId);
         if (!plan) return;
@@ -2335,15 +2462,72 @@ class DailyLedgerView {
                     : `<span class="wb-tag" style="background:rgba(239,68,68,0.14); color:#ef4444; border:1px solid rgba(239,68,68,0.3); font-weight:700;">💳 本期應繳 (第${st.nextTermNum}期)</span>`);
 
             if (deckEl) {
+                const escapeHtml = (str) => String(str || '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#39;');
+                const isEditing = this.editingInstallmentId === p.id;
+                const safeTitle = escapeHtml(p.title);
+                const safeCategory = escapeHtml(p.category);
+                const safeCardAccount = escapeHtml(p.cardAccount);
+                const { creditCards, allMonthAssets } = this._getCreditCardAccountsForMonth();
+                const cardPool = creditCards.length > 0 ? creditCards : allMonthAssets;
+                const cardNames = Array.from(new Set([
+                    ...(p.cardAccount ? [p.cardAccount] : []),
+                    ...cardPool.map(b => b.bankName).filter(Boolean)
+                ]));
+                const editCardOptions = cardNames.map(cName => {
+                    const sel = cName === p.cardAccount ? 'selected' : '';
+                    const escName = escapeHtml(cName);
+                    return `<option value="${escName}" ${sel}>${escName}</option>`;
+                }).join('');
+
+                const editPanelHtml = isEditing ? `
+                    <div class="wb-inst-edit-panel">
+                        <div class="wb-inst-edit-grid">
+                            <div>
+                                <label class="wb-inst-edit-label">品項名稱</label>
+                                <input type="text" id="instEditTitle_${p.id}" class="wb-input sm" value="${safeTitle}" style="width:100%;">
+                            </div>
+                            <div>
+                                <label class="wb-inst-edit-label">所屬信用卡</label>
+                                <select id="instEditCard_${p.id}" class="wb-select sm" style="width:100%;">
+                                    ${editCardOptions}
+                                </select>
+                            </div>
+                            <div>
+                                <label class="wb-inst-edit-label">分期總金額 (TWD)</label>
+                                <input type="number" id="instEditTotalAmt_${p.id}" class="wb-input sm mono" min="1" step="1" value="${Math.round(p.totalAmount || 0)}" style="width:100%;">
+                            </div>
+                            <div>
+                                <label class="wb-inst-edit-label">總期數</label>
+                                <input type="number" id="instEditTotalTerms_${p.id}" class="wb-input sm mono" min="2" max="60" step="1" value="${st.totalTerms}" style="width:100%;">
+                            </div>
+                            <div>
+                                <label class="wb-inst-edit-label">已繳期數 (0~${st.totalTerms})</label>
+                                <input type="number" id="instEditPaidCount_${p.id}" class="wb-input sm mono" min="0" max="${st.totalTerms}" step="1" value="${st.postedCount}" style="width:100%;">
+                            </div>
+                        </div>
+                        <div class="wb-inst-edit-footer">
+                            <span style="font-size:0.72rem; color:var(--text-muted);">💡 調整期數與金額僅更新分期備忘與未到期尾款，不影響日常流水帳</span>
+                            <div style="display:flex; gap:0.45rem;">
+                                <button type="button" class="wb-btn sm" onclick="app.toggleEditInstallmentPlan('${p.id}')">取消</button>
+                                <button type="button" class="wb-btn sm primary" onclick="app.saveInstallmentPlanEdit('${p.id}')">💾 儲存修改</button>
+                            </div>
+                        </div>
+                    </div>` : '';
+
                 // 現代立體分期進度卡片 (Deck Card)
                 html += `
-                <div class="wb-inst-deck-card" style="${st.isCompleted ? 'opacity:0.55;' : ''}">
+                <div class="wb-inst-deck-card" style="${st.isCompleted && !isEditing ? 'opacity:0.55;' : ''}">
                     <!-- 卡片頂部：品項名稱、卡片帳戶、狀態標籤與操作工具群 -->
                     <div class="wb-inst-card-top">
                         <div class="wb-inst-card-title-group">
-                            <span class="wb-inst-card-title">${p.title}</span>
-                            <span style="font-size:0.76rem; color:var(--text-muted);">${p.category || ''}</span>
-                            <span class="wb-inst-card-bank">${p.cardAccount}</span>
+                            <span class="wb-inst-card-title">${safeTitle}</span>
+                            <span style="font-size:0.76rem; color:var(--text-muted);">${safeCategory}</span>
+                            <span class="wb-inst-card-bank">${safeCardAccount}</span>
                             ${statusBadge}
                         </div>
                         <div class="wb-inst-card-actions">
@@ -2352,15 +2536,21 @@ class DailyLedgerView {
                                 : (st.isPostedThisMonth && !st.isCompleted
                                     ? `<button type="button" class="wb-btn sm" onclick="app.unmarkInstallmentForCurrentMonth('${p.id}')" style="font-size:0.74rem; padding:0.22rem 0.45rem; color:var(--text-muted);" title="取消本期出帳標記">↩️</button>`
                                     : '')}
-                            <button type="button" class="wb-btn sm" onclick="app.renameInstallmentPlan('${p.id}')" style="font-size:0.74rem; padding:0.22rem 0.45rem;" title="修改分期名稱">✏️</button>
+                            <button type="button" class="wb-btn sm ${isEditing ? 'primary' : ''}" onclick="app.toggleEditInstallmentPlan('${p.id}')" style="font-size:0.74rem; padding:0.22rem 0.48rem;" title="編輯分期合約與已繳期數">✏️</button>
                             <button type="button" class="wb-btn sm danger" onclick="app.deleteInstallmentPlan('${p.id}')" style="font-size:0.74rem; padding:0.22rem 0.45rem;" title="刪除分期">🗑️</button>
                         </div>
                     </div>
 
-                    <!-- 分期進度條 -->
+                    <!-- 分期進度條 (內建 -1 / +1 期數快捷校正器) -->
                     <div class="wb-inst-progress-bar-wrap">
                         <div class="wb-inst-progress-info">
-                            <span>已繳進度：<strong style="color:var(--primary); font-family:var(--font-mono);">${st.postedCount} / ${st.totalTerms} 期</strong> (${progressPct}%)</span>
+                            <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+                                <span>已繳進度：<strong style="color:var(--primary); font-family:var(--font-mono);">${st.postedCount} / ${st.totalTerms} 期</strong> (${progressPct}%)</span>
+                                <span class="wb-inst-stepper" title="快捷校正已繳期數（補記漏期或退回一期）">
+                                    <button type="button" class="wb-inst-step-btn" onclick="app.adjustInstallmentPaidTerms('${p.id}', -1)" ${st.postedCount <= 0 ? 'disabled' : ''} title="已繳期數 -1">−</button>
+                                    <button type="button" class="wb-inst-step-btn" onclick="app.adjustInstallmentPaidTerms('${p.id}', 1)" ${st.postedCount >= st.totalTerms ? 'disabled' : ''} title="已繳期數 +1（快速補漏期）">＋</button>
+                                </span>
+                            </div>
                             <span>${st.isCompleted ? '🎉 已全數繳清' : `尚有 ${st.remainingTerms} 期未扣`}</span>
                         </div>
                         <div class="wb-inst-bar-track">
@@ -2389,6 +2579,7 @@ class DailyLedgerView {
                             <span style="font-size:0.7rem; color:var(--text-muted);">第 ${Math.min(st.totalTerms, st.nextTermNum + 1)}~${st.totalTerms} 期 (剩 ${st.futureTermsCount} 期)</span>
                         </div>
                     </div>
+                    ${editPanelHtml}
                 </div>`;
             } else if (tbody) {
                 // Table 兼容模式

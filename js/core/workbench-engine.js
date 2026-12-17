@@ -665,23 +665,28 @@ class WorkbenchEngine {
     }
 
     /**
-     * 聚合單一銀行帳戶之月度收支、轉帳與月末結餘流水對帳視圖
-     * @param {string} targetAccountName 帳戶名稱 (如 '富邦')
-     * @param {Object} data 包含 bankAssets 與 dailyRecords 之資產數據
+     * 嚴格精確帳戶名稱比對 (Exact Match，忽略前後空白與英文字母大小寫)
+     * 避免子字串模糊包含造成「富邦」與「富邦信用卡(負債)」或「元大」與「元大CMA」互相混算
+     */
+    isExactAccountMatch(nameA, nameB) {
+        if (!nameA || !nameB) return false;
+        return String(nameA).trim().toLowerCase() === String(nameB).trim().toLowerCase();
+    }
+
+    /**
+     * 聚合單一銀行帳戶之月度收支、轉帳(含股票交割)與月末結餘流水對帳視圖
+     * @param {string} targetAccountName 帳戶名稱 (如 '富邦'、'元大CMA')
+     * @param {Object} data 包含 bankAssets、dailyRecords 與 transactions 之資產數據
      * @returns {Object} 包含頂部指標 (當前餘額、初始餘額、累計收支、累計轉帳) 與各月明細清單
      */
     aggregateAccountLedger(targetAccountName, data = {}) {
         if (!targetAccountName) return null;
-        const cleanTarget = targetAccountName.trim().toLowerCase();
         const bankAssets = data.bankAssets || [];
         const dailyRecords = data.dailyRecords || [];
+        const transactions = data.transactions || [];
 
-        // 帳戶比對輔助函式
-        const isMatch = (acc) => {
-            if (!acc) return false;
-            const c = acc.trim().toLowerCase();
-            return c === cleanTarget || c.includes(cleanTarget) || cleanTarget.includes(c);
-        };
+        // 嚴格精確帳戶比對輔助函式
+        const isMatch = (acc) => this.isExactAccountMatch(acc, targetAccountName);
 
         // 1. 整理歷史月末快照 (bankAssets)
         const matchedSnapshots = bankAssets.filter(b => isMatch(b.bankName || b.name));
@@ -741,6 +746,81 @@ class WorkbenchEngine {
             monthlyGroups[m].records.push(r);
         });
 
+        // 2.5 併入已連動該交割帳戶之股票買賣與現金股利紀錄 (單一真相來源，不重複污染 dailyRecords)
+        transactions.forEach(tx => {
+            if (!tx || tx.isLinked === false || !tx.settlementAccount) return;
+            if (!isMatch(tx.settlementAccount)) return;
+
+            const netTwd = Math.abs(parseFloat(tx.netAmountTwd) || parseFloat(tx.totalAmount) || 0);
+            if (netTwd <= 0) return;
+
+            const normDate = (tx.date || '').replace(/-/g, '/');
+            const m = normDate.slice(0, 7);
+            if (!m) return;
+
+            const action = (tx.action || '').trim();
+            const isBuy = action === '買入' || action === '買進';
+            const isSell = action === '賣出';
+            const isDiv = action === '現金股利' || action === '股利';
+            if (!isBuy && !isSell && !isDiv) return;
+
+            if (!monthlyGroups[m]) {
+                monthlyGroups[m] = {
+                    income: 0,
+                    expense: 0,
+                    transferIn: 0,
+                    transferOut: 0,
+                    records: []
+                };
+            }
+
+            const symbol = tx.symbol || '';
+            const name = tx.name || '';
+            const titleLabel = [symbol, name].filter(Boolean).join(' ');
+            const sharesNum = parseFloat(tx.shares) || 0;
+            const priceNum = parseFloat(tx.price) || 0;
+            const detailParts = [];
+            if (sharesNum > 0) detailParts.push(`${sharesNum.toLocaleString()} 股`);
+            if (priceNum > 0) detailParts.push(`$${priceNum.toLocaleString()}`);
+            if (tx.note && String(tx.note).trim()) detailParts.push(String(tx.note).trim());
+            const combinedNote = detailParts.join(' · ');
+
+            let entryType = 'transfer';
+            let fixedDelta = 0;
+            let categoryLabel = '';
+
+            if (isBuy) {
+                monthlyGroups[m].transferOut += netTwd;
+                fixedDelta = -netTwd;
+                categoryLabel = `📉 買入 ${titleLabel}`.trim();
+            } else if (isSell) {
+                monthlyGroups[m].transferIn += netTwd;
+                fixedDelta = netTwd;
+                categoryLabel = `📈 賣出 ${titleLabel}`.trim();
+            } else if (isDiv) {
+                entryType = 'income';
+                monthlyGroups[m].income += netTwd;
+                fixedDelta = netTwd;
+                categoryLabel = `💰 現金股利 ${titleLabel}`.trim();
+            }
+
+            monthlyGroups[m].records.push({
+                id: tx.id || `tx_ledger_${normDate}_${symbol}_${netTwd}`,
+                date: normDate,
+                type: entryType,
+                source: 'stockTransaction',
+                stockAction: action,
+                symbol,
+                stockName: name,
+                category: categoryLabel,
+                amount: Math.round(netTwd),
+                account: tx.settlementAccount,
+                toAccount: '',
+                note: combinedNote,
+                fixedDelta: fixedDelta
+            });
+        });
+
         // 3. 收集所有出現過的月份並由舊到新時序排序
         const allMonths = Array.from(new Set([
             ...Object.keys(snapshotMap),
@@ -789,25 +869,33 @@ class WorkbenchEngine {
             cumTransfers += displayTrans;
             runningBalance = monthEndBal;
 
-            // 將當月流水依日期倒序排列（最新交易在前）
-            group.records.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+            // 將當月流水依日期倒序排列（最新交易在前；同日再依 ID 倒序保持順序穩定）
+            group.records.sort((a, b) => {
+                const cmpDate = (b.date || '').localeCompare(a.date || '');
+                if (cmpDate !== 0) return cmpDate;
+                return String(b.id || '').localeCompare(String(a.id || ''));
+            });
 
             // 依月末結餘由新到舊倒推每筆交易完成後之「帳戶餘額 (balanceAfter)」
             let currentCursorBal = monthEndBal;
             group.records.forEach(r => {
                 const amt = parseFloat(r.amount) || 0;
                 let delta = 0;
-                const fromAcc = r.account || r.fromAccount;
-                if (r.type === 'expense' && isMatch(fromAcc)) {
-                    delta = -amt;
-                } else if (r.type === 'income' && isMatch(fromAcc)) {
-                    delta = amt;
-                } else if (r.type === 'transfer') {
-                    if (isMatch(r.toAccount)) {
-                        delta += amt;
-                    }
-                    if (isMatch(fromAcc)) {
-                        delta -= amt;
+                if (r.source === 'stockTransaction' && typeof r.fixedDelta === 'number') {
+                    delta = r.fixedDelta;
+                } else {
+                    const fromAcc = r.account || r.fromAccount;
+                    if (r.type === 'expense' && isMatch(fromAcc)) {
+                        delta = -amt;
+                    } else if (r.type === 'income' && isMatch(fromAcc)) {
+                        delta = amt;
+                    } else if (r.type === 'transfer') {
+                        if (isMatch(r.toAccount)) {
+                            delta += amt;
+                        }
+                        if (isMatch(fromAcc)) {
+                            delta -= amt;
+                        }
                     }
                 }
                 r.accountDelta = delta;
@@ -857,6 +945,135 @@ class WorkbenchEngine {
             totalTransferNet: Math.round(cumTransfers),
             months: monthlyLedger
         };
+    }
+
+    /**
+     * 統一銀行帳戶時序級聯餘額更新器 (Cascading Roll-Forward)
+     * 採嚴格精確名稱比對 (Exact Match)，對月份 >= recordMonth 之所有該帳戶快照同步增減 delta
+     * @param {Array} bankAssets 銀行資產快照陣列
+     * @param {string} recordMonth 異動所屬月份 (YYYY/MM 或 YYYY-MM)
+     * @param {string} accountName 精確帳戶名稱
+     * @param {number} delta 餘額增減量 (正數增加、負數扣除)
+     * @returns {number} 實際更新的期別快照筆數
+     */
+    applyBankDeltaCascading(bankAssets, recordMonth, accountName, delta) {
+        if (!Array.isArray(bankAssets) || !accountName || !delta) return 0;
+        const normMonth = (recordMonth || '').slice(0, 7).replace('-', '/');
+        if (!normMonth) return 0;
+
+        let updatedCount = 0;
+        bankAssets.forEach(b => {
+            if (!b || !this.isExactAccountMatch(b.bankName, accountName)) return;
+            const bMonth = (b.date || '').slice(0, 7).replace('-', '/');
+            if (bMonth && bMonth >= normMonth) {
+                const cur = parseFloat(b.twdAmount) || parseFloat(b.originalAmount) || 0;
+                const nextVal = Math.round(cur + delta);
+                b.twdAmount = nextVal;
+                b.originalAmount = nextVal;
+                updatedCount++;
+            }
+        });
+        return updatedCount;
+    }
+
+    /**
+     * 智慧救援瀏覽器快取 (IndexedDB) 中尚未成功落盤至實體磁碟的新增紀錄
+     * 採「數學 Delta 重播模式」：以硬碟真實快照為唯一基準，對每一筆救回的未落盤
+     * dailyRecords 與 transactions 精準重播加減款至 serverData.bankAssets，
+     * 徹底杜絕「有流水沒扣款」與「抄到舊快取髒餘額」的風險
+     * @param {Object} serverData 實體磁碟 assets_data.json 載入資料
+     * @param {Object} cached 瀏覽器 IndexedDB 本地快取資料
+     * @returns {{ needRescueSync: boolean, rescuedDailyCount: number, rescuedRuleCount: number, rescuedTxCount: number, syncedBankCount: number }}
+     */
+    rescueUnsyncedCacheData(serverData, cached) {
+        const summary = {
+            needRescueSync: false,
+            rescuedDailyCount: 0,
+            rescuedRuleCount: 0,
+            rescuedTxCount: 0,
+            syncedBankCount: 0
+        };
+        if (!serverData || !cached || typeof serverData !== 'object' || typeof cached !== 'object') {
+            return summary;
+        }
+
+        const containsReplacementChar = (obj) => {
+            try {
+                return JSON.stringify(obj).includes('\uFFFD');
+            } catch {
+                return false;
+            }
+        };
+
+        // 1. 救援尚未寫入磁碟之日常記帳流水 (dailyRecords)，並逐筆精準重播其對銀行餘額的加減款
+        if (Array.isArray(cached.dailyRecords) && Array.isArray(serverData.dailyRecords)) {
+            const serverIdSet = new Set(serverData.dailyRecords.map(r => r && r.id).filter(Boolean));
+            const unsyncedRecords = cached.dailyRecords.filter(r => r && r.id && !serverIdSet.has(r.id) && !containsReplacementChar(r));
+            if (unsyncedRecords.length > 0) {
+                for (let i = unsyncedRecords.length - 1; i >= 0; i--) {
+                    const rec = unsyncedRecords[i];
+                    serverData.dailyRecords.unshift(rec);
+
+                    const amt = Math.abs(parseFloat(rec.amount) || 0);
+                    const recMonth = (rec.date || '').slice(0, 7).replace('-', '/');
+                    if (amt > 0 && recMonth && Array.isArray(serverData.bankAssets)) {
+                        if (rec.type === 'expense') {
+                            summary.syncedBankCount += this.applyBankDeltaCascading(serverData.bankAssets, recMonth, rec.account, -amt);
+                        } else if (rec.type === 'income') {
+                            summary.syncedBankCount += this.applyBankDeltaCascading(serverData.bankAssets, recMonth, rec.account, amt);
+                        } else if (rec.type === 'transfer') {
+                            summary.syncedBankCount += this.applyBankDeltaCascading(serverData.bankAssets, recMonth, rec.account, -amt);
+                            summary.syncedBankCount += this.applyBankDeltaCascading(serverData.bankAssets, recMonth, rec.toAccount, amt);
+                        }
+                    }
+                }
+                summary.rescuedDailyCount = unsyncedRecords.length;
+                summary.needRescueSync = true;
+            }
+        }
+
+        // 2. 救援尚未寫入磁碟之週期性固定排程 (recurringRules)
+        if (Array.isArray(cached.recurringRules) && Array.isArray(serverData.recurringRules)) {
+            const serverRuleIds = new Set(serverData.recurringRules.map(r => r && r.id).filter(Boolean));
+            const unsyncedRules = cached.recurringRules.filter(r => r && r.id && !serverRuleIds.has(r.id) && !containsReplacementChar(r));
+            if (unsyncedRules.length > 0) {
+                unsyncedRules.forEach(r => serverData.recurringRules.push(r));
+                summary.rescuedRuleCount = unsyncedRules.length;
+                summary.needRescueSync = true;
+            }
+        }
+
+        // 3. 救援尚未寫入磁碟之股票交易紀錄 (transactions)，並逐筆精準重播連動交割戶加減款
+        if (Array.isArray(cached.transactions) && Array.isArray(serverData.transactions)) {
+            const serverTxIds = new Set(serverData.transactions.map(t => t && t.id).filter(Boolean));
+            const unsyncedTxs = cached.transactions.filter(t => t && t.id && !serverTxIds.has(t.id) && !containsReplacementChar(t));
+            if (unsyncedTxs.length > 0) {
+                for (let i = unsyncedTxs.length - 1; i >= 0; i--) {
+                    const tx = unsyncedTxs[i];
+                    serverData.transactions.unshift(tx);
+
+                    if (tx.isLinked !== false && tx.settlementAccount && Array.isArray(serverData.bankAssets)) {
+                        const netTwd = Math.abs(parseFloat(tx.netAmountTwd) || parseFloat(tx.totalAmount) || 0);
+                        const txMonth = (tx.date || '').slice(0, 7).replace('-', '/');
+                        if (netTwd > 0 && txMonth) {
+                            let delta = 0;
+                            if (tx.action === '買入' || tx.action === '買進') {
+                                delta = -netTwd;
+                            } else if (tx.action === '賣出' || tx.action === '現金股利' || tx.action === '股利') {
+                                delta = netTwd;
+                            }
+                            if (delta !== 0) {
+                                summary.syncedBankCount += this.applyBankDeltaCascading(serverData.bankAssets, txMonth, tx.settlementAccount, delta);
+                            }
+                        }
+                    }
+                }
+                summary.rescuedTxCount = unsyncedTxs.length;
+                summary.needRescueSync = true;
+            }
+        }
+
+        return summary;
     }
 }
 
