@@ -242,7 +242,7 @@ class HistoryView {
                 <td><span class="wb-tag ${actionTag}">${t.action}</span></td>
                 <td><strong class="mono" style="color:var(--primary);">${t.symbol}</strong></td>
                 <td>${t.name || ''}</td>
-                <td class="text-right mono">$${parseFloat(t.price || 0).toLocaleString()}</td>
+                <td class="text-right mono">$${(parseFloat(t.price) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                 <td class="text-right mono">${parseInt(t.shares || 0).toLocaleString()} 股</td>
                 <td class="text-right mono">$${parseFloat(t.fee || 0).toLocaleString()}</td>
                 <td class="text-right mono">$${parseFloat(t.tax || 0).toLocaleString()}</td>

@@ -309,7 +309,7 @@ class WorkbenchEngine {
                     currency: currency,
                     exchangeRate: exchangeRate,
                     shares: remainingShares,
-                    avgCost: Math.round(avgCostTwd),
+                    avgCost: Math.round(avgCostTwd * 100) / 100,
                     avgCostOriginal: Math.round(avgCostOriginal * 100) / 100,
                     totalCost: Math.round(totalCostTwd),
                     totalCostOriginal: Math.round(totalCostOriginal * 100) / 100,

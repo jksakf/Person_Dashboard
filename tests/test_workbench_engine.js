@@ -1367,6 +1367,30 @@ console.log('\n▶ [測試 8] 月度資產結算總表與手動微調優先權')
         console.log('  ✅ 天天記帳雙軌即時連動、刪除還原與跨月股票交割級聯整合驗證 100% 通過！');
     }
 
+    // 測試 29: 持股成本均價 (avgCost) 與批次分攤每股成本小數點後 2 位精度驗證
+    {
+        console.log('\n▶ [測試 29] 持股成本均價與批次每股成本小數點後 2 位精度驗證');
+        const engine = new WorkbenchEngine();
+        const mockTxs = [
+            // 友達 1,000 股 @ $22.80 + 手續費 $20 = $22,820 => 每股成本應精準為 $22.82 (不得取整成 23)
+            { id: 'tx_auo', date: '2026/12/17', symbol: '2409', name: '友達', action: '買入', price: 22.8, shares: 1000, fee: 20, totalAmount: 22820, netAmountTwd: 22820 },
+            // 世紀 1,000 股 @ $29.25 + 手續費 $25 = $29,275 => 每股成本應精準為 $29.28 (29.275 四捨五入至小數 2 位)
+            { id: 'tx_sj', date: '2026/09/21', symbol: '5314', name: '世紀', action: '買入', price: 29.25, shares: 1000, fee: 25, totalAmount: 29275, netAmountTwd: 29275 }
+        ];
+        const { holdings } = engine.computeFifoHoldings(mockTxs, { '2409': 22.95, '5314': 21 });
+        const auo = holdings.find(h => h.symbol === '2409');
+        const sj = holdings.find(h => h.symbol === '5314');
+
+        assert.strictEqual(auo.avgCost, 22.82, '友達每股成本均價應精準為 22.82，不得取整成 23');
+        assert.strictEqual(auo.totalCost, 22820, '友達總成本應維持整數 22,820');
+        assert.strictEqual(auo.unrealizedPnL, 130, '友達未實現損益應為 +130');
+        assert.strictEqual(sj.avgCost, 29.28, '世紀每股成本均價應精準為 29.28');
+
+        console.log(`  • 2409 友達: 成本均價 $${auo.avgCost.toFixed(2)} (總成本 $${auo.totalCost.toLocaleString()} / 損益 +$${auo.unrealizedPnL})`);
+        console.log(`  • 5314 世紀: 成本均價 $${sj.avgCost.toFixed(2)} (總成本 $${sj.totalCost.toLocaleString()})`);
+        console.log('  ✅ 持股成本均價與批次每股成本小數 2 位精度 100% 驗證通過！');
+    }
+
     console.log('\n🎉 所有金融運算與資料結構測試均通過！');
 })().catch(err => {
     console.error('❌ 測試 24 失敗:', err);

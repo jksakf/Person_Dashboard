@@ -77,6 +77,11 @@ class StockView {
             return;
         }
 
+        const fmtPrice = (val) => (parseFloat(val) || 0).toLocaleString('en-US', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2
+        });
+
         let html = '';
         sortedHoldings.forEach(h => {
             const isExpanded = this.expandedHoldings.has(h.symbol);
@@ -100,8 +105,8 @@ class StockView {
                     </div>
                 </td>
                 <td class="text-right mono" style="font-weight:700;">${h.shares.toLocaleString()} 股</td>
-                <td class="text-right mono">$${h.avgCost.toLocaleString()}</td>
-                <td class="text-right mono" style="font-weight:700; color:var(--primary);">$${displayPrice.toLocaleString()}</td>
+                <td class="text-right mono">$${fmtPrice(h.avgCost)}</td>
+                <td class="text-right mono" style="font-weight:700; color:var(--primary);">$${fmtPrice(displayPrice)}</td>
                 <td class="text-right mono" style="font-weight:700;">$${Math.round(h.totalCost).toLocaleString()}</td>
                 <td class="text-right mono" style="font-weight:700;">$${Math.round(h.marketValue).toLocaleString()}</td>
                 <td class="text-right mono" style="font-weight:700; color:${profitColor};">
@@ -136,7 +141,10 @@ class StockView {
                                 <tbody>`;
 
                 lots.forEach(lot => {
-                    const lotCost = Math.round(lot.shares * lot.costPerShare);
+                    const lotCost = lot.remainingCostTwd != null ? Math.round(lot.remainingCostTwd) : Math.round(lot.shares * lot.costPerShare);
+                    const lotUnitCost = lot.shares > 0
+                        ? ((lot.remainingCostTwd != null ? lot.remainingCostTwd : (lot.shares * (lot.costPerShareTwd || lot.costPerShare))) / lot.shares)
+                        : (lot.costPerShareTwd || lot.costPerShare || 0);
                     const lotMarket = Math.round(lot.shares * (h.currentPrice || h.lastPrice || 0));
                     const lotPnL = lotMarket - lotCost;
                     const lotPnLSign = lotPnL >= 0 ? '+' : '';
@@ -147,8 +155,8 @@ class StockView {
                         <td class="mono">${lot.date || '-'}</td>
                         <td class="mono" style="color:var(--text-muted); font-size:0.8rem;">⏳ ${lot.holdingDays != null ? `${lot.holdingDays} 天` : '-'}</td>
                         <td class="text-right mono" style="font-weight:600;">${lot.shares.toLocaleString()} 股</td>
-                        <td class="text-right mono">$${lot.price.toLocaleString()}</td>
-                        <td class="text-right mono">$${Math.round(lot.costPerShare).toLocaleString()}</td>
+                        <td class="text-right mono">$${fmtPrice(lot.price)}</td>
+                        <td class="text-right mono">$${fmtPrice(lotUnitCost)}</td>
                         <td class="text-right mono">$${lotCost.toLocaleString()}</td>
                         <td class="text-right mono">$${lotMarket.toLocaleString()}</td>
                         <td class="text-right mono" style="font-weight:700; color:${lotColor};">
@@ -320,7 +328,7 @@ class StockView {
                         <div style="width:${pct}%; height:100%; background:${color}; border-radius:3px;"></div>
                     </div>
                     <div style="display:flex; justify-content:space-between; font-size:0.75rem; color:var(--text-muted);">
-                        <span>${h.shares.toLocaleString()} 股 ｜ 均價 $${h.avgCost.toLocaleString()}</span>
+                        <span>${h.shares.toLocaleString()} 股 ｜ 均價 $${(parseFloat(h.avgCost) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                         <span style="color:${profitColor}; font-weight:600;">未實現: ${profitSign}$${h.unrealizedPnL.toLocaleString()} (${profitSign}${h.unrealizedRate}%)</span>
                     </div>
                 </div>`;
